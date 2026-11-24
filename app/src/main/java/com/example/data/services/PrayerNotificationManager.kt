@@ -15,10 +15,10 @@ class PrayerNotificationManager(private val context: Context) {
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     companion object {
-        const val CHANNEL_SALAWAT = "salati_salawat_channel"
-        const val CHANNEL_ONGOING = "salati_ongoing_prayer_channel"
-        const val CHANNEL_ADHAN = "salati_adhan_channel"
-        const val CHANNEL_CENTER = "salati_center_alerts"
+        const val CHANNEL_SALAWAT = "deeni_salawat_channel"
+        const val CHANNEL_ONGOING = "deeni_ongoing_prayer_channel"
+        const val CHANNEL_ADHAN = "deeni_adhan_channel"
+        const val CHANNEL_CENTER = "deeni_center_alerts"
 
         const val NOTIFICATION_ID_SALAWAT = 1001
         const val NOTIFICATION_ID_ONGOING = 1002
@@ -64,7 +64,7 @@ class PrayerNotificationManager(private val context: Context) {
             // Center Alerts Channel
             val centerChannel = NotificationChannel(
                 CHANNEL_CENTER,
-                "مركز إشعارات صلاتي",
+                "مركز إشعارات ديني",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "إشعارات مركز الإشعارات الفورية والتنبيهات المباشرة"
@@ -134,7 +134,7 @@ class PrayerNotificationManager(private val context: Context) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val title = "صلاتي • $cityName ($temperatureText)"
+            val title = "ديني • $cityName ($temperatureText)"
             val shortContent = "الصلاة القادمة: $nextPrayerName @ $nextPrayerTimeFormatted (متبقي $countdownText)"
 
             val bigTextBuilder = StringBuilder()
@@ -172,7 +172,7 @@ class PrayerNotificationManager(private val context: Context) {
     }
 
     fun postCenterNotification(
-        title: String = "مركز إشعارات صلاتي 🕌",
+        title: String = "مركز إشعارات ديني 🕌",
         message: String = "اللهم اجعلنا مقيمي الصلاة ومن ذريتنا ربنا وتقبل دعاء",
         subText: String = "مركز الإشعارات والتنبيهات",
         prayerCountdown: String = "",

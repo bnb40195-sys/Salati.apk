@@ -509,7 +509,7 @@ fun KnowledgeScreen(
                                         ) {
                                             TextButton(
                                                 onClick = {
-                                                    val copyText = "📖 قصة ${p.nameAr} - ${p.titleAr}\n\n${p.fullStoryAr}\n\n💡 الدروس: ${p.keyLessons}\nمن تطبيق صلاتي"
+                                                    val copyText = "📖 قصة ${p.nameAr} - ${p.titleAr}\n\n${p.fullStoryAr}\n\n💡 الدروس: ${p.keyLessons}\nمن تطبيق ديني"
                                                     clipboardManager.setText(AnnotatedString(copyText))
                                                     copiedMessage = "تم نسخ قصة ${p.nameAr}"
                                                 }
@@ -578,7 +578,7 @@ fun KnowledgeScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            val copyText = "📖 ${t.titleAr} (${t.personAr})\n\n${t.detailsAr}\nالمصدر: ${t.sourceAr}\nمن تطبيق صلاتي"
+                                            val copyText = "📖 ${t.titleAr} (${t.personAr})\n\n${t.detailsAr}\nالمصدر: ${t.sourceAr}\nمن تطبيق ديني"
                                             clipboardManager.setText(AnnotatedString(copyText))
                                             copiedMessage = "تم نسخ ${t.titleAr}"
                                         }

@@ -48,8 +48,8 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
         }
 
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-            val prefs = context.getSharedPreferences("salati_prefs", Context.MODE_PRIVATE)
-            val fallbackPrefs = context.getSharedPreferences("salati_app_prefs", Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
+            val fallbackPrefs = context.getSharedPreferences("deeni_app_prefs", Context.MODE_PRIVATE)
 
             // Read preferences
             val cityName = prefs.getString("city_name_ar", null)

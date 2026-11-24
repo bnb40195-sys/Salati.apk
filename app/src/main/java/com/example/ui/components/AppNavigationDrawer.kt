@@ -184,7 +184,7 @@ fun AppNavigationDrawer(
                                 .navigationBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            // Top Drawer Header: Close button on left, "صلاتي" on right
+                            // Top Drawer Header: Close button on left, "ديني" on right
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -210,9 +210,9 @@ fun AppNavigationDrawer(
                                     )
                                 }
 
-                                // Title "صلاتي"
+                                // Title "ديني"
                                 Text(
-                                    text = "صلاتي",
+                                    text = "ديني",
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = goldText,

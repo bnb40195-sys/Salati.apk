@@ -195,8 +195,8 @@ jobs:
 
           DATE_STR=$(date +'%Y%m%d')
           ALIGNED_APK="release_assets/aligned-debug.apk"
-          OUTPUT_APK="release_assets/Salati-PrayerTimes-Debug.apk"
-          VERSIONED_APK="release_assets/Salati-v1.0-${DATE_STR}-debug.apk"
+          OUTPUT_APK="release_assets/Deeni-PrayerTimes-Debug.apk"
+          VERSIONED_APK="release_assets/Deeni-v1.0-${DATE_STR}-debug.apk"
 
           "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$APK_PATH" "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" sign \
@@ -216,7 +216,7 @@ jobs:
 
           (
             cd release_assets
-            sha256sum Salati-PrayerTimes-Debug.apk > checksums.txt
+            sha256sum Deeni-PrayerTimes-Debug.apk > checksums.txt
             sha256sum "$(basename "$VERSIONED_APK")" >> checksums.txt
           )
 
@@ -227,7 +227,7 @@ jobs:
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Salati-Debug-APK
+          name: Deeni-Debug-APK
           path: |
             release_assets/*.apk
             release_assets/checksums.txt
@@ -253,15 +253,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag }}
-          name: "صلاتي - Salati Android App (${{ steps.release_info.outputs.tag }})"
+          name: "ديني - Deeni Android App (${{ steps.release_info.outputs.tag }})"
           body: |
-            ### 🕌 صلاتي • تطبيق مواقيت الصلاة والأذكار والقرآن والسنة
+            ### 🕌 ديني • تطبيق مواقيت الصلاة والأذكار والقرآن والسنة
 
             تم بناء ملف الـ **Debug APK** تلقائياً عبر GitHub Actions وهو جاهز للتحميل المباشر والتثبيت على هواتف أندرويد.
 
             #### 📥 رابط التحميل المباشر (Direct APK Download):
-            * **[تحميل تطبيق صلاتي — Salati-PrayerTimes-Debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.release_info.outputs.tag }}/Salati-PrayerTimes-Debug.apk)**
-            * رابط أحدث إصدار دائماً: `https://github.com/${{ github.repository }}/releases/latest/download/Salati-PrayerTimes-Debug.apk`
+            * **[تحميل تطبيق ديني — Deeni-PrayerTimes-Debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.release_info.outputs.tag }}/Deeni-PrayerTimes-Debug.apk)**
+            * رابط أحدث إصدار دائماً: `https://github.com/${{ github.repository }}/releases/latest/download/Deeni-PrayerTimes-Debug.apk`
 
             ---
             #### 📱 أبرز المميزات:
@@ -272,13 +272,13 @@ jobs:
             - **بوابة الحساب**: تسجيل الدخول وإنشاء الحساب قبل دخول التطبيق.
 
             #### ⚙️ طريقة التثبيت على الهاتف:
-            1. حمّل ملف `Salati-PrayerTimes-Debug.apk` مباشرة إلى هاتفك.
+            1. حمّل ملف `Deeni-PrayerTimes-Debug.apk` مباشرة إلى هاتفك.
             2. افتح الملف واضغط على **تثبيت (Install)**.
             3. إذا طُلب منك تفعيل تثبيت التطبيقات من مصادر غير معروفة (Install unknown apps)، اسمح بذلك ثم تابع التثبيت.
 
             **بصمة التحقق (SHA-256):** راجع ملف `checksums.txt` المرفق للتحقق من سلامة الملف.
           files: |
-            release_assets/Salati-PrayerTimes-Debug.apk
+            release_assets/Deeni-PrayerTimes-Debug.apk
             release_assets/checksums.txt
           draft: false
           prerelease: false

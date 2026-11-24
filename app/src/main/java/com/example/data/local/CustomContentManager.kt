@@ -12,7 +12,7 @@ import java.util.UUID
 
 class CustomContentManager(context: Context) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences("salati_custom_content_v2", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = context.getSharedPreferences("deeni_custom_content_v2", Context.MODE_PRIVATE)
 
     // 1. App Sections
     private val _sections = MutableStateFlow<List<AppSectionModel>>(loadSections())

@@ -306,7 +306,7 @@ fun HomeScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "صلاتي",
+                                        text = "ديني",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.primary

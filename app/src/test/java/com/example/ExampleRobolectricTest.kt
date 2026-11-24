@@ -22,7 +22,22 @@ class ExampleRobolectricTest {
     fun `read string from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("صلاتي", appName)
+        assertEquals("ديني", appName)
+    }
+
+    @Test
+    fun `maker login and developer unlock require new password deeni`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+
+        val (oldPassOk, _) = prefs.signInUserAccount("bnb40195@sat", "صلاتي")
+        org.junit.Assert.assertFalse(oldPassOk)
+        org.junit.Assert.assertFalse(prefs.checkAndUnlockDeveloper("bnb40195@sat", "صلاتي"))
+
+        val (newPassOk, err) = prefs.signInUserAccount("bnb40195@sat", "ديني")
+        assertTrue(newPassOk)
+        assertEquals(null, err)
+        assertTrue(prefs.checkAndUnlockDeveloper("bnb40195@sat", "ديني"))
     }
 
     @Test

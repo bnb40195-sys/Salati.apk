@@ -1062,7 +1062,7 @@ fun CreatorStudioScreen(
                                         Button(
                                             onClick = {
                                                 val id = Random.nextInt(10000, 99999)
-                                                generatedEmail = "user_$id@salati.app"
+                                                generatedEmail = "user_$id@deeni.app"
                                             },
                                             shape = RoundedCornerShape(10.dp)
                                         ) {

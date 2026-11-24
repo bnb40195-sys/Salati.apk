@@ -156,7 +156,7 @@ object LocationHelper {
                 requestMethod = "GET"
                 connectTimeout = 3500
                 readTimeout = 3500
-                setRequestProperty("User-Agent", "SalatiPrayerApp/1.0 (Android)")
+                setRequestProperty("User-Agent", "DeeniPrayerApp/1.0 (Android)")
             }
             if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }

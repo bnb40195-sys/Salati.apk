@@ -416,7 +416,7 @@ fun GhazwatScreen(
                                                 if (b.resultAr.isNotBlank()) appendLine("\n🏆 النتيجة:\n${b.resultAr}")
                                                 if (b.lessonsAr.isNotBlank()) appendLine("\n💡 الدروس المستفادة:\n${b.lessonsAr}")
                                                 if (b.quranVerses.isNotBlank()) appendLine("\n📖 الآيات:\n${b.quranVerses}")
-                                                appendLine("\nمن تطبيق صلاتي")
+                                                appendLine("\nمن تطبيق ديني")
                                             }
                                             clipboardManager.setText(AnnotatedString(fullText))
                                             copiedMessage = "تم نسخ السرد الكامل لـ ${b.nameAr}"

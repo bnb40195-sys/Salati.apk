@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class AppPreferences(private val context: Context) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences("salati_prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
 
     // Time Format Preference: 12h or 24h
     private val _timeFormat = MutableStateFlow(prefs.getString("time_format", "12h") ?: "12h")
@@ -262,14 +262,14 @@ class AppPreferences(private val context: Context) {
     private val _appBackgroundTheme = MutableStateFlow(prefs.getString("bg_theme", "emerald") ?: "emerald")
     val appBackgroundTheme: StateFlow<String> = _appBackgroundTheme.asStateFlow()
 
-    // Creator / Developer Account (Locked strictly unless email is bnb40195@sat and answer is صلاتي)
+    // Creator / Developer Account (Locked strictly unless email is bnb40195@sat and answer is ديني)
     private val _developerEmail = MutableStateFlow(prefs.getString("developer_email", "bnb40195@sat") ?: "bnb40195@sat")
     val developerEmail: StateFlow<String> = _developerEmail.asStateFlow()
 
     private val _developerSecurityQuestion = MutableStateFlow("ما هو اسم التطبيق الأساسي؟")
     val developerSecurityQuestion: StateFlow<String> = _developerSecurityQuestion.asStateFlow()
 
-    private val _developerSecurityAnswer = MutableStateFlow(prefs.getString("dev_sec_ans", "صلاتي") ?: "صلاتي")
+    private val _developerSecurityAnswer = MutableStateFlow(prefs.getString("dev_sec_ans", "ديني") ?: "ديني")
     val developerSecurityAnswer: StateFlow<String> = _developerSecurityAnswer.asStateFlow()
 
     private val _isAccountAuthenticated = MutableStateFlow(prefs.getBoolean("account_authenticated", false))
@@ -823,7 +823,7 @@ class AppPreferences(private val context: Context) {
     fun checkAndUnlockDeveloper(email: String, answer: String): Boolean {
         val cleanEmail = email.trim()
         val cleanAnswer = answer.trim()
-        val isMatch = cleanEmail.equals("bnb40195@sat", ignoreCase = true) && (cleanAnswer == "صلاتي")
+        val isMatch = cleanEmail.equals("bnb40195@sat", ignoreCase = true) && (cleanAnswer == "ديني")
         setDeveloperUnlocked(isMatch)
         return isMatch
     }
@@ -839,10 +839,10 @@ class AppPreferences(private val context: Context) {
             return false to "يرجى إدخال كلمة المرور"
         }
         val isMakerEmail = cleanEmail.equals("bnb40195@sat", ignoreCase = true)
-        if (isMakerEmail && cleanPass != "صلاتي") {
+        if (isMakerEmail && cleanPass != "ديني") {
             return false to "كلمة المرور غير صحيحة"
         }
-        val isMakerMatch = isMakerEmail && cleanPass == "صلاتي"
+        val isMakerMatch = isMakerEmail && cleanPass == "ديني"
         val keyEmail = cleanEmail.lowercase()
         prefs.edit()
             .putString("account_pass_$keyEmail", cleanPass)
@@ -872,7 +872,7 @@ class AppPreferences(private val context: Context) {
         }
         val isMakerEmail = cleanEmail.equals("bnb40195@sat", ignoreCase = true)
         if (isMakerEmail) {
-            if (cleanPass != "صلاتي") {
+            if (cleanPass != "ديني") {
                 return false to "كلمة المرور غير صحيحة"
             }
             prefs.edit()

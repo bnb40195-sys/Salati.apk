@@ -392,9 +392,9 @@ class MainActivity : ComponentActivity() {
                     ?: "اليوم المبارك في التاريخ الإسلامي"
 
                 prayerNotificationManager.postCenterNotification(
-                    title = "مركز إشعارات صلاتي 🕌 • ${selectedCity.nameAr}",
+                    title = "مركز إشعارات ديني 🕌 • ${selectedCity.nameAr}",
                     message = "مواقيت الصلاة والتنبيهات المباشرة لمدينة ${selectedCity.nameAr}",
-                    subText = "مركز الإشعارات • صلاتي",
+                    subText = "مركز الإشعارات • ديني",
                     prayerCountdown = "متبقي $countdownText على صلاة $nextP",
                     prePrayerCountdown = prePrayerCountdownText,
                     temperatureText = tempText,

@@ -81,7 +81,7 @@ fun AccountGateScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Mosque,
-                            contentDescription = "صلاتي",
+                            contentDescription = "ديني",
                             tint = GoldAccent,
                             modifier = Modifier.size(44.dp)
                         )
@@ -90,7 +90,7 @@ fun AccountGateScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "صلاتي",
+                        text = "ديني",
                         fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = GoldAccent

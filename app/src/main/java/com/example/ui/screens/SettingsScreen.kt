@@ -201,7 +201,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "الإعدادات الشاملة • صلاتي",
+                        text = "الإعدادات الشاملة • ديني",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -871,7 +871,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Creator Studio (Strictly visible ONLY when signed in with bnb40195@sat and صلاتي)
+            // Creator Studio (Strictly visible ONLY when signed in with bnb40195@sat and ديني)
             if (isDeveloperUnlocked) {
                 item {
                     Card(
@@ -1337,7 +1337,7 @@ fun SettingsScreen(
                             widgetThemes.forEach { (tKey, tLabel) ->
                                 OutlinedButton(
                                     onClick = {
-                                        val p = context.getSharedPreferences("salati_prefs", android.content.Context.MODE_PRIVATE)
+                                        val p = context.getSharedPreferences("deeni_prefs", android.content.Context.MODE_PRIVATE)
                                         p.edit().putString("widget_theme", tKey).apply()
                                         PrayerAppWidgetProvider.updateAllWidgets(context)
                                         Toast.makeText(context, "تم حفظ ثيم الويدجت: $tLabel", Toast.LENGTH_SHORT).show()
@@ -1414,7 +1414,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(text = "ثيم وخلفية شاشة التطبيق", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "اختر التنسيق الجمالي الإسلامي المفضل لشاشات صلاتي", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = "اختر التنسيق الجمالي الإسلامي المفضل لشاشات ديني", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(10.dp))
 
                         listOf(
@@ -1586,7 +1586,7 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddSectionDialog = false },
-            title = { Text("إضافة قسم جديد لتطبيق صلاتي") },
+            title = { Text("إضافة قسم جديد لتطبيق ديني") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -2021,7 +2021,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "يمكنك تعديل البريد الإلكتروني لحساب Google المستخدم في المزامنة السحابية الاحتياطية وإعدادات صلاتي.",
+                        text = "يمكنك تعديل البريد الإلكتروني لحساب Google المستخدم في المزامنة السحابية الاحتياطية وإعدادات ديني.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -1,4 +1,4 @@
-# 🕌 تطبيق صلاتي (Salati) - مواقيت الصلاة والقرآن والسنة
+# 🕌 تطبيق ديني (Deeni) - مواقيت الصلاة والقرآن والسنة
 
 تطبيق أندرويد متكامل لمواقيت الصلاة، القرآن والسنة، بوصلة القبلة، المسبحة الإلكترونية، وويدجت الشاشة الرئيسية، مبني بتقنيات **Jetpack Compose** و **Material Design 3**.
 
@@ -12,16 +12,16 @@
 
 #### الطريقة الأولى (الأسهل - رابط مباشر من Releases):
 1. في صفحة مستودع GitHub الخاص بك، افتح قسم **Releases** من القائمة الجانبية.
-2. ستجد أحدث إصدار منشور بعنوان: `صلاتي - Salati Android App`.
+2. ستجد أحدث إصدار منشور بعنوان: `ديني - Deeni Android App`.
 3. اضغط مباشرة على الملف لتنزيله على هاتفك:
-   - 📦 `Salati-PrayerTimes-Debug.apk`
+   - 📦 `Deeni-PrayerTimes-Debug.apk`
    - أو استخدم الرابط الدائم لأحدث إصدار (بعد استبدال `USERNAME/REPOSITORY_NAME`):
-     `https://github.com/USERNAME/REPOSITORY_NAME/releases/latest/download/Salati-PrayerTimes-Debug.apk`
+     `https://github.com/USERNAME/REPOSITORY_NAME/releases/latest/download/Deeni-PrayerTimes-Debug.apk`
 
 #### الطريقة الثانية: من تبويب الـ Actions (Artifacts)
 1. افتح تبويب **Actions** في أعلى صفحة المستودع على GitHub.
 2. اضغط على أحدث عملية بناء ناجحة (**Build & Release Android Debug APK**).
-3. مرر للأسفل إلى قسم **Artifacts** وحمّل **`Salati-Debug-APK`** (ملف مضغوط `.zip` — يجب فك الضغط عنه أولاً لاستخراج ملف `.apk` قبل التثبيت).
+3. مرر للأسفل إلى قسم **Artifacts** وحمّل **`Deeni-Debug-APK`** (ملف مضغوط `.zip` — يجب فك الضغط عنه أولاً لاستخراج ملف `.apk` قبل التثبيت).
 
 ---
 
@@ -33,7 +33,7 @@ git init
 
 # 2. إضافة جميع الملفات
 git add .
-git commit -m "Initial commit - Salati Android App"
+git commit -m "Initial commit - Deeni Android App"
 
 # 3. ربط المستودع برابط GitHub الخاص بك
 git branch -M main
@@ -69,7 +69,7 @@ git push -u origin main
 
 ## 📲 تعليمات تثبيت الـ APK على هواتف Android
 
-1. حمّل ملف `Salati-PrayerTimes-Debug.apk` إلى هاتفك.
+1. حمّل ملف `Deeni-PrayerTimes-Debug.apk` إلى هاتفك.
 2. اضغط على الملف لفتحه.
 3. إذا ظهرت رسالة أمان: "تثبيت التطبيقات من مصادر غير معروفة" (Install unknown apps)، اختر **السماح من هذا المصدر**.
 4. اضغط على **تثبيت (Install)** ثم **فتح (Open)**.

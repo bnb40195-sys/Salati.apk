@@ -58,7 +58,7 @@ class WeatherService(
                 _weatherState.value = onlineWeather
                 // Update widget temperature preference
                 val tempStr = "${onlineWeather.temperatureC.toInt()}°C"
-                context.getSharedPreferences("salati_prefs", Context.MODE_PRIVATE)
+                context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
                     .edit().putString("widget_temp", tempStr).apply()
                 PrayerAppWidgetProvider.updateAllWidgets(context)
                 return
@@ -69,7 +69,7 @@ class WeatherService(
         val offlineWeather = computeOfflineWeather(latitude, longitude)
         _weatherState.value = offlineWeather
         val tempStr = "${offlineWeather.temperatureC.toInt()}°C"
-        context.getSharedPreferences("salati_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
             .edit().putString("widget_temp", tempStr).apply()
         PrayerAppWidgetProvider.updateAllWidgets(context)
     }

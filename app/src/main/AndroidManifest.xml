@@ -34,7 +34,7 @@
         <receiver
             android:name="com.example.widget.PrayerAppWidgetProvider"
             android:exported="true"
-            android:label="ويدجت مواقيت الصلاة (صلاتي)">
+            android:label="ويدجت مواقيت الصلاة (ديني)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

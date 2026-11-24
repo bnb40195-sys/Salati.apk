@@ -120,7 +120,7 @@ fun LocationGateScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "يعتمد تطبيق صلاتي على موقعك الجغرافي الحقيقي عبر GPS لحساب مواقيت الصلاة بدقة وتحديد اتجاه القبلة وحالة الطقس.",
+                        text = "يعتمد تطبيق ديني على موقعك الجغرافي الحقيقي عبر GPS لحساب مواقيت الصلاة بدقة وتحديد اتجاه القبلة وحالة الطقس.",
                         fontSize = 13.sp,
                         color = Color(0xFFC4DDD2),
                         textAlign = TextAlign.Center,

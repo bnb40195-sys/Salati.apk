@@ -2,7 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Islamic Emerald & Gold Palette matching صلاتي
+// Islamic Emerald & Gold Palette matching ديني
 val EmeraldDeepDark = Color(0xFF061813)
 val EmeraldSurfaceDark = Color(0xFF0A231C)
 val EmeraldCardDark = Color(0xFF113228)

@@ -414,7 +414,7 @@ fun WidgetsPreviewScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "مطابقة لدرجة حرارة تطبيق صلاتي وحالة الطقس المباشرة لمدينتك",
+                                            text = "مطابقة لدرجة حرارة تطبيق ديني وحالة الطقس المباشرة لمدينتك",
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -668,7 +668,7 @@ fun WidgetsPreviewScreen(
                     Text("1. اخرج إلى الشاشة الرئيسية لهاتفك (Home Screen).", fontSize = 13.sp)
                     Text("2. اضغط مطولاً على أي مساحة فارغة في الشاشة الرئيسية.", fontSize = 13.sp)
                     Text("3. اختر \"التطبيقات المصغرة\" أو \"Widgets\".", fontSize = 13.sp)
-                    Text("4. ابحث عن تطبيق \"صلاتي\" واختر ويدجت مواقيت الصلاة.", fontSize = 13.sp)
+                    Text("4. ابحث عن تطبيق \"ديني\" واختر ويدجت مواقيت الصلاة.", fontSize = 13.sp)
                     Text("5. اسحب الويدجت وضعه في المكان المناسب على شاشتك.", fontSize = 13.sp)
                 }
             },
