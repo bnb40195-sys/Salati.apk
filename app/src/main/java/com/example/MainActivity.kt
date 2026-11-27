@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         appPreferences = AppPreferences(applicationContext)
-        repository = IslamicRepository()
+        repository = IslamicRepository(applicationContext)
         customContentManager = CustomContentManager(applicationContext)
         audioPlayerManager = AudioPlayerManager(applicationContext)
         compassSensorManager = CompassSensorManager(applicationContext)
@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
             val salawatInterval by appPreferences.salawatIntervalMinutes.collectAsStateWithLifecycle()
             val salawatSoundType by appPreferences.salawatSoundType.collectAsStateWithLifecycle()
+            val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -149,7 +151,7 @@ class MainActivity : ComponentActivity() {
                 salawatReminderManager.startSalawatTimer(salawatInterval, salawatSoundType)
             }
 
-            // Offline mathematical calculation + live sync
+            // 100% offline mathematical calculation by region
             var prayerTimes by remember {
                 mutableStateOf<DayPrayerTimes?>(
                     PrayerTimeCalculator.calculatePrayerTimes(
@@ -168,27 +170,15 @@ class MainActivity : ComponentActivity() {
                 PrayerTimeCalculator.getHijriDate(Date(), adjustmentDays = hijriAdjustment)
             }
 
-            // Recalculate prayer times and refresh weather when city or settings change
+            // Recalculate offline prayer times and refresh weather when city or settings change
             LaunchedEffect(selectedCity, calcMethod, juristicMethod, prayerOffsets) {
-                prayerTimes = PrayerTimeCalculator.calculatePrayerTimes(
-                    latitude = selectedCity.latitude,
-                    longitude = selectedCity.longitude,
-                    method = calcMethod,
-                    juristic = juristicMethod,
-                    offsets = prayerOffsets,
-                    cityName = selectedCity.nameAr,
-                    countryName = selectedCity.countryAr
-                )
-
-                weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
-
-                val liveTimes = repository.getLivePrayerTimes(
+                prayerTimes = repository.getOfflinePrayerTimes(
                     city = selectedCity,
                     method = calcMethod,
                     juristic = juristicMethod,
                     offsets = prayerOffsets
                 )
-                prayerTimes = liveTimes
+                weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
             }
 
             var isGpsDetecting by remember { mutableStateOf(false) }
@@ -402,7 +392,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            MyApplicationTheme(darkTheme = isDarkTheme) {
+            MyApplicationTheme(darkTheme = isDarkTheme, palette = activeColorPalette) {
                 if (!isAccountAuthenticated) {
                     AccountGateScreen(
                         onSignIn = { email, password -> appPreferences.signInUserAccount(email, password) },
@@ -467,10 +457,12 @@ class MainActivity : ComponentActivity() {
 
                         if (showCityDialog) {
                             CitySelectionDialog(
-                                cities = repository.getPresetCities(),
+                                cities = com.example.data.services.PlaceLocationResolver.extendedPlaces,
                                 currentCity = selectedCity,
                                 onSelectCity = { newCity ->
+                                    appPreferences.setAutoRegionCalcMethod(true)
                                     appPreferences.setCity(newCity)
+                                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(applicationContext)
                                     showCityDialog = false
                                 },
                                 onDismiss = { showCityDialog = false }
@@ -483,6 +475,7 @@ class MainActivity : ComponentActivity() {
                         isOpen = isDrawerOpen,
                         currentDestination = currentDrawerDestination,
                         isDeveloperUnlocked = isDeveloperUnlocked,
+                        appNameTitle = editableAppTexts.appNameTitle,
                         onClose = { isDrawerOpen = false },
                         onNavigate = { dest ->
                             when (dest) {

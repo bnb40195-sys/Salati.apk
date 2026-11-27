@@ -34,9 +34,15 @@ import androidx.compose.ui.unit.sp
 import com.example.data.models.*
 import com.example.data.services.CalculationMethod
 import com.example.data.services.JuristicMethod
+import com.example.data.services.PlaceLocationResolver
+import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.WeatherInfo
+import com.example.ui.components.AppColorCustomizerSection
+import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.PresetAppPalettes
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,13 +128,20 @@ fun SettingsScreen(
     isDeveloperUnlocked: Boolean = false,
     onUnlockDeveloper: ((String, String) -> Boolean)? = null,
     onLockDeveloper: (() -> Unit)? = null,
-    athkarReminderMode: String = "both",
-    onUpdateAthkarReminderMode: (String) -> Unit = {},
+    autoRegionCalcMethod: Boolean = true,
+    onToggleAutoRegionCalcMethod: (Boolean) -> Unit = {},
     postPrayerDelayMinutes: Int = 5,
     onUpdatePostPrayerDelayMinutes: (Int) -> Unit = {},
     quickStartEnabled: Boolean = true,
     onUpdateQuickStartEnabled: (Boolean) -> Unit = {},
     onLogoutAccount: () -> Unit = {},
+    onSavePlaceLocation: (CityLocation) -> Unit = {},
+    activeColorPalette: AppColorPalette = PresetAppPalettes.defaultEmerald,
+    savedColorPalettes: List<AppColorPalette> = emptyList(),
+    onApplyColorPalette: (AppColorPalette) -> Unit = {},
+    onSaveCustomColorPalette: (AppColorPalette, Boolean) -> Unit = { _, _ -> },
+    onDeleteCustomColorPalette: (String) -> Unit = {},
+    onResetColorPalettes: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -148,10 +161,6 @@ fun SettingsScreen(
         "قسم تعديل الويدجات",
         "تخصيص الأقسام والخلفيات"
     )
-
-    // Local form states
-    var customMawaqitUrl by remember { mutableStateOf("") }
-    var isLiveSyncEnabled by remember { mutableStateOf(true) }
 
     // Dialog States
     var showManualLocationDialog by remember { mutableStateOf(false) }
@@ -361,7 +370,7 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "خط العرض: ${String.format(Locale.US, "%.4f", selectedCity.latitude)} • خط الطول: ${String.format(Locale.US, "%.4f", selectedCity.longitude)}",
+                                    text = "طريقة الحساب: ${calculationMethod.titleAr}",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -408,7 +417,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.EditLocation, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("تعديل يدوي", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text("كتابة مكان ودولة", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
                             }
                         }
 
@@ -437,45 +446,6 @@ fun SettingsScreen(
                             Switch(
                                 checked = autoGpsLocation,
                                 onCheckedChange = onToggleAutoGpsLocation
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Mawaqit Link & Live Sync option
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "مزامنة موقع مواقيت (Mawaqit)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text(text = "حساب ومزامنة المواقيت عبر الإنترنت عند توفر الشبكة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = isLiveSyncEnabled,
-                                onCheckedChange = { isLiveSyncEnabled = it }
-                            )
-                        }
-
-                        if (isLiveSyncEnabled) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = customMawaqitUrl,
-                                onValueChange = { customMawaqitUrl = it },
-                                label = { Text("رابط مسجد في موقع مواقيت (اختياري)", fontSize = 12.sp) },
-                                placeholder = { Text("https://mawaqit.net/...", fontSize = 11.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
                             )
                         }
                     }
@@ -797,80 +767,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Athkar Reminder Mode (Voice, Text, or Both as requested!)
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_athkar_mode_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Filled.Campaign, contentDescription = null, tint = GoldAccent)
-                            Column {
-                                Text(
-                                    text = "طريقة تذكير أذكار الصباح والمساء",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "تشغيل التذكير إما عن طريق الصوت أو النص أو كلاهما معاً",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val athkarModes = listOf(
-                                "both" to "كلاهما (صوت ونص)",
-                                "voice" to "صوت فقط",
-                                "text" to "نص فقط"
-                            )
-                            athkarModes.forEach { (mode, label) ->
-                                val isSelected = athkarReminderMode == mode
-                                Surface(
-                                    onClick = { onUpdateAthkarReminderMode(mode) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    border = if (isSelected) BorderStroke(1.dp, GoldAccent) else null,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = { onUpdateAthkarReminderMode(mode) },
-                                            colors = RadioButtonDefaults.colors(selectedColor = GoldAccent)
-                                        )
-                                        Text(
-                                            text = label,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Creator Studio (Strictly visible ONLY when signed in with bnb40195@sat and ديني)
             if (isDeveloperUnlocked) {
                 item {
@@ -934,25 +830,78 @@ fun SettingsScreen(
         // TAB 1: الحساب والجمعة والتقويم
         // ==========================================
         if (selectedTopTab == 1) {
-            // Calculation Method Selector
+            // Calculation Method Selector (100% Offline Regional)
             item {
+                val recommendedRegionalMethod = remember(selectedCity) {
+                    PrayerTimeCalculator.detectMethodForLocation(selectedCity)
+                }
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_calc_method_card"),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text(text = "طريقة حساب مواقيت الصلاة (حسب المناطق والدول)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "حدد الهيئة الإسلامية المعتمدة لحساب زوايا الفجر والعشاء", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "طريقة حساب مواقيت الصلاة (حسب المناطق والدول)",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "حساب فلكي أوفلاين 100% بدون نت حسب المنطقة الجغرافية",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "التحديد التلقائي حسب المنطقة (بدون نت)",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (autoRegionCalcMethod) {
+                                            "مفعّل: ${recommendedRegionalMethod.regionAr} (${selectedCity.nameAr})"
+                                        } else {
+                                            "يدوي: اختر الطريقة المناسبة لمنطقتك من القائمة"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Switch(
+                                    checked = autoRegionCalcMethod,
+                                    onCheckedChange = onToggleAutoRegionCalcMethod,
+                                    modifier = Modifier.testTag("auto_region_calc_switch")
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         CalculationMethod.values().forEach { method ->
                             val isSelected = method == calculationMethod
+                            val isRecommended = method == recommendedRegionalMethod
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onSelectCalculationMethod(method) }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
@@ -961,13 +910,33 @@ fun SettingsScreen(
                                     colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Column {
-                                    Text(
-                                        text = method.titleAr,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = method.titleAr,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isRecommended) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = EmeraldLight.copy(alpha = 0.2f)
+                                            ) {
+                                                Text(
+                                                    text = "موصى به لمنطقتك",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = EmeraldLight,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = method.regionAr,
                                         fontSize = 10.sp,
@@ -1403,6 +1372,18 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // App-Wide Color Palette Customizer
+            item {
+                AppColorCustomizerSection(
+                    activePalette = activeColorPalette,
+                    savedPalettes = savedColorPalettes,
+                    onApplyPalette = onApplyColorPalette,
+                    onSaveCustomPalette = onSaveCustomColorPalette,
+                    onDeleteCustomPalette = onDeleteCustomColorPalette,
+                    onResetPalettes = onResetColorPalettes
+                )
             }
 
             // Background Theme Selection
@@ -1939,54 +1920,124 @@ fun SettingsScreen(
         )
     }
 
-    // 7. Manual Location Dialog
+    // 7. Place & Country Manual Entry Dialog (No raw coordinates shown)
     if (showManualLocationDialog) {
-        var latText by remember { mutableStateOf(selectedCity.latitude.toString()) }
-        var lngText by remember { mutableStateOf(selectedCity.longitude.toString()) }
-        var cityNameText by remember { mutableStateOf(selectedCity.nameAr) }
+        var placeText by remember { mutableStateOf(selectedCity.nameAr) }
+        var countryText by remember { mutableStateOf(selectedCity.countryAr) }
+        var isResolving by remember { mutableStateOf(false) }
+        val coroutineScope = rememberCoroutineScope()
+        val suggestions = remember(placeText, countryText) {
+            PlaceLocationResolver.searchSuggestions("$placeText $countryText".trim()).take(5)
+        }
+        val previewResolution = remember(placeText, countryText, selectedCity) {
+            PlaceLocationResolver.resolveOffline(placeText, countryText, selectedCity)
+        }
 
         AlertDialog(
-            onDismissRequest = { showManualLocationDialog = false },
-            title = { Text("تعديل الإحداثيات يدوياً (Prayers Gadget)") },
+            onDismissRequest = { if (!isResolving) showManualLocationDialog = false },
+            title = { Text("تحديد المكان والدولة", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "اكتب اسم مدينتك أو منطقتك والدولة، وسيقوم التطبيق بتحديد طريقة حساب المواقيت تلقائياً.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedTextField(
-                        value = cityNameText,
-                        onValueChange = { cityNameText = it },
-                        label = { Text("اسم المدينة") },
+                        value = placeText,
+                        onValueChange = { placeText = it },
+                        label = { Text("المدينة / المكان") },
+                        placeholder = { Text("مثال: مكة، الجزائر، القاهرة، باريس...") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = latText,
-                        onValueChange = { latText = it },
-                        label = { Text("خط العرض (Latitude)") },
+                        value = countryText,
+                        onValueChange = { countryText = it },
+                        label = { Text("الدولة") },
+                        placeholder = { Text("مثال: السعودية، الجزائر، مصر...") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = lngText,
-                        onValueChange = { lngText = it },
-                        label = { Text("خط الطول (Longitude)") },
-                        singleLine = true,
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
-                    )
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "طريقة الحساب التلقائية: ${previewResolution.second.titleAr}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = previewResolution.second.regionAr,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (suggestions.isNotEmpty() && placeText.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            suggestions.take(3).forEach { sug ->
+                                Surface(
+                                    onClick = {
+                                        placeText = sug.nameAr
+                                        countryText = sug.countryAr
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "${sug.nameAr} - ${sug.countryAr}",
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isResolving && (placeText.isNotBlank() || countryText.isNotBlank()),
                     onClick = {
-                        val lat = latText.toDoubleOrNull() ?: selectedCity.latitude
-                        val lng = lngText.toDoubleOrNull() ?: selectedCity.longitude
-                        onSaveCityCoords(lat, lng, cityNameText)
-                        showManualLocationDialog = false
+                        coroutineScope.launch {
+                            isResolving = true
+                            val (resolvedCity, resolvedMethod) = PlaceLocationResolver.resolve(
+                                context = context,
+                                placeQuery = placeText,
+                                countryQuery = countryText,
+                                fallbackCity = selectedCity
+                            )
+                            isResolving = false
+                            onSavePlaceLocation(resolvedCity)
+                            showManualLocationDialog = false
+                            Toast.makeText(
+                                context,
+                                "تم تطبيق ${resolvedCity.nameAr} (${resolvedMethod.titleAr})",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 ) {
-                    Text("حفظ")
+                    if (isResolving) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("تطبيق المكان")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showManualLocationDialog = false }) {
+                TextButton(
+                    enabled = !isResolving,
+                    onClick = { showManualLocationDialog = false }
+                ) {
                     Text("إلغاء")
                 }
             }

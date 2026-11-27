@@ -81,6 +81,9 @@ fun QuranScreen(
     onStopSmartRecitation: () -> Unit = {},
     isSmartSpeaking: Boolean = false,
     smartRecitingAyahNumber: Int? = null,
+    onSpeakText: (String) -> Unit = {},
+    onStopSpeaking: () -> Unit = {},
+    isSpeakingText: Boolean = false,
     onBackToHub: (() -> Unit)? = null,
     initialReadingSurah: Surah? = null,
     modifier: Modifier = Modifier
@@ -98,6 +101,7 @@ fun QuranScreen(
 
     var currentFontSize by remember { mutableStateOf(savedFontSize) }
     var showRiwayahSheet by remember { mutableStateOf(false) }
+    var showKhatmDuaDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
 
@@ -155,7 +159,7 @@ fun QuranScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
@@ -177,10 +181,37 @@ fun QuranScreen(
                                 )
                             }
                             Text(
-                                text = "114 سورة",
+                                text = "114 سورة كاملة أوفلاين",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+
+                        Surface(
+                            onClick = { showKhatmDuaDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            color = GoldAccent.copy(alpha = 0.16f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+                            modifier = Modifier.testTag("quran_header_khatm_dua_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "دعاء ختم القرآن",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldAccent
+                                )
+                            }
                         }
                     }
 
@@ -436,7 +467,8 @@ fun QuranScreen(
                             ayah.numberInSurah,
                             ayah.textAr
                         )
-                    }
+                    },
+                    onOpenKhatmDua = { showKhatmDuaDialog = true }
                 )
             }
         }
@@ -533,6 +565,15 @@ fun QuranScreen(
                     Text("إغلاق")
                 }
             }
+        )
+    }
+
+    if (showKhatmDuaDialog) {
+        KhatmQuranDuaDialog(
+            onDismiss = { showKhatmDuaDialog = false },
+            onSpeak = onSpeakText,
+            onStopSpeak = onStopSpeaking,
+            isSpeaking = isSpeakingText
         )
     }
 }

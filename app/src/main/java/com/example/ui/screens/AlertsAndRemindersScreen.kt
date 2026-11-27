@@ -74,17 +74,20 @@ fun AlertsAndRemindersScreen(
     modifier: Modifier = Modifier
 ) {
     val darkSlateBg = Brush.verticalGradient(
-        colors = listOf(Color(0xFF1F2428), Color(0xFF14171A), Color(0xFF0F1113))
+        colors = listOf(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.background,
+            MaterialTheme.colorScheme.background
+        )
     )
 
     // Current time
     val currentTime = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
 
-    // Active sub-tab or view: 0: منبهات الصيام والسحور (صور 1، 2، 3، 4، 5), 1: تذكير الصلوات الخمس, 2: المناسبات والأعياد
+    // Active sub-tab or view: 0: منبهات الصيام والسحور, 1: المناسبات والأعياد وصيام التطوع
     var selectedTab by remember { mutableStateOf(0) }
 
     // Dialog states
-    var showBigAthkarDialog by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<CustomAlarmItem?>(null) }
     var showDayPicker by remember { mutableStateOf(false) }
     var showMonthPicker by remember { mutableStateOf(false) }
@@ -146,7 +149,7 @@ fun AlertsAndRemindersScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.onBackground)
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -154,7 +157,7 @@ fun AlertsAndRemindersScreen(
                         text = "قسم التنبيه والتذكير",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = "منبهات الصيام، السحور، الصلوات والمناسبات المباركة",
@@ -164,54 +167,7 @@ fun AlertsAndRemindersScreen(
                 }
 
                 IconButton(onClick = onOpenDrawer) {
-                    Icon(Icons.Filled.Menu, contentDescription = "القائمة", tint = Color.White)
-                }
-            }
-
-            // Quick Callout Card for Post-Prayer Athkar ("رسالة كبيرة كاملة بدون صوت")
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.5f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Filled.VolumeOff, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "أذكار ما بعد الصلاة (رسالة كبيرة كاملة - بدون صوت)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GoldAccent
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "تنبيه مرئي صامت مع النص الكامل للأذكار، المعوذات، آية الكرسي والعداد",
-                            fontSize = 10.sp,
-                            color = Color(0xFFCBD5E1)
-                        )
-                    }
-
-                    Button(
-                        onClick = { showBigAthkarDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("عرض الرسالة", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.Filled.Menu, contentDescription = "القائمة", tint = MaterialTheme.colorScheme.onBackground)
                 }
             }
 
@@ -219,7 +175,7 @@ fun AlertsAndRemindersScreen(
             ScrollableTabRow(
                 selectedTabIndex = selectedTab,
                 edgePadding = 12.dp,
-                containerColor = Color(0xFF111827),
+                containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = GoldAccent,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -322,31 +278,6 @@ fun AlertsAndRemindersScreen(
                                 }
                             )
                         }
-
-                        // Bottom Actions matching screenshot: القائمة الرئيسية, إغلاق, مسح
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(onClick = {
-                                    alarmsList = alarmsList.map { it.copy(isEnabled = false) }
-                                }) {
-                                    Text("مسح الكل", color = Color(0xFF94A3B8), fontSize = 13.sp)
-                                }
-
-                                TextButton(onClick = onBack) {
-                                    Text("إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
-                                }
-
-                                TextButton(onClick = onBack) {
-                                    Text("القائمة الرئيسية", color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -433,8 +364,8 @@ fun AlertsAndRemindersScreen(
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                                border = BorderStroke(1.dp, if (active) GoldAccent.copy(alpha = 0.5f) else Color(0xFF334155))
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                border = BorderStroke(1.dp, if (active) GoldAccent.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -540,13 +471,6 @@ fun AlertsAndRemindersScreen(
                     editingAlarm = editingAlarm!!.copy(selectedMonths = newMonths)
                     showMonthPicker = false
                 }
-            )
-        }
-
-        // 4. DIALOG: Big Complete Post-Prayer Athkar Message Dialog (رسالة كبيرة في أذكار الصلاة كاملة بدون صوت)
-        if (showBigAthkarDialog) {
-            FullPostPrayerAthkarBigMessageDialog(
-                onDismiss = { showBigAthkarDialog = false }
             )
         }
     }

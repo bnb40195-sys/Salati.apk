@@ -6,9 +6,47 @@ import com.example.data.models.CityLocation
 import com.example.data.models.PrayerType
 import com.example.data.services.CalculationMethod
 import com.example.data.services.JuristicMethod
+import com.example.data.services.PrayerTimeCalculator
+import com.example.ui.theme.AppColorPalette
+import com.example.ui.theme.PresetAppPalettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class EditableAppTexts(
+    val appNameTitle: String = "ديني",
+    val homeNextPrayerLabel: String = "الصلاة القادمة",
+    val homePrayersTitle: String = "مواقيت اليوم",
+    val homeGreetingText: String = "ألا بذكر الله تطمئن القلوب",
+    val qiblaTitleText: String = "اتجاه القبلة المشرفة",
+    val adhanHeaderTitle: String = "الأذان والتنبيهات"
+)
+
+data class WidgetCustomConfig(
+    val theme: String = "forest",
+    val bgColorHex: Long = 0xFF0A231C,
+    val bgAlphaPercent: Int = 95,
+    val cardCornerDp: Int = 18,
+    val accentHex: Long = 0xFFE5A93C,
+    val textPrimaryHex: Long = 0xFFFFFFFF,
+    val textSecondaryHex: Long = 0xFFCBD5E1,
+    val fontScale: Float = 1.0f,
+    val showCountdown: Boolean = true,
+    val showClock: Boolean = true,
+    val showHijriDate: Boolean = true,
+    val showGregorianDate: StringBooleanCompat = true,
+    val showLocation: Boolean = true,
+    val showTemperature: Boolean = true,
+    val showPrayersRow: Boolean = true,
+    val showDhikr: Boolean = true,
+    val customCityLabel: String = "",
+    val dhikrText: String = "سبحان الله العظيم",
+    val clockFormatOverride: String = "auto"
+)
+
+typealias StringBooleanCompat = Boolean
 
 class AppPreferences(private val context: Context) {
 
@@ -20,6 +58,9 @@ class AppPreferences(private val context: Context) {
 
     private val _selectedCity = MutableStateFlow(loadCity())
     val selectedCity: StateFlow<CityLocation> = _selectedCity.asStateFlow()
+
+    private val _autoRegionCalcMethod = MutableStateFlow(prefs.getBoolean("auto_region_calc_method", true))
+    val autoRegionCalcMethod: StateFlow<Boolean> = _autoRegionCalcMethod.asStateFlow()
 
     private val _calculationMethod = MutableStateFlow(loadCalculationMethod())
     val calculationMethod: StateFlow<CalculationMethod> = _calculationMethod.asStateFlow()
@@ -290,10 +331,6 @@ class AppPreferences(private val context: Context) {
     private val _isGoogleSignedIn = MutableStateFlow(prefs.getBoolean("account_authenticated", false))
     val isGoogleSignedIn: StateFlow<Boolean> = _isGoogleSignedIn.asStateFlow()
 
-    // Athkar Reminder Mode: "both" (voice & text), "voice", "text"
-    private val _athkarReminderMode = MutableStateFlow(prefs.getString("athkar_reminder_mode", "both") ?: "both")
-    val athkarReminderMode: StateFlow<String> = _athkarReminderMode.asStateFlow()
-
     // Quick Start / Fast App Entry
     private val _quickStartEnabled = MutableStateFlow(prefs.getBoolean("quick_start_enabled", true))
     val quickStartEnabled: StateFlow<Boolean> = _quickStartEnabled.asStateFlow()
@@ -329,6 +366,19 @@ class AppPreferences(private val context: Context) {
 
     private val _widgetShowCountdown = MutableStateFlow(prefs.getBoolean("widget_countdown", true))
     val widgetShowCountdown: StateFlow<Boolean> = _widgetShowCountdown.asStateFlow()
+
+    private val _widgetConfig = MutableStateFlow(loadWidgetConfig())
+    val widgetConfig: StateFlow<WidgetCustomConfig> = _widgetConfig.asStateFlow()
+
+    // App-Wide Color Palettes & Editable App Texts
+    private val _activeColorPalette = MutableStateFlow(loadActiveColorPalette())
+    val activeColorPalette: StateFlow<AppColorPalette> = _activeColorPalette.asStateFlow()
+
+    private val _savedColorPalettes = MutableStateFlow(loadCustomColorPalettes())
+    val savedColorPalettes: StateFlow<List<AppColorPalette>> = _savedColorPalettes.asStateFlow()
+
+    private val _editableAppTexts = MutableStateFlow(loadEditableAppTexts())
+    val editableAppTexts: StateFlow<EditableAppTexts> = _editableAppTexts.asStateFlow()
 
     // App Language & Font Preferences
     private val _appLanguage = MutableStateFlow(prefs.getString("app_language", "ar") ?: "ar")
@@ -379,6 +429,10 @@ class AppPreferences(private val context: Context) {
             .putFloat("tz", city.timezoneOffsetHours.toFloat())
             .apply()
         _selectedCity.value = city
+        if (_autoRegionCalcMethod.value) {
+            val regionalMethod = PrayerTimeCalculator.detectMethodForLocation(city)
+            setCalculationMethod(regionalMethod, isManualOverride = false)
+        }
     }
 
     private fun loadCity(): CityLocation {
@@ -392,17 +446,39 @@ class AppPreferences(private val context: Context) {
         return CityLocation(nameAr, nameEn, countryAr, countryEn, lat, lng, tz)
     }
 
-    fun setCalculationMethod(method: CalculationMethod) {
-        prefs.edit().putString("calc_method", method.name).apply()
+    fun setAutoRegionCalcMethod(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_region_calc_method", enabled).apply()
+        _autoRegionCalcMethod.value = enabled
+        if (enabled) {
+            val regionalMethod = PrayerTimeCalculator.detectMethodForLocation(_selectedCity.value)
+            setCalculationMethod(regionalMethod, isManualOverride = false)
+        }
+    }
+
+    fun setCalculationMethod(method: CalculationMethod, isManualOverride: Boolean = true) {
+        val editor = prefs.edit().putString("calc_method", method.name)
+        if (isManualOverride) {
+            editor.putBoolean("auto_region_calc_method", false)
+            _autoRegionCalcMethod.value = false
+        }
+        editor.apply()
         _calculationMethod.value = method
+        try {
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        } catch (_: Exception) {}
     }
 
     private fun loadCalculationMethod(): CalculationMethod {
+        if (_autoRegionCalcMethod.value) {
+            val detected = PrayerTimeCalculator.detectMethodForLocation(_selectedCity.value)
+            prefs.edit().putString("calc_method", detected.name).apply()
+            return detected
+        }
         val name = prefs.getString("calc_method", CalculationMethod.UMM_AL_QURA.name)
         return try {
             CalculationMethod.valueOf(name ?: CalculationMethod.UMM_AL_QURA.name)
         } catch (e: Exception) {
-            CalculationMethod.UMM_AL_QURA
+            PrayerTimeCalculator.detectMethodForLocation(_selectedCity.value)
         }
     }
 
@@ -942,11 +1018,6 @@ class AppPreferences(private val context: Context) {
         _isGoogleSignedIn.value = signedIn
     }
 
-    fun setAthkarReminderMode(mode: String) {
-        prefs.edit().putString("athkar_reminder_mode", mode).apply()
-        _athkarReminderMode.value = mode
-    }
-
     fun setQuickStartEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("quick_start_enabled", enabled).apply()
         _quickStartEnabled.value = enabled
@@ -955,6 +1026,13 @@ class AppPreferences(private val context: Context) {
     fun setWidgetAccentColor(colorName: String) {
         prefs.edit().putString("widget_accent", colorName).apply()
         _widgetAccentColor.value = colorName
+        val accentHex = when (colorName) {
+            "emerald" -> 0xFF10B981L
+            "gold" -> 0xFFD4AF37L
+            "cyan" -> 0xFF38BDF8L
+            else -> 0xFFF59E0BL
+        }
+        saveFullWidgetConfig(_widgetConfig.value.copy(accentHex = accentHex), skipLegacyAccent = true)
     }
 
     fun setWidgetCustomization(theme: String, dhikr: String, showTemp: Boolean, temp: String, accent: String) {
@@ -970,6 +1048,30 @@ class AppPreferences(private val context: Context) {
         _widgetShowTemperature.value = showTemp
         _widgetTemperature.value = temp
         _widgetAccentColor.value = accent
+        val bgHex = when (theme) {
+            "kaaba" -> 0xFF14171DL
+            "glass" -> 0xFF111827L
+            "midnight" -> 0xFF0F172AL
+            "desert" -> 0xFF2B1D12L
+            "emerald" -> 0xFF064E3BL
+            else -> 0xFF0A231CL
+        }
+        val accentHex = when (accent) {
+            "emerald" -> 0xFF10B981L
+            "gold" -> 0xFFD4AF37L
+            "cyan" -> 0xFF38BDF8L
+            else -> 0xFFF59E0BL
+        }
+        saveFullWidgetConfig(
+            _widgetConfig.value.copy(
+                theme = theme,
+                bgColorHex = if (theme == "custom") _widgetConfig.value.bgColorHex else bgHex,
+                dhikrText = dhikr,
+                showTemperature = showTemp,
+                accentHex = accentHex
+            ),
+            skipLegacyAccent = true
+        )
     }
 
     fun setPostPrayerDelaySettings(mode: String, delayMins: Int, time: String) {
@@ -986,16 +1088,249 @@ class AppPreferences(private val context: Context) {
     fun setWidgetTransparentBg(transparent: Boolean) {
         prefs.edit().putBoolean("widget_transparent", transparent).apply()
         _widgetTransparentBg.value = transparent
+        saveFullWidgetConfig(_widgetConfig.value.copy(bgAlphaPercent = if (transparent) 55 else 95))
     }
 
     fun setWidgetCardCorner(corner: Int) {
         prefs.edit().putInt("widget_corner", corner).apply()
         _widgetCardCorner.value = corner
+        saveFullWidgetConfig(_widgetConfig.value.copy(cardCornerDp = corner))
     }
 
     fun setWidgetShowCountdown(show: Boolean) {
         prefs.edit().putBoolean("widget_countdown", show).apply()
         _widgetShowCountdown.value = show
+        saveFullWidgetConfig(_widgetConfig.value.copy(showCountdown = show))
+    }
+
+    private fun loadWidgetConfig(): WidgetCustomConfig {
+        val theme = prefs.getString("widget_theme", "forest") ?: "forest"
+        val defaultBg = when (theme) {
+            "kaaba" -> 0xFF14171DL
+            "glass" -> 0xFF111827L
+            "midnight" -> 0xFF0F172AL
+            "desert" -> 0xFF2B1D12L
+            "emerald" -> 0xFF064E3BL
+            else -> 0xFF0A231CL
+        }
+        val legacyTransparent = prefs.getBoolean("widget_transparent", false)
+        val defaultAlpha = if (legacyTransparent) 55 else 95
+        val accentName = prefs.getString("widget_accent", "orange") ?: "orange"
+        val defaultAccent = when (accentName) {
+            "emerald" -> 0xFF10B981L
+            "gold" -> 0xFFD4AF37L
+            "cyan" -> 0xFF38BDF8L
+            else -> 0xFFF59E0BL
+        }
+        return WidgetCustomConfig(
+            theme = theme,
+            bgColorHex = prefs.getLong("w_bg_color_hex", defaultBg),
+            bgAlphaPercent = prefs.getInt("w_bg_alpha_pct", defaultAlpha),
+            cardCornerDp = prefs.getInt("widget_corner", 18),
+            accentHex = prefs.getLong("w_accent_hex", defaultAccent),
+            textPrimaryHex = prefs.getLong("w_text_primary_hex", 0xFFFFFFFFL),
+            textSecondaryHex = prefs.getLong("w_text_secondary_hex", 0xFFCBD5E1L),
+            fontScale = prefs.getFloat("w_font_scale", 1.0f),
+            showCountdown = prefs.getBoolean("widget_countdown", true),
+            showClock = prefs.getBoolean("w_show_clock", true),
+            showHijriDate = prefs.getBoolean("w_show_hijri", true),
+            showGregorianDate = prefs.getBoolean("w_show_gregorian", true),
+            showLocation = prefs.getBoolean("w_show_location", true),
+            showTemperature = prefs.getBoolean("widget_show_temp", true),
+            showPrayersRow = prefs.getBoolean("w_show_prayers_row", true),
+            showDhikr = prefs.getBoolean("w_show_dhikr", true),
+            customCityLabel = prefs.getString("w_custom_city", "") ?: "",
+            dhikrText = prefs.getString("widget_dhikr", "سبحان الله العظيم") ?: "سبحان الله العظيم",
+            clockFormatOverride = prefs.getString("w_clock_format", "auto") ?: "auto"
+        )
+    }
+
+    fun saveFullWidgetConfig(config: WidgetCustomConfig, skipLegacyAccent: Boolean = false) {
+        prefs.edit()
+            .putString("widget_theme", config.theme)
+            .putLong("w_bg_color_hex", config.bgColorHex)
+            .putInt("w_bg_alpha_pct", config.bgAlphaPercent.coerceIn(20, 100))
+            .putInt("widget_corner", config.cardCornerDp.coerceIn(0, 32))
+            .putBoolean("widget_transparent", config.bgAlphaPercent < 80)
+            .putLong("w_accent_hex", config.accentHex)
+            .putLong("w_text_primary_hex", config.textPrimaryHex)
+            .putLong("w_text_secondary_hex", config.textSecondaryHex)
+            .putFloat("w_font_scale", config.fontScale.coerceIn(0.8f, 1.3f))
+            .putBoolean("widget_countdown", config.showCountdown)
+            .putBoolean("w_show_clock", config.showClock)
+            .putBoolean("w_show_hijri", config.showHijriDate)
+            .putBoolean("w_show_gregorian", config.showGregorianDate)
+            .putBoolean("w_show_location", config.showLocation)
+            .putBoolean("widget_show_temp", config.showTemperature)
+            .putBoolean("w_show_prayers_row", config.showPrayersRow)
+            .putBoolean("w_show_dhikr", config.showDhikr)
+            .putString("w_custom_city", config.customCityLabel)
+            .putString("widget_dhikr", config.dhikrText)
+            .putString("w_clock_format", config.clockFormatOverride)
+            .apply()
+
+        _widgetTheme.value = config.theme
+        _widgetCardCorner.value = config.cardCornerDp.coerceIn(0, 32)
+        _widgetTransparentBg.value = config.bgAlphaPercent < 80
+        _widgetShowCountdown.value = config.showCountdown
+        _widgetShowTemperature.value = config.showTemperature
+        _widgetDhikr.value = config.dhikrText
+        if (!skipLegacyAccent) {
+            val accentKey = when (config.accentHex) {
+                0xFF10B981L -> "emerald"
+                0xFFD4AF37L -> "gold"
+                0xFF38BDF8L -> "cyan"
+                else -> "orange"
+            }
+            prefs.edit().putString("widget_accent", accentKey).apply()
+            _widgetAccentColor.value = accentKey
+        }
+        _widgetConfig.value = config.copy(
+            bgAlphaPercent = config.bgAlphaPercent.coerceIn(20, 100),
+            cardCornerDp = config.cardCornerDp.coerceIn(0, 32),
+            fontScale = config.fontScale.coerceIn(0.8f, 1.3f)
+        )
+        try {
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        } catch (_: Exception) {}
+    }
+
+    fun resetWidgetConfig() {
+        val defaultConfig = WidgetCustomConfig()
+        prefs.edit().putString("widget_accent", "orange").apply()
+        _widgetAccentColor.value = "orange"
+        saveFullWidgetConfig(defaultConfig, skipLegacyAccent = true)
+    }
+
+    private fun paletteToJson(p: AppColorPalette): JSONObject {
+        return JSONObject().apply {
+            put("id", p.id)
+            put("nameAr", p.nameAr)
+            put("primaryHex", p.primaryHex)
+            put("accentHex", p.accentHex)
+            put("backgroundHex", p.backgroundHex)
+            put("surfaceHex", p.surfaceHex)
+            put("cardHex", p.cardHex)
+            put("textPrimaryHex", p.textPrimaryHex)
+            put("isCustom", p.isCustom)
+        }
+    }
+
+    private fun paletteFromJson(obj: JSONObject): AppColorPalette? {
+        return try {
+            AppColorPalette(
+                id = obj.getString("id"),
+                nameAr = obj.getString("nameAr"),
+                primaryHex = obj.getLong("primaryHex"),
+                accentHex = obj.getLong("accentHex"),
+                backgroundHex = obj.getLong("backgroundHex"),
+                surfaceHex = obj.getLong("surfaceHex"),
+                cardHex = obj.getLong("cardHex"),
+                textPrimaryHex = obj.getLong("textPrimaryHex"),
+                isCustom = obj.optBoolean("isCustom", false)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun loadActiveColorPalette(): AppColorPalette {
+        val raw = prefs.getString("active_color_palette_json", null) ?: return PresetAppPalettes.defaultEmerald
+        return try {
+            paletteFromJson(JSONObject(raw)) ?: PresetAppPalettes.defaultEmerald
+        } catch (_: Exception) {
+            PresetAppPalettes.defaultEmerald
+        }
+    }
+
+    private fun loadCustomColorPalettes(): List<AppColorPalette> {
+        val raw = prefs.getString("custom_color_palettes_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<AppColorPalette>()
+            for (i in 0 until arr.length()) {
+                paletteFromJson(arr.getJSONObject(i))?.let { list.add(it) }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun persistCustomPalettes(list: List<AppColorPalette>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(paletteToJson(it)) }
+        prefs.edit().putString("custom_color_palettes_json", arr.toString()).apply()
+        _savedColorPalettes.value = list
+    }
+
+    fun applyColorPalette(palette: AppColorPalette) {
+        prefs.edit().putString("active_color_palette_json", paletteToJson(palette).toString()).apply()
+        _activeColorPalette.value = palette
+        if (palette.isCustom) {
+            val current = _savedColorPalettes.value.toMutableList()
+            val idx = current.indexOfFirst { it.id == palette.id }
+            if (idx >= 0) current[idx] = palette else current.add(palette)
+            persistCustomPalettes(current)
+        }
+    }
+
+    fun saveCustomColorPalette(palette: AppColorPalette, applyNow: Boolean = true) {
+        val customPalette = palette.copy(isCustom = true)
+        val current = _savedColorPalettes.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == customPalette.id }
+        if (idx >= 0) current[idx] = customPalette else current.add(customPalette)
+        persistCustomPalettes(current)
+        if (applyNow || _activeColorPalette.value.id == customPalette.id) {
+            applyColorPalette(customPalette)
+        }
+    }
+
+    fun deleteCustomColorPalette(id: String) {
+        val updated = _savedColorPalettes.value.filterNot { it.id == id }
+        persistCustomPalettes(updated)
+        if (_activeColorPalette.value.id == id) {
+            applyColorPalette(PresetAppPalettes.defaultEmerald)
+        }
+    }
+
+    fun resetColorPalettes() {
+        applyColorPalette(PresetAppPalettes.defaultEmerald)
+    }
+
+    private fun loadEditableAppTexts(): EditableAppTexts {
+        return EditableAppTexts(
+            appNameTitle = prefs.getString("txt_app_name_title", "ديني") ?: "ديني",
+            homeNextPrayerLabel = prefs.getString("txt_home_next_prayer", "الصلاة القادمة") ?: "الصلاة القادمة",
+            homePrayersTitle = prefs.getString("txt_home_prayers_title", "مواقيت اليوم") ?: "مواقيت اليوم",
+            homeGreetingText = prefs.getString("txt_home_greeting", "ألا بذكر الله تطمئن القلوب") ?: "ألا بذكر الله تطمئن القلوب",
+            qiblaTitleText = prefs.getString("txt_qibla_title", "اتجاه القبلة المشرفة") ?: "اتجاه القبلة المشرفة",
+            adhanHeaderTitle = prefs.getString("txt_adhan_header", "الأذان والتنبيهات") ?: "الأذان والتنبيهات"
+        )
+    }
+
+    fun updateEditableAppTexts(texts: EditableAppTexts) {
+        val sanitized = texts.copy(
+            appNameTitle = texts.appNameTitle.trim().ifEmpty { "ديني" },
+            homeNextPrayerLabel = texts.homeNextPrayerLabel.trim().ifEmpty { "الصلاة القادمة" },
+            homePrayersTitle = texts.homePrayersTitle.trim().ifEmpty { "مواقيت اليوم" },
+            homeGreetingText = texts.homeGreetingText.trim().ifEmpty { "ألا بذكر الله تطمئن القلوب" },
+            qiblaTitleText = texts.qiblaTitleText.trim().ifEmpty { "اتجاه القبلة المشرفة" },
+            adhanHeaderTitle = texts.adhanHeaderTitle.trim().ifEmpty { "الأذان والتنبيهات" }
+        )
+        prefs.edit()
+            .putString("txt_app_name_title", sanitized.appNameTitle)
+            .putString("txt_home_next_prayer", sanitized.homeNextPrayerLabel)
+            .putString("txt_home_prayers_title", sanitized.homePrayersTitle)
+            .putString("txt_home_greeting", sanitized.homeGreetingText)
+            .putString("txt_qibla_title", sanitized.qiblaTitleText)
+            .putString("txt_adhan_header", sanitized.adhanHeaderTitle)
+            .apply()
+        _editableAppTexts.value = sanitized
+    }
+
+    fun resetEditableAppTexts() {
+        updateEditableAppTexts(EditableAppTexts())
     }
 
     fun setAppLanguage(lang: String) {

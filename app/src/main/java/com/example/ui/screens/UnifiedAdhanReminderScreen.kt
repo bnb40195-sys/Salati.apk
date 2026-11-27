@@ -116,6 +116,7 @@ fun UnifiedAdhanReminderScreen(
     onOpenDrawer: () -> Unit = {},
     postPrayerDelayMinutes: Int = 5,
     onUpdatePostPrayerDelayMinutes: (Int) -> Unit = {},
+    headerTitle: String = "الأذان والتنبيهات",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -232,7 +233,7 @@ fun UnifiedAdhanReminderScreen(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
-                            text = "الأذان وتذكير الصلاة",
+                            text = headerTitle,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,

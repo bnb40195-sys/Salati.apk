@@ -1,61 +1,85 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldPrimary,
-    onPrimary = EmeraldDeepDark,
-    primaryContainer = EmeraldCardDark,
-    onPrimaryContainer = EmeraldLight,
-    secondary = GoldAccent,
-    onSecondary = EmeraldDeepDark,
-    secondaryContainer = EmeraldBorderDark,
-    onSecondaryContainer = GoldAccentLight,
-    tertiary = EmeraldLight,
-    background = EmeraldDeepDark,
-    onBackground = TextPrimaryDark,
-    surface = EmeraldSurfaceDark,
-    onSurface = TextPrimaryDark,
-    surfaceVariant = EmeraldCardDark,
-    onSurfaceVariant = TextSecondaryDark,
-    outline = EmeraldBorderDark
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimaryLight,
-    onPrimary = EmeraldSurfaceLight,
-    primaryContainer = EmeraldBorderLight,
-    onPrimaryContainer = EmeraldPrimaryLight,
-    secondary = GoldAccent,
-    onSecondary = EmeraldSurfaceLight,
-    secondaryContainer = EmeraldBackgroundLight,
-    onSecondaryContainer = TextPrimaryLight,
-    tertiary = EmeraldPrimary,
-    background = EmeraldBackgroundLight,
-    onBackground = TextPrimaryLight,
-    surface = EmeraldSurfaceLight,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = EmeraldBorderLight,
-    onSurfaceVariant = TextSecondaryLight,
-    outline = EmeraldBorderLight
-)
+val LocalDeeniPalette = staticCompositionLocalOf { PresetAppPalettes.defaultEmerald }
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = true, // Default to Islamic emerald dark mode as on the web app
+    darkTheme: Boolean = true,
+    palette: AppColorPalette = PresetAppPalettes.defaultEmerald,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    // Keep reactive color tokens synchronized so every screen reflects custom colors live
+    applyPaletteToReactiveTheme(palette)
+
+    val primaryColor = Color(palette.primaryHex)
+    val accentColor = Color(palette.accentHex)
+    val bgColor = Color(palette.backgroundHex)
+    val surfaceColor = Color(palette.surfaceHex)
+    val cardColor = Color(palette.cardHex)
+    val textPrimaryColor = Color(palette.textPrimaryHex)
+    val borderColor = primaryColor.copy(alpha = 0.35f)
+    val onPrimaryColor = if (primaryColor.luminance() > 0.5f) Color.Black else Color.White
+    val onAccentColor = if (accentColor.luminance() > 0.5f) Color.Black else Color.White
+
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = primaryColor,
+            onPrimary = onPrimaryColor,
+            primaryContainer = cardColor,
+            onPrimaryContainer = primaryColor.copy(
+                red = (primaryColor.red + 0.14f).coerceAtMost(1f),
+                green = (primaryColor.green + 0.14f).coerceAtMost(1f),
+                blue = (primaryColor.blue + 0.14f).coerceAtMost(1f)
+            ),
+            secondary = accentColor,
+            onSecondary = onAccentColor,
+            secondaryContainer = borderColor,
+            onSecondaryContainer = accentColor,
+            tertiary = accentColor,
+            background = bgColor,
+            onBackground = textPrimaryColor,
+            surface = surfaceColor,
+            onSurface = textPrimaryColor,
+            surfaceVariant = cardColor,
+            onSurfaceVariant = TextSecondaryDark,
+            outline = borderColor
+        )
+    } else {
+        lightColorScheme(
+            primary = primaryColor,
+            onPrimary = onPrimaryColor,
+            primaryContainer = primaryColor.copy(alpha = 0.15f),
+            onPrimaryContainer = primaryColor,
+            secondary = accentColor,
+            onSecondary = onAccentColor,
+            secondaryContainer = accentColor.copy(alpha = 0.15f),
+            onSecondaryContainer = TextPrimaryLight,
+            tertiary = primaryColor,
+            background = EmeraldBackgroundLight,
+            onBackground = TextPrimaryLight,
+            surface = EmeraldSurfaceLight,
+            onSurface = TextPrimaryLight,
+            surfaceVariant = EmeraldBorderLight,
+            onSurfaceVariant = TextSecondaryLight,
+            outline = EmeraldBorderLight
+        )
+    }
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -71,9 +95,11 @@ fun MyApplicationTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalDeeniPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

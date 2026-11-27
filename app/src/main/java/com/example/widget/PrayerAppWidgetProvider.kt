@@ -6,12 +6,23 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
-import com.example.data.models.CityLocation
+import com.example.data.local.AppPreferences
 import com.example.data.models.PrayerType
+import com.example.data.services.CalculationMethod
+import com.example.data.services.DigitFormatter
+import com.example.data.services.JuristicMethod
 import com.example.data.services.PrayerTimeCalculator
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,63 +58,95 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             context.sendBroadcast(intent)
         }
 
+        private fun createRoundedGradientBitmap(
+            baseColorInt: Int,
+            alphaPercent: Int,
+            cornerDp: Int,
+            density: Float
+        ): Bitmap {
+            val width = 720
+            val height = 360
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+
+            val alpha = ((alphaPercent.coerceIn(20, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
+            val topColor = Color.argb(alpha, Color.red(baseColorInt), Color.green(baseColorInt), Color.blue(baseColorInt))
+            val bottomColor = Color.argb(
+                alpha,
+                (Color.red(baseColorInt) * 0.65f).toInt(),
+                (Color.green(baseColorInt) * 0.65f).toInt(),
+                (Color.blue(baseColorInt) * 0.65f).toInt()
+            )
+
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    topColor, bottomColor, Shader.TileMode.CLAMP
+                )
+            }
+            val radiusPx = (cornerDp.coerceIn(0, 32) * density * 1.4f).coerceAtLeast(0f)
+            val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+                color = Color.argb(55, 255, 255, 255)
+            }
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)
+
+            return bitmap
+        }
+
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+            val appPrefs = AppPreferences(context)
             val prefs = context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
             val fallbackPrefs = context.getSharedPreferences("deeni_app_prefs", Context.MODE_PRIVATE)
 
-            // Read preferences
-            val cityName = prefs.getString("city_name_ar", null)
-                ?: fallbackPrefs.getString("city_name_ar", "وهران (Oran)") ?: "وهران (Oran)"
-            val countryName = prefs.getString("country_ar", null)
-                ?: fallbackPrefs.getString("country_ar", "الجزائر") ?: "الجزائر"
-            val lat = prefs.getFloat("lat", fallbackPrefs.getFloat("city_lat", 35.6971f)).toDouble()
-            val lng = prefs.getFloat("lng", fallbackPrefs.getFloat("city_lng", -0.6308f)).toDouble()
-            val calcMethod = prefs.getString("calc_method", null)
-                ?: fallbackPrefs.getString("calc_method", "MWL") ?: "MWL"
-            val juristic = prefs.getString("juristic_method", null)
-                ?: fallbackPrefs.getString("juristic_method", "SHAFI") ?: "SHAFI"
+            val config = appPrefs.widgetConfig.value
 
-            val timeFormat = prefs.getString("time_format", "12h") ?: "12h"
-            val widgetTheme = prefs.getString("widget_theme", null)
-                ?: fallbackPrefs.getString("widget_theme", "forest") ?: "forest"
-            val widgetDhikr = prefs.getString("widget_dhikr", null)
-                ?: fallbackPrefs.getString("widget_dhikr", "سبحان الله العظيم") ?: "سبحان الله العظيم"
-            val showTemp = if (prefs.contains("widget_show_temp")) prefs.getBoolean("widget_show_temp", true)
-                else fallbackPrefs.getBoolean("widget_show_temp", true)
+            val cityName = prefs.getString("city_name_ar", null)
+                ?: fallbackPrefs.getString("city_name_ar", "مكة المكرمة") ?: "مكة المكرمة"
+            val countryName = prefs.getString("country_ar", null)
+                ?: fallbackPrefs.getString("country_ar", "المملكة العربية السعودية") ?: "المملكة العربية السعودية"
+            val lat = prefs.getFloat("lat", fallbackPrefs.getFloat("city_lat", 21.4225f)).toDouble()
+            val lng = prefs.getFloat("lng", fallbackPrefs.getFloat("city_lng", 39.8262f)).toDouble()
+            val calcMethod = prefs.getString("calc_method", null)
+                ?: fallbackPrefs.getString("calc_method", "UMM_AL_QURA") ?: "UMM_AL_QURA"
+            val juristic = prefs.getString("juristic_method", null)
+                ?: fallbackPrefs.getString("juristic_method", "SHAFI_STANDARD") ?: "SHAFI_STANDARD"
+
+            val appTimeFormat = prefs.getString("time_format", "12h") ?: "12h"
+            val effectiveTimeFormat = when (config.clockFormatOverride) {
+                "12h" -> "12h"
+                "24h" -> "24h"
+                else -> appTimeFormat
+            }
             val customTemp = prefs.getString("widget_temp", null)
                 ?: fallbackPrefs.getString("widget_temp", "24°C") ?: "24°C"
-            val widgetAccent = prefs.getString("widget_accent", null)
-                ?: fallbackPrefs.getString("widget_accent", "orange") ?: "orange"
 
-            val accentColorInt = when (widgetAccent) {
-                "gold" -> Color.parseColor("#E5A93C")
-                "emerald" -> Color.parseColor("#10B981")
-                "teal" -> Color.parseColor("#14B8A6")
-                else -> Color.parseColor("#FFA040") // Orange as in user screenshot
-            }
-
+            val accentColorInt = config.accentHex.toInt()
+            val primaryTextColorInt = config.textPrimaryHex.toInt()
+            val secondaryTextColorInt = config.textSecondaryHex.toInt()
             val greenHighlightInt = Color.parseColor("#4ADE80")
-            val normalTimeColor = Color.parseColor("#FFFFFF")
 
             val methodEnum = try {
-                com.example.data.services.CalculationMethod.valueOf(calcMethod)
-            } catch (e: Exception) {
-                com.example.data.services.CalculationMethod.MUSLIM_WORLD_LEAGUE
+                CalculationMethod.valueOf(calcMethod)
+            } catch (_: Exception) {
+                PrayerTimeCalculator.detectMethodForCoordinates(lat, lng, countryName)
             }
             val juristicEnum = try {
-                com.example.data.services.JuristicMethod.valueOf(juristic)
-            } catch (e: Exception) {
-                com.example.data.services.JuristicMethod.SHAFI_STANDARD
+                JuristicMethod.valueOf(juristic)
+            } catch (_: Exception) {
+                JuristicMethod.SHAFI_STANDARD
             }
 
-            // Load offsets
             val offsets = mutableMapOf<PrayerType, Int>()
             for (type in PrayerType.values()) {
                 val off = prefs.getInt("offset_${type.name}", 0)
                 if (off != 0) offsets[type] = off
             }
 
-            // Calculate prayer times
             val prayerTimes = PrayerTimeCalculator.calculatePrayerTimes(
                 latitude = lat,
                 longitude = lng,
@@ -115,7 +158,7 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             )
 
             val now = System.currentTimeMillis()
-            val timeFormatter = if (timeFormat == "24h") {
+            val timeFormatter = if (effectiveTimeFormat == "24h") {
                 SimpleDateFormat("HH:mm", Locale.getDefault())
             } else {
                 SimpleDateFormat("hh:mm a", Locale("ar"))
@@ -125,27 +168,30 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             val hijriDate = PrayerTimeCalculator.getHijriDate(Date())
             val gregorianDateStr = gregorianFormatter.format(Date(now))
 
-            // RemoteViews layout
             val views = RemoteViews(context.packageName, R.layout.widget_prayer_times)
 
-            // Configure TextClock formats for live ticking on phone home screen
-            if (timeFormat == "24h") {
+            // Dynamic rounded gradient background bitmap
+            val bgBitmap = createRoundedGradientBitmap(
+                baseColorInt = config.bgColorHex.toInt(),
+                alphaPercent = config.bgAlphaPercent,
+                cornerDp = config.cardCornerDp,
+                density = context.resources.displayMetrics.density
+            )
+            views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
+
+            // Clock configuration
+            if (effectiveTimeFormat == "24h") {
                 views.setString(R.id.widget_tv_clock, "setFormat24Hour", "HH:mm")
                 views.setString(R.id.widget_tv_clock, "setFormat12Hour", "HH:mm")
             } else {
                 views.setString(R.id.widget_tv_clock, "setFormat12Hour", "hh:mm")
                 views.setString(R.id.widget_tv_clock, "setFormat24Hour", "hh:mm")
             }
+            views.setViewVisibility(R.id.widget_tv_clock, if (config.showClock) View.VISIBLE else View.GONE)
+            views.setTextColor(R.id.widget_tv_clock, primaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_clock, TypedValue.COMPLEX_UNIT_SP, 32f * config.fontScale)
 
-            // Background theme
-            val bgDrawableRes = when (widgetTheme) {
-                "amoled" -> R.drawable.widget_bg_amoled
-                "emerald" -> R.drawable.widget_bg_emerald
-                else -> R.drawable.widget_bg_forest
-            }
-            views.setInt(R.id.widget_root, "setBackgroundResource", bgDrawableRes)
-
-            // Determine next prayer and remaining time
+            // Next prayer & countdown
             val prayers = listOf(
                 PrayerType.FAJR to prayerTimes.fajr,
                 PrayerType.SUNRISE to prayerTimes.sunrise,
@@ -154,51 +200,72 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
                 PrayerType.MAGHRIB to prayerTimes.maghrib,
                 PrayerType.ISHA to prayerTimes.isha
             )
-
-            val nextPrayerPair = prayers.firstOrNull { it.second > now } ?: (PrayerType.FAJR to (prayerTimes.fajr + 86400000L))
+            val nextPrayerPair = prayers.firstOrNull { it.second > now }
+                ?: (PrayerType.FAJR to (prayerTimes.fajr + 86400000L))
             val nextPrayer = nextPrayerPair.first
             val nextPrayerMillis = nextPrayerPair.second
 
             val diffMillis = (nextPrayerMillis - now).coerceAtLeast(0)
             val diffMinutes = (diffMillis / (1000 * 60)).toInt()
-
             val digitType = prefs.getString("digit_type", "western") ?: "western"
 
             val countdownText = if (diffMinutes < 60) {
-                com.example.data.services.DigitFormatter.format("$diffMinutes دقيقة", digitType)
+                DigitFormatter.format("$diffMinutes دقيقة", digitType)
             } else {
                 val h = diffMinutes / 60
                 val m = diffMinutes % 60
                 val raw = if (m == 0) "$h ساعة" else "$h س و $m د"
-                com.example.data.services.DigitFormatter.format(raw, digitType)
+                DigitFormatter.format(raw, digitType)
             }
 
-            val nextTimeFormatted = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(nextPrayerMillis)), digitType)
+            val nextTimeFormatted = DigitFormatter.format(timeFormatter.format(Date(nextPrayerMillis)), digitType)
             val nextPrayerText = "حتى ${nextPrayer.arName} @ $nextTimeFormatted"
 
-            val formattedTemp = com.example.data.services.DigitFormatter.format(customTemp, digitType)
-            val locationTempText = if (showTemp) {
-                "$cityName • $formattedTemp"
-            } else {
-                cityName
+            val displayCity = config.customCityLabel.trim().ifEmpty { cityName }
+            val formattedTemp = DigitFormatter.format(customTemp, digitType)
+            val locationTempText = when {
+                config.showLocation && config.showTemperature -> "$displayCity • $formattedTemp"
+                config.showLocation -> displayCity
+                config.showTemperature -> formattedTemp
+                else -> ""
             }
 
-            // Set top text
+            views.setViewVisibility(R.id.widget_tv_countdown, if (config.showCountdown) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_tv_countdown, countdownText)
             views.setTextColor(R.id.widget_tv_countdown, accentColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_countdown, TypedValue.COMPLEX_UNIT_SP, 24f * config.fontScale)
+
             views.setTextViewText(R.id.widget_tv_next_prayer, nextPrayerText)
+            views.setTextColor(R.id.widget_tv_next_prayer, primaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_next_prayer, TypedValue.COMPLEX_UNIT_SP, 13f * config.fontScale)
+
+            views.setViewVisibility(
+                R.id.widget_tv_location_temp,
+                if (config.showLocation || config.showTemperature) View.VISIBLE else View.GONE
+            )
             views.setTextViewText(R.id.widget_tv_location_temp, locationTempText)
+            views.setTextColor(R.id.widget_tv_location_temp, secondaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_location_temp, TypedValue.COMPLEX_UNIT_SP, 11f * config.fontScale)
 
-            views.setTextViewText(R.id.widget_tv_hijri_date, com.example.data.services.DigitFormatter.format(hijriDate.formattedAr, digitType))
-            views.setTextViewText(R.id.widget_tv_gregorian_date, com.example.data.services.DigitFormatter.format(gregorianDateStr, digitType))
+            views.setViewVisibility(R.id.widget_tv_hijri_date, if (config.showHijriDate) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_tv_hijri_date, DigitFormatter.format(hijriDate.formattedAr, digitType))
+            views.setTextColor(R.id.widget_tv_hijri_date, secondaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_hijri_date, TypedValue.COMPLEX_UNIT_SP, 11f * config.fontScale)
 
-            // Format 6 prayer times
-            val fajrStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.fajr)), digitType)
-            val sunriseStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.sunrise)), digitType)
-            val dhuhrStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.dhuhr)), digitType)
-            val asrStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.asr)), digitType)
-            val maghribStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.maghrib)), digitType)
-            val ishaStr = com.example.data.services.DigitFormatter.format(timeFormatter.format(Date(prayerTimes.isha)), digitType)
+            views.setViewVisibility(R.id.widget_tv_gregorian_date, if (config.showGregorianDate) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_tv_gregorian_date, DigitFormatter.format(gregorianDateStr, digitType))
+            views.setTextColor(R.id.widget_tv_gregorian_date, secondaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_gregorian_date, TypedValue.COMPLEX_UNIT_SP, 11f * config.fontScale)
+
+            // 6 Prayers Row
+            views.setViewVisibility(R.id.widget_prayers_row, if (config.showPrayersRow) View.VISIBLE else View.GONE)
+
+            val fajrStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.fajr)), digitType)
+            val sunriseStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.sunrise)), digitType)
+            val dhuhrStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.dhuhr)), digitType)
+            val asrStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.asr)), digitType)
+            val maghribStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.maghrib)), digitType)
+            val ishaStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.isha)), digitType)
 
             views.setTextViewText(R.id.widget_tv_fajr_time, fajrStr)
             views.setTextViewText(R.id.widget_tv_sunrise_time, sunriseStr)
@@ -207,20 +274,44 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_tv_maghrib_time, maghribStr)
             views.setTextViewText(R.id.widget_tv_isha_time, ishaStr)
 
-            // Highlight sunrise in green (as in screenshot)
-            views.setTextColor(R.id.widget_tv_sunrise_time, greenHighlightInt)
+            val labelIds = listOf(
+                R.id.widget_tv_fajr_name,
+                R.id.widget_tv_sunrise_name,
+                R.id.widget_tv_dhuhr_name,
+                R.id.widget_tv_asr_name,
+                R.id.widget_tv_maghrib_name,
+                R.id.widget_tv_isha_name
+            )
+            labelIds.forEach { id ->
+                views.setTextColor(id, secondaryTextColorInt)
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 11.5f * config.fontScale)
+            }
 
-            // Highlight current/next prayer
-            views.setTextColor(R.id.widget_tv_fajr_time, if (nextPrayer == PrayerType.FAJR) accentColorInt else normalTimeColor)
-            views.setTextColor(R.id.widget_tv_dhuhr_time, if (nextPrayer == PrayerType.DHUHR) accentColorInt else normalTimeColor)
-            views.setTextColor(R.id.widget_tv_asr_time, if (nextPrayer == PrayerType.ASR) accentColorInt else normalTimeColor)
-            views.setTextColor(R.id.widget_tv_maghrib_time, if (nextPrayer == PrayerType.MAGHRIB) accentColorInt else normalTimeColor)
-            views.setTextColor(R.id.widget_tv_isha_time, if (nextPrayer == PrayerType.ISHA) accentColorInt else normalTimeColor)
+            val timeIds = listOf(
+                R.id.widget_tv_fajr_time,
+                R.id.widget_tv_sunrise_time,
+                R.id.widget_tv_dhuhr_time,
+                R.id.widget_tv_asr_time,
+                R.id.widget_tv_maghrib_time,
+                R.id.widget_tv_isha_time
+            )
+            timeIds.forEach { id ->
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 12.5f * config.fontScale)
+            }
+
+            views.setTextColor(R.id.widget_tv_sunrise_time, greenHighlightInt)
+            views.setTextColor(R.id.widget_tv_fajr_time, if (nextPrayer == PrayerType.FAJR) accentColorInt else primaryTextColorInt)
+            views.setTextColor(R.id.widget_tv_dhuhr_time, if (nextPrayer == PrayerType.DHUHR) accentColorInt else primaryTextColorInt)
+            views.setTextColor(R.id.widget_tv_asr_time, if (nextPrayer == PrayerType.ASR) accentColorInt else primaryTextColorInt)
+            views.setTextColor(R.id.widget_tv_maghrib_time, if (nextPrayer == PrayerType.MAGHRIB) accentColorInt else primaryTextColorInt)
+            views.setTextColor(R.id.widget_tv_isha_time, if (nextPrayer == PrayerType.ISHA) accentColorInt else primaryTextColorInt)
 
             // Bottom Dhikr
-            views.setTextViewText(R.id.widget_tv_dhikr, widgetDhikr)
+            views.setViewVisibility(R.id.widget_tv_dhikr, if (config.showDhikr) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_tv_dhikr, config.dhikrText)
+            views.setTextColor(R.id.widget_tv_dhikr, primaryTextColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_dhikr, TypedValue.COMPLEX_UNIT_SP, 13f * config.fontScale)
 
-            // PendingIntent to launch MainActivity when widget is tapped
             val appIntent = Intent(context, MainActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(
                 context,

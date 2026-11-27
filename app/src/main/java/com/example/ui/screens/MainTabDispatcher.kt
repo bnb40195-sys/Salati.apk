@@ -31,6 +31,7 @@ fun MainTabDispatcher(
     onOpenCitySelector: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val appPreferences = managers.appPreferences
     val repository = managers.repository
@@ -56,6 +57,8 @@ fun MainTabDispatcher(
             val sectionsList by customContentManager.sections.collectAsStateWithLifecycle()
             val bgTheme by appPreferences.appBackgroundTheme.collectAsStateWithLifecycle()
             val wallpapersList by customContentManager.wallpapers.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
+            val salawatCustomText by appPreferences.salawatCustomText.collectAsStateWithLifecycle()
             var postPrayerDismissed by remember { mutableStateOf(false) }
 
             val currentWallpaper = remember(bgTheme, wallpapersList) {
@@ -121,6 +124,8 @@ fun MainTabDispatcher(
                 onOpenAlertsAndReminders = { onNavigateSubScreen(SubScreen.ALERTS_AND_REMINDERS) },
                 sections = sectionsList,
                 currentWallpaper = currentWallpaper,
+                editableAppTexts = editableAppTexts,
+                salawatCustomText = salawatCustomText,
                 modifier = modifier
             )
         }
@@ -169,6 +174,7 @@ fun MainTabDispatcher(
             val ishaAdhanSound by appPreferences.ishaAdhanSound.collectAsStateWithLifecycle()
             val morningAthkarSoundEnabled by appPreferences.morningAthkarSoundEnabled.collectAsStateWithLifecycle()
             val eveningAthkarSoundEnabled by appPreferences.eveningAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -290,6 +296,7 @@ fun MainTabDispatcher(
                 onToggleEveningAthkarSound = {
                     appPreferences.setEveningAthkarSoundEnabled(it)
                 },
+                headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateTab(AppTab.HOME) },
                 modifier = modifier
             )
@@ -298,10 +305,14 @@ fun MainTabDispatcher(
         AppTab.QIBLA -> {
             val azimuth by compassSensorManager.azimuth.collectAsStateWithLifecycle()
             val isSensorAvailable by compassSensorManager.isSensorAvailable.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
             QiblaScreen(
                 currentAzimuth = azimuth,
                 isSensorAvailable = isSensorAvailable,
                 selectedCity = selectedCity,
+                titleText = editableAppTexts.qiblaTitleText,
+                onBack = { onNavigateTab(AppTab.HOME) },
+                onOpenDrawer = onOpenDrawer,
                 onOpenCitySelector = onOpenCitySelector,
                 modifier = modifier
             )
@@ -381,6 +392,7 @@ fun MainTabDispatcher(
                 onPlayAudio = { url, title, sub -> audioPlayerManager.playAudio(url, title, sub) },
                 onOpenDrawer = onOpenDrawer,
                 onBack = null,
+                onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },
                 modifier = modifier
             )
         }
@@ -426,9 +438,11 @@ fun MainTabDispatcher(
             val googleAccountEmail by appPreferences.googleAccountEmail.collectAsStateWithLifecycle()
             val isGoogleSignedIn by appPreferences.isGoogleSignedIn.collectAsStateWithLifecycle()
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
-            val athkarReminderMode by appPreferences.athkarReminderMode.collectAsStateWithLifecycle()
+            val autoRegionCalcMethod by appPreferences.autoRegionCalcMethod.collectAsStateWithLifecycle()
             val quickStartEnabled by appPreferences.quickStartEnabled.collectAsStateWithLifecycle()
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
+            val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
+            val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
@@ -467,8 +481,10 @@ fun MainTabDispatcher(
                 onDetectLocationGps = onDetectGpsLocation,
                 isGpsDetecting = isGpsDetecting,
                 onOpenCitySelector = onOpenCitySelector,
-                onSaveCityCoords = { lat, lng, name ->
-                    appPreferences.setCity(selectedCity.copy(latitude = lat, longitude = lng, nameAr = name))
+                onSavePlaceLocation = { city ->
+                    appPreferences.setAutoRegionCalcMethod(true)
+                    appPreferences.setCity(city)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
                 onSelectCalculationMethod = { appPreferences.setCalculationMethod(it) },
                 onSelectJuristicMethod = { appPreferences.setJuristicMethod(it) },
@@ -526,8 +542,8 @@ fun MainTabDispatcher(
                 isDeveloperUnlocked = isDeveloperUnlocked,
                 onUnlockDeveloper = { email, ans -> appPreferences.checkAndUnlockDeveloper(email, ans) },
                 onLockDeveloper = { appPreferences.lockDeveloper() },
-                athkarReminderMode = athkarReminderMode,
-                onUpdateAthkarReminderMode = { appPreferences.setAthkarReminderMode(it) },
+                autoRegionCalcMethod = autoRegionCalcMethod,
+                onToggleAutoRegionCalcMethod = { appPreferences.setAutoRegionCalcMethod(it) },
                 quickStartEnabled = quickStartEnabled,
                 onUpdateQuickStartEnabled = { appPreferences.setQuickStartEnabled(it) },
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
@@ -535,6 +551,12 @@ fun MainTabDispatcher(
                 salawatSoundType = salawatSoundType,
                 onUpdateSalawatSoundType = { appPreferences.setSalawatSoundType(it) },
                 onLogoutAccount = { appPreferences.logoutAccount() },
+                activeColorPalette = activeColorPalette,
+                savedColorPalettes = savedColorPalettes,
+                onApplyColorPalette = { appPreferences.applyColorPalette(it) },
+                onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
+                onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
+                onResetColorPalettes = { appPreferences.resetColorPalettes() },
                 onBack = { onNavigateTab(AppTab.HOME) },
                 modifier = modifier
             )

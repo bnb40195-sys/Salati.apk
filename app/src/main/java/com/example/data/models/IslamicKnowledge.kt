@@ -85,7 +85,8 @@ data class AppSectionModel(
     val titleAr: String,
     val subtitleAr: String,
     val isEnabled: Boolean = true,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val routeKey: String = ""
 )
 
 data class WallpaperModel(

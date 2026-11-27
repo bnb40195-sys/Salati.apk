@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import android.content.Context
 import com.example.data.models.*
 import com.example.data.services.CalculationMethod
 import com.example.data.services.JuristicMethod
@@ -9,16 +10,22 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.util.Calendar
+import java.io.InputStream
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-class IslamicRepository {
+class IslamicRepository(private val context: Context? = null) {
 
-    private val httpClient = okhttp3.OkHttpClient.Builder()
+    private val httpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
+
+    companion object {
+        @Volatile
+        private var cachedFullQuran: Map<Int, List<Ayah>>? = null
+        private val cacheLock = Any()
+    }
 
     fun getPresetCities(): List<CityLocation> = IslamicDataset.cities
 
@@ -55,11 +62,95 @@ class IslamicRepository {
     fun getOnThisDayCollections(): List<DayEventsCollection> = OnThisDayDataset.collections
     fun getSunnahHadiths(): List<Hadith> = SunnahDataset.hadiths
 
-    // Fetch surah ayahs (with offline fallback for key surahs) enriched with Tafsir & I'rab
+    fun getKhatmQuranDuaSections(): List<KhatmDuaSection> = QuranKhatmDuaDataset.sections
+    fun getKhatmQuranDuaFullText(): String = QuranKhatmDuaDataset.getFullText()
+
+    private fun openQuranAssetStream(): InputStream? {
+        try {
+            context?.assets?.open("quran_uthmani.json")?.let { return it }
+        } catch (_: Exception) {}
+        try {
+            IslamicRepository::class.java.classLoader?.getResourceAsStream("assets/quran_uthmani.json")?.let { return it }
+        } catch (_: Exception) {}
+        try {
+            IslamicRepository::class.java.classLoader?.getResourceAsStream("quran_uthmani.json")?.let { return it }
+        } catch (_: Exception) {}
+        return null
+    }
+
+    private fun loadFullQuranFromAsset(): Map<Int, List<Ayah>> {
+        cachedFullQuran?.let { return it }
+        synchronized(cacheLock) {
+            cachedFullQuran?.let { return it }
+            val map = HashMap<Int, List<Ayah>>(114)
+            try {
+                val stream = openQuranAssetStream() ?: return emptyMap()
+                val jsonStr = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val root = JSONObject(jsonStr)
+                val basmalahPrefix = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ "
+
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val surahNum = key.toIntOrNull() ?: continue
+                    val arr = root.getJSONArray(key)
+                    val list = ArrayList<Ayah>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val num = obj.getInt("n")
+                        var text = obj.getString("t").replace("\uFEFF", "").trim()
+                        if (surahNum != 1 && surahNum != 9 && num == 1 && text.startsWith(basmalahPrefix)) {
+                            text = text.removePrefix(basmalahPrefix).trim()
+                        }
+                        val transMap = QuranTranslationsDataset.getTranslations(surahNum, num)
+                        list.add(
+                            Ayah(
+                                numberInSurah = num,
+                                textAr = text,
+                                translationEn = transMap["en"] ?: "",
+                                tafsirShort = QuranIrabAndTafsirDataset.getAyahTafsir(surahNum, num, ""),
+                                irabShort = QuranIrabAndTafsirDataset.getAyahIrab(surahNum, num, text),
+                                translationFr = transMap["fr"] ?: "",
+                                translationUr = transMap["ur"] ?: "",
+                                translationId = transMap["id"] ?: "",
+                                translationTr = transMap["tr"] ?: "",
+                                translationEs = transMap["es"] ?: ""
+                            )
+                        )
+                    }
+                    map[surahNum] = list
+                }
+                if (map.isNotEmpty()) {
+                    cachedFullQuran = map
+                }
+            } catch (_: Exception) {
+                // Fall back to curated dataset / network below
+            }
+            return map
+        }
+    }
+
+    // Fetch surah ayahs (100% offline all 114 surahs from quran_uthmani.json, enriched with Tafsir, I'rab & Translations)
     suspend fun getSurahAyahs(surahNumber: Int): List<Ayah> = withContext(Dispatchers.IO) {
-        val offlineData = QuranOfflineData.getOfflineSurahAyahs(surahNumber)
-        if (offlineData != null) {
-            return@withContext offlineData.map { ayah ->
+        val fullQuran = loadFullQuranFromAsset()
+        val offlineCurated = QuranOfflineData.getOfflineSurahAyahs(surahNumber)
+        val assetSurah = fullQuran[surahNumber]
+
+        if (!assetSurah.isNullOrEmpty()) {
+            // Merge curated EN translations/tafsir if available for those surahs while preserving complete authentic text
+            val curatedByNum = offlineCurated?.associateBy { it.numberInSurah }
+            return@withContext assetSurah.map { ayah ->
+                val curated = curatedByNum?.get(ayah.numberInSurah)
+                ayah.copy(
+                    translationEn = curated?.translationEn?.takeIf { it.isNotBlank() } ?: ayah.translationEn,
+                    tafsirShort = curated?.tafsirShort?.takeIf { it.isNotBlank() } ?: ayah.tafsirShort,
+                    irabShort = curated?.irabShort?.takeIf { it.isNotBlank() } ?: ayah.irabShort
+                )
+            }
+        }
+
+        if (offlineCurated != null) {
+            return@withContext offlineCurated.map { ayah ->
                 val irab = if (ayah.irabShort.isNotBlank()) ayah.irabShort else QuranIrabAndTafsirDataset.getAyahIrab(surahNumber, ayah.numberInSurah, ayah.textAr)
                 val tafsir = if (ayah.tafsirShort.isNotBlank()) ayah.tafsirShort else QuranIrabAndTafsirDataset.getAyahTafsir(surahNumber, ayah.numberInSurah, "")
                 val transMap = QuranTranslationsDataset.getTranslations(surahNumber, ayah.numberInSurah)
@@ -116,10 +207,55 @@ class IslamicRepository {
                 }
                 return@withContext result
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // ignore and fallback
         }
         return@withContext getFallbackAyahs(surahNumber)
+    }
+
+    suspend fun searchAyahsAcrossQuran(query: String, limit: Int = 60): List<Pair<Int, Ayah>> = withContext(Dispatchers.Default) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        val normalizedQ = stripArabicDiacritics(q)
+        val fullQuran = loadFullQuranFromAsset()
+        val matches = mutableListOf<Pair<Int, Ayah>>()
+
+        if (fullQuran.isNotEmpty()) {
+            for (sNum in 1..114) {
+                val list = fullQuran[sNum] ?: continue
+                for (ayah in list) {
+                    if (ayah.textAr.contains(q) || stripArabicDiacritics(ayah.textAr).contains(normalizedQ)) {
+                        matches.add(sNum to ayah)
+                        if (matches.size >= limit) return@withContext matches
+                    }
+                }
+            }
+        } else {
+            listOf(1, 2, 18, 36, 55, 56, 67, 108, 112, 113, 114).forEach { sNum ->
+                QuranOfflineData.getOfflineSurahAyahs(sNum)?.forEach { ayah ->
+                    if (ayah.textAr.contains(q) || stripArabicDiacritics(ayah.textAr).contains(normalizedQ)) {
+                        matches.add(sNum to ayah)
+                    }
+                }
+            }
+        }
+        matches
+    }
+
+    private fun stripArabicDiacritics(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            val code = ch.code
+            val isDiacritic = code in 0x064B..0x065F || code == 0x0670 || code in 0x06D6..0x06ED
+            if (!isDiacritic) {
+                val normalized = when (ch) {
+                    'ٱ', 'أ', 'إ', 'آ' -> 'ا'
+                    else -> ch
+                }
+                sb.append(normalized)
+            }
+        }
+        return sb.toString()
     }
 
     private fun getFallbackAyahs(surahNumber: Int): List<Ayah> {
@@ -131,82 +267,15 @@ class IslamicRepository {
         )
     }
 
-    // Live prayer times fetch from AlAdhan/Mawaqit API with fallback to built-in astronomical calculation
-    suspend fun getLivePrayerTimes(
+    // 100% offline astronomical prayer times calculation by region
+    fun getOfflinePrayerTimes(
         city: CityLocation,
         date: Date = Date(),
-        method: CalculationMethod = CalculationMethod.UMM_AL_QURA,
+        method: CalculationMethod = PrayerTimeCalculator.detectMethodForLocation(city),
         juristic: JuristicMethod = JuristicMethod.SHAFI_STANDARD,
-        offsets: Map<PrayerType, Int> = emptyMap(),
-        customMawaqitUrl: String = ""
-    ): DayPrayerTimes = withContext(Dispatchers.IO) {
-        // Try live network sync if possible
-        try {
-            val methodId = when (method) {
-                CalculationMethod.MAWAQIT_NET -> 3
-                CalculationMethod.UMM_AL_QURA -> 4
-                CalculationMethod.MUSLIM_WORLD_LEAGUE -> 3
-                CalculationMethod.MASHREQ_EGYPT -> 5
-                CalculationMethod.KARACHI -> 1
-                CalculationMethod.NORTH_AMERICA -> 2
-                CalculationMethod.GULF_DUBAI -> 16
-                CalculationMethod.BALKANS_TURKEY -> 13
-                CalculationMethod.EUROPE_UOIF -> 12
-                CalculationMethod.MAGHREB_ARAB -> 3
-                CalculationMethod.LEVANT_SHAM -> 3
-                CalculationMethod.CAUCASUS_CENTRAL_ASIA -> 3
-            }
-            val url = if (customMawaqitUrl.isNotBlank() && customMawaqitUrl.startsWith("http")) {
-                customMawaqitUrl
-            } else {
-                val encodedCity = java.net.URLEncoder.encode(city.nameEn, "UTF-8")
-                val encodedCountry = java.net.URLEncoder.encode(city.countryEn, "UTF-8")
-                "https://api.aladhan.com/v1/timingsByCity?city=$encodedCity&country=$encodedCountry&method=$methodId"
-            }
-            val request = Request.Builder().url(url).build()
-            val response = httpClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val json = JSONObject(response.body?.string() ?: "")
-                if (json.has("data") && json.getJSONObject("data").has("timings")) {
-                    val timings = json.getJSONObject("data").getJSONObject("timings")
-                    val cal = java.util.Calendar.getInstance().apply { time = date }
-
-                    fun parsePrayerEpoch(timeStr: String, offsetMin: Int): Long {
-                        val clean = timeStr.trim().split(" ")[0]
-                        val parts = clean.split(":")
-                        val h = parts[0].toInt()
-                        val m = parts[1].toInt()
-                        val prayerCal = java.util.Calendar.getInstance().apply {
-                            set(Calendar.YEAR, cal.get(Calendar.YEAR))
-                            set(Calendar.MONTH, cal.get(Calendar.MONTH))
-                            set(Calendar.DAY_OF_MONTH, cal.get(Calendar.DAY_OF_MONTH))
-                            set(Calendar.HOUR_OF_DAY, h)
-                            set(Calendar.MINUTE, m + offsetMin)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }
-                        return prayerCal.timeInMillis
-                    }
-
-                    return@withContext DayPrayerTimes(
-                        fajr = parsePrayerEpoch(timings.getString("Fajr"), offsets[PrayerType.FAJR] ?: 0),
-                        sunrise = parsePrayerEpoch(timings.getString("Sunrise"), offsets[PrayerType.SUNRISE] ?: 0),
-                        dhuhr = parsePrayerEpoch(timings.getString("Dhuhr"), offsets[PrayerType.DHUHR] ?: 0),
-                        asr = parsePrayerEpoch(timings.getString("Asr"), offsets[PrayerType.ASR] ?: 0),
-                        maghrib = parsePrayerEpoch(timings.getString("Maghrib"), offsets[PrayerType.MAGHRIB] ?: 0),
-                        isha = parsePrayerEpoch(timings.getString("Isha"), offsets[PrayerType.ISHA] ?: 0),
-                        date = date,
-                        cityName = city.nameAr,
-                        countryName = city.countryAr
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            // Live network failed or offline: use built-in astronomical formula
-        }
-
-        // Always accurate offline fallback
-        return@withContext PrayerTimeCalculator.calculatePrayerTimes(
+        offsets: Map<PrayerType, Int> = emptyMap()
+    ): DayPrayerTimes {
+        return PrayerTimeCalculator.calculatePrayerTimes(
             latitude = city.latitude,
             longitude = city.longitude,
             date = date,
@@ -215,6 +284,22 @@ class IslamicRepository {
             offsets = offsets,
             cityName = city.nameAr,
             countryName = city.countryAr
+        )
+    }
+
+    suspend fun getLivePrayerTimes(
+        city: CityLocation,
+        date: Date = Date(),
+        method: CalculationMethod = PrayerTimeCalculator.detectMethodForLocation(city),
+        juristic: JuristicMethod = JuristicMethod.SHAFI_STANDARD,
+        offsets: Map<PrayerType, Int> = emptyMap()
+    ): DayPrayerTimes = withContext(Dispatchers.Default) {
+        getOfflinePrayerTimes(
+            city = city,
+            date = date,
+            method = method,
+            juristic = juristic,
+            offsets = offsets
         )
     }
 

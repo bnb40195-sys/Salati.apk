@@ -83,23 +83,24 @@ object LocationHelper {
         val lat = bestLocation.latitude
         val lng = bestLocation.longitude
 
-        val (resolvedCity, resolvedCountry) = resolvePlaceName(context, lat, lng)
+        val (resolvedCity, resolvedCountry, resolvedCountryEn) = resolvePlaceName(context, lat, lng)
         val currentOffsetHours = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3600000.0
 
         CityLocation(
             nameAr = resolvedCity,
             nameEn = "Current Location",
             countryAr = resolvedCountry,
-            countryEn = "",
+            countryEn = resolvedCountryEn,
             latitude = lat,
             longitude = lng,
             timezoneOffsetHours = currentOffsetHours
         )
     }
 
-    private fun resolvePlaceName(context: Context, lat: Double, lng: Double): Pair<String, String> {
+    private fun resolvePlaceName(context: Context, lat: Double, lng: Double): Triple<String, String, String> {
         var cityName = ""
         var countryName = ""
+        var countryNameEn = ""
 
         // 1. Android Geocoder (Arabic)
         try {
@@ -118,24 +119,25 @@ object LocationHelper {
                 countryName = addr.countryName ?: ""
             }
         } catch (_: Exception) {
-            // Try HTTP fallback
+            // Try offline / HTTP fallback
         }
 
-        // 2. OpenStreetMap Nominatim reverse geocode (for devices/emulators without GMS Geocoder)
+        // 2. Offline nearest known city within 120 km first if Geocoder offline
+        if (cityName.isBlank() || countryName.isBlank()) {
+            val nearest = findNearestPresetCity(lat, lng, maxDistanceKm = 120.0)
+            if (nearest != null) {
+                if (cityName.isBlank()) cityName = nearest.nameAr
+                if (countryName.isBlank()) countryName = nearest.countryAr
+                if (countryNameEn.isBlank()) countryNameEn = nearest.countryEn
+            }
+        }
+
+        // 3. OpenStreetMap Nominatim reverse geocode (only if still blank and online)
         if (cityName.isBlank()) {
             val nominatim = reverseGeocodeNominatim(lat, lng)
             if (nominatim != null) {
                 cityName = nominatim.first
                 if (countryName.isBlank()) countryName = nominatim.second
-            }
-        }
-
-        // 3. Offline nearest known city within 45 km if both Geocoders are offline
-        if (cityName.isBlank()) {
-            val nearest = findNearestPresetCity(lat, lng, maxDistanceKm = 45.0)
-            if (nearest != null) {
-                cityName = nearest.nameAr
-                if (countryName.isBlank()) countryName = nearest.countryAr
             }
         }
 
@@ -146,7 +148,7 @@ object LocationHelper {
             countryName = "الموقع الجغرافي الحقيقي"
         }
 
-        return cityName to countryName
+        return Triple(cityName, countryName, countryNameEn)
     }
 
     private fun reverseGeocodeNominatim(lat: Double, lng: Double): Pair<String, String>? {

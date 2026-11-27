@@ -29,6 +29,7 @@ fun SubScreenDispatcher(
     onOpenCitySelector: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val appPreferences = managers.appPreferences
     val repository = managers.repository
@@ -67,9 +68,11 @@ fun SubScreenDispatcher(
             val googleAccountEmail by appPreferences.googleAccountEmail.collectAsStateWithLifecycle()
             val isGoogleSignedIn by appPreferences.isGoogleSignedIn.collectAsStateWithLifecycle()
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
-            val athkarReminderMode by appPreferences.athkarReminderMode.collectAsStateWithLifecycle()
+            val autoRegionCalcMethod by appPreferences.autoRegionCalcMethod.collectAsStateWithLifecycle()
             val quickStartEnabled by appPreferences.quickStartEnabled.collectAsStateWithLifecycle()
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
+            val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
+            val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
@@ -109,8 +112,10 @@ fun SubScreenDispatcher(
                 isGpsDetecting = isGpsDetecting,
                 initialTab = 1,
                 onOpenCitySelector = onOpenCitySelector,
-                onSaveCityCoords = { lat, lng, name ->
-                    appPreferences.setCity(selectedCity.copy(latitude = lat, longitude = lng, nameAr = name))
+                onSavePlaceLocation = { city ->
+                    appPreferences.setAutoRegionCalcMethod(true)
+                    appPreferences.setCity(city)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
                 onSelectCalculationMethod = { appPreferences.setCalculationMethod(it) },
                 onSelectJuristicMethod = { appPreferences.setJuristicMethod(it) },
@@ -170,13 +175,19 @@ fun SubScreenDispatcher(
                 isDeveloperUnlocked = isDeveloperUnlocked,
                 onUnlockDeveloper = { email, ans -> appPreferences.checkAndUnlockDeveloper(email, ans) },
                 onLockDeveloper = { appPreferences.lockDeveloper() },
-                athkarReminderMode = athkarReminderMode,
-                onUpdateAthkarReminderMode = { appPreferences.setAthkarReminderMode(it) },
+                autoRegionCalcMethod = autoRegionCalcMethod,
+                onToggleAutoRegionCalcMethod = { appPreferences.setAutoRegionCalcMethod(it) },
                 quickStartEnabled = quickStartEnabled,
                 onUpdateQuickStartEnabled = { appPreferences.setQuickStartEnabled(it) },
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
                 onUpdatePostPrayerDelayMinutes = { appPreferences.setPostPrayerDelayMinutes(it) },
                 onLogoutAccount = { appPreferences.logoutAccount() },
+                activeColorPalette = activeColorPalette,
+                savedColorPalettes = savedColorPalettes,
+                onApplyColorPalette = { appPreferences.applyColorPalette(it) },
+                onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
+                onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
+                onResetColorPalettes = { appPreferences.resetColorPalettes() },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -199,6 +210,14 @@ fun SubScreenDispatcher(
             val sectionsList by customContentManager.sections.collectAsStateWithLifecycle()
             val wallpapersList by customContentManager.wallpapers.collectAsStateWithLifecycle()
             val playbackState by audioPlayerManager.playbackState.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
+            val salawatCustomText by appPreferences.salawatCustomText.collectAsStateWithLifecycle()
+            val prePrayerDuaCustomText by appPreferences.prePrayerDuaCustomText.collectAsStateWithLifecycle()
+            val morningAthkarCustomText by appPreferences.morningAthkarCustomText.collectAsStateWithLifecycle()
+            val eveningAthkarCustomText by appPreferences.eveningAthkarCustomText.collectAsStateWithLifecycle()
+            val postPrayerCustomText by appPreferences.postPrayerCustomText.collectAsStateWithLifecycle()
+            val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
+            val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
 
             CreatorStudioScreen(
                 developerEmail = developerEmail,
@@ -242,6 +261,9 @@ fun SubScreenDispatcher(
                 onToggleSection = { id, enabled ->
                     customContentManager.toggleSection(id, enabled)
                 },
+                onUpdateSection = { id, title, sub ->
+                    customContentManager.updateSection(id, title, sub)
+                },
                 onDeleteSection = { id ->
                     customContentManager.deleteSection(id)
                 },
@@ -267,6 +289,35 @@ fun SubScreenDispatcher(
                         audioPlayerManager.playAudio(url, name, "استماع للتسجيل")
                     }
                 },
+                editableAppTexts = editableAppTexts,
+                onUpdateEditableTexts = { appPreferences.updateEditableAppTexts(it) },
+                onResetEditableTexts = { appPreferences.resetEditableAppTexts() },
+                salawatText = salawatCustomText,
+                onSaveSalawatText = { appPreferences.setSalawatCustomText(it) },
+                prePrayerDuaText = prePrayerDuaCustomText,
+                onSavePrePrayerDuaText = { appPreferences.setPrePrayerDuaCustomText(it) },
+                morningAthkarText = morningAthkarCustomText,
+                onSaveMorningAthkarText = { appPreferences.setMorningAthkarCustomText(it) },
+                eveningAthkarText = eveningAthkarCustomText,
+                onSaveEveningAthkarText = { appPreferences.setEveningAthkarCustomText(it) },
+                postPrayerText = postPrayerCustomText,
+                onSavePostPrayerText = { appPreferences.setPostPrayerCustomText(it) },
+                activeColorPalette = activeColorPalette,
+                savedColorPalettes = savedColorPalettes,
+                onApplyColorPalette = { appPreferences.applyColorPalette(it) },
+                onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
+                onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
+                onResetColorPalettes = { appPreferences.resetColorPalettes() },
+                onAddSectionWithRoute = { title, sub, route ->
+                    customContentManager.addCustomSection(title, sub, route)
+                },
+                onUpdateSectionFull = { id, title, sub, route ->
+                    customContentManager.updateSection(id, title, sub, route)
+                },
+                onMoveSection = { id, moveUp ->
+                    customContentManager.moveSection(id, moveUp)
+                },
+                onOpenWidgetsStudio = { onNavigateSubScreen(SubScreen.WIDGETS_STUDIO) },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -316,6 +367,7 @@ fun SubScreenDispatcher(
             val prayerOffsets by appPreferences.prayerOffsets.collectAsStateWithLifecycle()
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
+            val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -431,6 +483,7 @@ fun SubScreenDispatcher(
                 onOpenDrawer = onOpenDrawer,
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
                 onUpdatePostPrayerDelayMinutes = { appPreferences.setPostPrayerDelayMinutes(it) },
+                headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -510,6 +563,7 @@ fun SubScreenDispatcher(
                 onPlayAudio = { url, title, sub -> audioPlayerManager.playAudio(url, title, sub) },
                 onOpenDrawer = onOpenDrawer,
                 onBack = { onNavigateSubScreen(null) },
+                onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },
                 modifier = modifier
             )
         }
@@ -552,24 +606,16 @@ fun SubScreenDispatcher(
         }
 
         SubScreen.WIDGETS_STUDIO -> {
-            val widgetAccent by appPreferences.widgetAccentColor.collectAsStateWithLifecycle()
-            val widgetTheme by appPreferences.widgetTheme.collectAsStateWithLifecycle()
-            val widgetDhikr by appPreferences.widgetDhikr.collectAsStateWithLifecycle()
-            val widgetShowTemp by appPreferences.widgetShowTemperature.collectAsStateWithLifecycle()
-            val widgetTemp by appPreferences.widgetTemperature.collectAsStateWithLifecycle()
+            val widgetConfig by appPreferences.widgetConfig.collectAsStateWithLifecycle()
 
             WidgetsPreviewScreen(
                 selectedCity = selectedCity,
                 prayerTimes = prayerTimes,
                 hijriDate = hijriDate,
-                initialTheme = widgetTheme,
-                initialDhikr = widgetDhikr,
-                initialShowTemp = widgetShowTemp,
-                initialTemp = widgetTemp,
-                initialAccent = widgetAccent,
-                onSaveConfig = { theme, dhikr, showTemp, temp, accent ->
-                    appPreferences.setWidgetCustomization(theme, dhikr, showTemp, temp, accent)
-                },
+                initialConfig = widgetConfig,
+                temperatureDisplay = "${weatherInfo.temperatureC.toInt()}°C",
+                onSaveFullConfig = { appPreferences.saveFullWidgetConfig(it) },
+                onResetConfig = { appPreferences.resetWidgetConfig() },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )

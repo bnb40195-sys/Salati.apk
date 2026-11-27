@@ -30,14 +30,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import com.example.data.local.EditableAppTexts
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.AppSectionModel
 import com.example.data.models.ProphetStory
 import com.example.data.models.TawbahStory
 import com.example.data.models.WallpaperModel
+import com.example.ui.components.AppColorCustomizerSection
+import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldAccentLight
+import com.example.ui.theme.PresetAppPalettes
 import kotlin.random.Random
 
 @Composable
@@ -73,6 +78,29 @@ fun CreatorStudioScreen(
     onAddWallpaper: ((String, String, Long, String?) -> Unit)? = null,
     onResetWallpapers: (() -> Unit)? = null,
     onPlayAudio: ((String, String) -> Unit)? = null,
+    editableAppTexts: EditableAppTexts = EditableAppTexts(),
+    onUpdateEditableTexts: (EditableAppTexts) -> Unit = {},
+    onResetEditableTexts: () -> Unit = {},
+    salawatText: String = "اللهم صل وسلم على نبينا محمد ﷺ",
+    onSaveSalawatText: (String) -> Unit = {},
+    prePrayerDuaText: String = "اللهم إني أسألك الهدى والتقى والعفاف والغنى",
+    onSavePrePrayerDuaText: (String) -> Unit = {},
+    morningAthkarText: String = "",
+    onSaveMorningAthkarText: (String) -> Unit = {},
+    eveningAthkarText: String = "",
+    onSaveEveningAthkarText: (String) -> Unit = {},
+    postPrayerText: String = "",
+    onSavePostPrayerText: (String) -> Unit = {},
+    activeColorPalette: AppColorPalette = PresetAppPalettes.defaultEmerald,
+    savedColorPalettes: List<AppColorPalette> = emptyList(),
+    onApplyColorPalette: (AppColorPalette) -> Unit = {},
+    onSaveCustomColorPalette: (AppColorPalette, Boolean) -> Unit = { _, _ -> },
+    onDeleteCustomColorPalette: (String) -> Unit = {},
+    onResetColorPalettes: () -> Unit = {},
+    onAddSectionWithRoute: ((String, String, String) -> Unit)? = null,
+    onUpdateSectionFull: ((String, String, String, String) -> Unit)? = null,
+    onMoveSection: ((String, Boolean) -> Unit)? = null,
+    onOpenWidgetsStudio: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,11 +114,13 @@ fun CreatorStudioScreen(
 
     var selectedAdminTab by remember { mutableStateOf(0) }
     val adminTabs = listOf(
+        "نصوص التطبيق",
+        "ألوان التطبيق",
+        "الأقسام وإدارتها",
         "المحتوى والقصص",
         "أصوات الأذان والتنبيهات",
         "الخلفيات والتصاميم",
-        "الأقسام وإدارتها",
-        "الويدجات الـ 5",
+        "الويدجت الكامل",
         "بيانات المطور"
     )
 
@@ -166,9 +196,14 @@ fun CreatorStudioScreen(
     var newWallpaperDesc by remember { mutableStateOf("") }
 
     var showAddSectionDialog by remember { mutableStateOf(false) }
+    var sectionToEdit by remember { mutableStateOf<AppSectionModel?>(null) }
     var sectionToDelete by remember { mutableStateOf<AppSectionModel?>(null) }
     var newSectionTitle by remember { mutableStateOf("") }
     var newSectionSubtitle by remember { mutableStateOf("") }
+    var newSectionRouteKey by remember { mutableStateOf("custom") }
+    var editSectionTitle by remember { mutableStateOf("") }
+    var editSectionSubtitle by remember { mutableStateOf("") }
+    var editSectionRouteKey by remember { mutableStateOf("custom") }
 
     // Widgets Customization State
     var widget1Active by remember { mutableStateOf(true) }
@@ -366,6 +401,274 @@ fun CreatorStudioScreen(
 
                 when (selectedAdminTab) {
                     0 -> {
+                        // App Texts Editor Tab
+                        var txtAppName by remember(editableAppTexts) { mutableStateOf(editableAppTexts.appNameTitle) }
+                        var txtNextPrayer by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homeNextPrayerLabel) }
+                        var txtPrayersTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homePrayersTitle) }
+                        var txtGreeting by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homeGreetingText) }
+                        var txtQiblaTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.qiblaTitleText) }
+                        var txtAdhanTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.adhanHeaderTitle) }
+                        var txtSalawat by remember(salawatText) { mutableStateOf(salawatText) }
+                        var txtPrePrayerDua by remember(prePrayerDuaText) { mutableStateOf(prePrayerDuaText) }
+                        var txtMorning by remember(morningAthkarText) { mutableStateOf(morningAthkarText) }
+                        var txtEvening by remember(eveningAthkarText) { mutableStateOf(eveningAthkarText) }
+                        var txtPostPrayer by remember(postPrayerText) { mutableStateOf(postPrayerText) }
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentPadding = PaddingValues(bottom = 80.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item {
+                                Text(
+                                    text = "تعديل نصوص وعبارات التطبيق بالكامل",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "عدّل اسم التطبيق الظاهر في الشاشات، عناوين الأقسام، ونصوص التذكير والأذكار فوراً",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("نصوص الشاشات الرئيسية", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                        OutlinedTextField(value = txtAppName, onValueChange = { txtAppName = it }, label = { Text("اسم التطبيق في الشريط والقائمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtGreeting, onValueChange = { txtGreeting = it }, label = { Text("عبارة الترحيب والذكر بالرئيسية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtNextPrayer, onValueChange = { txtNextPrayer = it }, label = { Text("تسمية بطاقة الصلاة القادمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtPrayersTitle, onValueChange = { txtPrayersTitle = it }, label = { Text("عنوان جدول مواقيت اليوم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtQiblaTitle, onValueChange = { txtQiblaTitle = it }, label = { Text("عنوان شاشة القبلة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtAdhanTitle, onValueChange = { txtAdhanTitle = it }, label = { Text("عنوان شاشة الأذان والتنبيهات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("نصوص التذكير والأذكار", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                        OutlinedTextField(value = txtSalawat, onValueChange = { txtSalawat = it }, label = { Text("نص تذكير الصلاة على النبي ﷺ") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtPrePrayerDua, onValueChange = { txtPrePrayerDua = it }, label = { Text("دعاء ما قبل الصلاة") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtMorning, onValueChange = { txtMorning = it }, label = { Text("نص أذكار الصباح") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtEvening, onValueChange = { txtEvening = it }, label = { Text("نص أذكار المساء") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(value = txtPostPrayer, onValueChange = { txtPostPrayer = it }, label = { Text("نص أذكار ما بعد الصلاة") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+
+                            item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = {
+                                            onUpdateEditableTexts(
+                                                EditableAppTexts(
+                                                    appNameTitle = txtAppName,
+                                                    homeNextPrayerLabel = txtNextPrayer,
+                                                    homePrayersTitle = txtPrayersTitle,
+                                                    homeGreetingText = txtGreeting,
+                                                    qiblaTitleText = txtQiblaTitle,
+                                                    adhanHeaderTitle = txtAdhanTitle
+                                                )
+                                            )
+                                            onSaveSalawatText(txtSalawat)
+                                            onSavePrePrayerDuaText(txtPrePrayerDua)
+                                            if (txtMorning.isNotBlank()) onSaveMorningAthkarText(txtMorning)
+                                            if (txtEvening.isNotBlank()) onSaveEveningAthkarText(txtEvening)
+                                            if (txtPostPrayer.isNotBlank()) onSavePostPrayerText(txtPostPrayer)
+                                            Toast.makeText(context, "تم حفظ وتطبيق جميع نصوص التطبيق", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).testTag("creator_save_texts_button")
+                                    ) {
+                                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("حفظ وتطبيق النصوص", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            onResetEditableTexts()
+                                            Toast.makeText(context, "تمت استعادة النصوص الافتراضية", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("افتراضي", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        // App-Wide Colors Tab
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentPadding = PaddingValues(bottom = 80.dp)
+                        ) {
+                            item {
+                                AppColorCustomizerSection(
+                                    activePalette = activeColorPalette,
+                                    savedPalettes = savedColorPalettes,
+                                    onApplyPalette = onApplyColorPalette,
+                                    onSaveCustomPalette = onSaveCustomColorPalette,
+                                    onDeleteCustomPalette = onDeleteCustomColorPalette,
+                                    onResetPalettes = onResetColorPalettes
+                                )
+                            }
+                        }
+                    }
+
+                    2 -> {
+                        // Full Sections Management (Add, Edit Title/Subtitle/RouteKey, Move Up/Down, Toggle, Delete, Reset)
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentPadding = PaddingValues(bottom = 80.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "إدارة وتغيير أقسام التطبيق (${sectionsList.size})",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "تعديل الأسماء والأوصاف، تغيير الترتيب، إضافة أقسام، إخفاء أو حذف واستعادة",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(onClick = { onResetSections?.invoke() }) {
+                                            Icon(Icons.Filled.RestartAlt, contentDescription = "استعادة الأقسام الافتراضية", tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = { showAddSectionDialog = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth().testTag("creator_add_section_button")
+                                    ) {
+                                        Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("إضافة قسم جديد للتطبيق", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+
+                            items(sectionsList, key = { it.id }) { section ->
+                                val idx = sectionsList.indexOf(section)
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text(text = section.titleAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                    if (section.isCustom) {
+                                                        Surface(shape = RoundedCornerShape(4.dp), color = GoldAccent.copy(alpha = 0.2f)) {
+                                                            Text("مخصص", fontSize = 9.sp, color = GoldAccent, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                                                        }
+                                                    }
+                                                }
+                                                Text(text = section.subtitleAr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+
+                                            Switch(
+                                                checked = section.isEnabled,
+                                                onCheckedChange = { isChecked ->
+                                                    onToggleSection?.invoke(section.id, isChecked)
+                                                }
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                IconButton(
+                                                    onClick = { onMoveSection?.invoke(section.id, true) },
+                                                    enabled = idx > 0,
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "لأعلى", modifier = Modifier.size(18.dp))
+                                                }
+                                                IconButton(
+                                                    onClick = { onMoveSection?.invoke(section.id, false) },
+                                                    enabled = idx in 0 until sectionsList.lastIndex,
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "لأسفل", modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        sectionToEdit = section
+                                                        editSectionTitle = section.titleAr
+                                                        editSectionSubtitle = section.subtitleAr
+                                                        editSectionRouteKey = section.routeKey.ifEmpty { section.id }
+                                                    },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل القسم", tint = EmeraldLight, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("تعديل", fontSize = 11.sp)
+                                                }
+
+                                                IconButton(
+                                                    onClick = { sectionToDelete = section },
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Delete, contentDescription = "حذف القسم", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    3 -> {
                         // Content & Stories Management (Tawbah & Prophets with Editing & Deletion)
                         val displayedTawbah = remember(tawbahStoriesList, customStories) {
                             if (tawbahStoriesList.isNotEmpty()) tawbahStoriesList else customStories
@@ -574,7 +877,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    1 -> {
+                    4 -> {
                         // Adhan & Reminder Sounds Management with Full Deletion and Custom Addition
                         LazyColumn(
                             modifier = Modifier
@@ -703,7 +1006,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    2 -> {
+                    5 -> {
                         // Wallpapers Management with Deletion support
                         LazyColumn(
                             modifier = Modifier
@@ -806,95 +1109,8 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    3 -> {
-                        // Sections Management & Addition (Requested feature: إضافة وتعديل الأقسام الأخرى)
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentPadding = PaddingValues(bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = "إدارة وتخصيص أقسام التطبيق (${sectionsList.size})",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "إضافة أقسام جديدة، تفعيل أو إخفاء، وحذف الأقسام المخصصة",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Button(
-                                        onClick = { showAddSectionDialog = true },
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("إضافة قسم", fontSize = 11.sp)
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-
-                            items(sectionsList, key = { it.id }) { section ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(text = section.titleAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                if (section.isCustom) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = GoldAccent.copy(alpha = 0.2f)
-                                                    ) {
-                                                        Text("مخصص", fontSize = 9.sp, color = GoldAccent, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-                                                    }
-                                                }
-                                            }
-                                            Text(text = section.subtitleAr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Switch(
-                                                checked = section.isEnabled,
-                                                onCheckedChange = { isChecked ->
-                                                    onToggleSection?.invoke(section.id, isChecked)
-                                                }
-                                            )
-                                            if (section.isCustom) {
-                                                IconButton(onClick = { sectionToDelete = section }) {
-                                                    Icon(Icons.Filled.Delete, contentDescription = "حذف القسم", tint = MaterialTheme.colorScheme.error)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    4 -> {
-                        // 5 Widgets Management & Previews (Requested feature: 5 widgets with preview and customization)
+                    6 -> {
+                        // Full Widget Studio & 5 Widgets Management
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -902,6 +1118,24 @@ fun CreatorStudioScreen(
                             contentPadding = PaddingValues(bottom = 80.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            item {
+                                Button(
+                                    onClick = { onOpenWidgetsStudio?.invoke() },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
+                                    modifier = Modifier.fillMaxWidth().testTag("creator_open_widgets_studio_button")
+                                ) {
+                                    Icon(Icons.Filled.Widgets, contentDescription = null, tint = Color.Black)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "فتح محرر الويدجت الكامل (الألوان، الشفافية، الخط، العناصر)",
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+
                             item {
                                 Text(
                                     text = "إدارة وتخصيص قوالب الويدجات الـ 5 لشاشة الهاتف",
@@ -981,7 +1215,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    5 -> {
+                    7 -> {
                         // Developer Account & Preferences
                         LazyColumn(
                             modifier = Modifier
@@ -1572,7 +1806,21 @@ fun CreatorStudioScreen(
         )
     }
 
-    // Add Section Dialog (Requested!)
+    val sectionRouteOptions = listOf(
+        "quran" to "المصحف والسنة",
+        "qibla" to "اتجاه القبلة",
+        "adhan_audio" to "الأذان والتنبيهات",
+        "athkar_duas" to "الأذكار والأدعية",
+        "calendar" to "التقويم الهجري",
+        "ghazwat" to "غزوات النبي ﷺ",
+        "widgets" to "استوديو الويدجت",
+        "alerts" to "مركز التنبيهات",
+        "prophets" to "قصص الأنبياء والتوبة",
+        "questions" to "أسئلة دينية وعامة",
+        "custom" to "بطاقة مخصصة"
+    )
+
+    // Add Section Dialog
     if (showAddSectionDialog) {
         AlertDialog(
             onDismissRequest = { showAddSectionDialog = false },
@@ -1592,15 +1840,31 @@ fun CreatorStudioScreen(
                         label = { Text("وصف مختصر للقسم") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text("وجهة فتح القسم عند الضغط:", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(sectionRouteOptions) { (key, label) ->
+                            val isSel = newSectionRouteKey == key
+                            FilterChip(
+                                selected = isSel,
+                                onClick = { newSectionRouteKey = key },
+                                label = { Text(label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (newSectionTitle.isNotBlank()) {
-                            onAddSection?.invoke(newSectionTitle.trim(), newSectionSubtitle.trim())
+                            if (onAddSectionWithRoute != null) {
+                                onAddSectionWithRoute(newSectionTitle.trim(), newSectionSubtitle.trim(), newSectionRouteKey)
+                            } else {
+                                onAddSection?.invoke(newSectionTitle.trim(), newSectionSubtitle.trim())
+                            }
                             newSectionTitle = ""
                             newSectionSubtitle = ""
+                            newSectionRouteKey = "custom"
                             showAddSectionDialog = false
                         }
                     }
@@ -1614,13 +1878,68 @@ fun CreatorStudioScreen(
         )
     }
 
+    // Edit Section Dialog (works on ANY section: preset or custom)
+    if (sectionToEdit != null) {
+        val sec = sectionToEdit!!
+        AlertDialog(
+            onDismissRequest = { sectionToEdit = null },
+            title = { Text("تعديل قسم التطبيق", fontWeight = FontWeight.Bold, color = EmeraldLight) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editSectionTitle,
+                        onValueChange = { editSectionTitle = it },
+                        label = { Text("عنوان القسم") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editSectionSubtitle,
+                        onValueChange = { editSectionSubtitle = it },
+                        label = { Text("الوصف المختصر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("وجهة الفتح عند الضغط:", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(sectionRouteOptions) { (key, label) ->
+                            val isSel = editSectionRouteKey == key
+                            FilterChip(
+                                selected = isSel,
+                                onClick = { editSectionRouteKey = key },
+                                label = { Text(label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editSectionTitle.isNotBlank()) {
+                            if (onUpdateSectionFull != null) {
+                                onUpdateSectionFull(sec.id, editSectionTitle.trim(), editSectionSubtitle.trim(), editSectionRouteKey)
+                            } else {
+                                onUpdateSection?.invoke(sec.id, editSectionTitle.trim(), editSectionSubtitle.trim())
+                            }
+                            sectionToEdit = null
+                        }
+                    }
+                ) {
+                    Text("حفظ التعديل")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sectionToEdit = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
     // Confirm Delete Section Dialog
     if (sectionToDelete != null) {
         val s = sectionToDelete!!
         AlertDialog(
             onDismissRequest = { sectionToDelete = null },
-            title = { Text("تأكيد حذف القسم المخصص", fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد حذف قسم \"${s.titleAr}\" نهائياً؟") },
+            title = { Text("تأكيد حذف القسم", fontWeight = FontWeight.Bold) },
+            text = { Text("هل تريد حذف قسم \"${s.titleAr}\"؟ (يمكنك دائماً استعادة الأقسام الافتراضية بزر الاستعادة)") },
             confirmButton = {
                 Button(
                     onClick = {

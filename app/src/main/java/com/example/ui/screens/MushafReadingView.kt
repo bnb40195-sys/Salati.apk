@@ -68,6 +68,7 @@ fun MushafReadingView(
     onIncreaseFontSize: () -> Unit,
     onDecreaseFontSize: () -> Unit,
     onSaveBookmarkAtAyah: (Ayah) -> Unit,
+    onOpenKhatmDua: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Lightbulb toggle: Rich Islamic Emerald & Gold Night Mushaf (default) vs Warm Parchment Paper Mushaf
@@ -431,15 +432,16 @@ fun MushafReadingView(
                             }
                         }
 
-                        // Next Surah Pill Button right below the last verse
+                        // Next Surah Pill Button right below the last verse, or Khatm Al-Quran Dua after An-Nas (114)
                         if (nextSurah != null) {
                             item {
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(cardSurfaceColor)
                                         .padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
@@ -455,6 +457,58 @@ fun MushafReadingView(
                                             fontWeight = FontWeight.Bold,
                                             color = if (isLightReadingMode) Color(0xFF4B3713) else GoldAccent,
                                             modifier = Modifier.padding(horizontal = 42.dp, vertical = 8.dp)
+                                        )
+                                    }
+
+                                    TextButton(onClick = onOpenKhatmDua) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = GoldAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "دعاء ختم القرآن الكريم",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = GoldAccent
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cardSurfaceColor)
+                                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "تقبل الله تلاوتك • أتممت آخر سورة في المصحف",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = secondaryTextColor,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Button(
+                                        onClick = onOpenKhatmDua,
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = GoldAccent,
+                                            contentColor = Color.Black
+                                        ),
+                                        modifier = Modifier.testTag("mushaf_khatm_dua_button")
+                                    ) {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "قراءة دعاء ختم القرآن الكريم",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold
                                         )
                                     }
                                 }

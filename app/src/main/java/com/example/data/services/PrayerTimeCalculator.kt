@@ -1,5 +1,6 @@
 package com.example.data.services
 
+import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.HijriDate
 import com.example.data.models.PrayerType
@@ -15,7 +16,6 @@ enum class CalculationMethod(
     val ishaMinutesAfterMaghrib: Int? = null,
     val regionAr: String = "عام"
 ) {
-    MAWAQIT_NET("طريقة موقع مواقيت (Mawaqit - دقة المساجد أوفلاين بدون نت)", 18.0, 17.0, null, "مواقيت المساجد (أوفلاين)"),
     UMM_AL_QURA("أم القرى (السعودية وشبه الجزيرة العربية)", 18.5, 0.0, 90, "الجزيرة العربية"),
     MUSLIM_WORLD_LEAGUE("رابطة العالم الإسلامي", 18.0, 17.0, null, "عالمي"),
     MAGHREB_ARAB("دول المغرب العربي (المغرب، الجزائر، تونس)", 19.0, 17.0, null, "المغرب العربي"),
@@ -36,6 +36,87 @@ enum class JuristicMethod(val titleAr: String, val shadowFactor: Double) {
 
 object PrayerTimeCalculator {
 
+    fun detectMethodForLocation(city: CityLocation): CalculationMethod {
+        return detectMethodForCoordinates(
+            lat = city.latitude,
+            lng = city.longitude,
+            countryAr = city.countryAr,
+            countryEn = city.countryEn,
+            cityNameAr = city.nameAr,
+            cityNameEn = city.nameEn
+        )
+    }
+
+    fun detectMethodForCoordinates(
+        lat: Double,
+        lng: Double,
+        countryAr: String = "",
+        countryEn: String = "",
+        cityNameAr: String = "",
+        cityNameEn: String = ""
+    ): CalculationMethod {
+        val text = "$countryAr $countryEn $cityNameAr $cityNameEn".lowercase()
+
+        // 1. Offline country / city name matching
+        when {
+            listOf("إمارات", "الامارات", "دبي", "أبوظبي", "ابوظبي", "الشارقة", "عجمان", "uae", "emirates", "dubai", "abu dhabi")
+                .any { it in text } -> return CalculationMethod.GULF_DUBAI
+
+            listOf("سعودي", "السعودية", "مكة", "المدينة", "الرياض", "جدة", "الدمام", "اليمن", "صنعاء", "قطر", "الدوحة", "البحرين", "المنامة", "الكويت", "عمان", "مسقط", "saudi", "mecca", "makkah", "medina", "riyadh", "jeddah", "yemen", "qatar", "bahrain", "kuwait", "oman")
+                .any { it in text } -> return CalculationMethod.UMM_AL_QURA
+
+            listOf("المغرب", "الجزائر", "تونس", "ليبيا", "موريتانيا", "الرباط", "الدار البيضاء", "وهران", "morocco", "algeria", "tunisia", "libya", "mauritania", "casablanca", "rabat", "algiers", "tunis")
+                .any { it in text } -> return CalculationMethod.MAGHREB_ARAB
+
+            listOf("مصر", "القاهرة", "الإسكندرية", "السودان", "الخرطوم", "egypt", "cairo", "alexandria", "sudan", "khartoum")
+                .any { it in text } -> return CalculationMethod.MASHREQ_EGYPT
+
+            listOf("الأردن", "الاردن", "عمان", "عَمّان", "سوريا", "دمشق", "فلسطين", "القدس", "غزة", "لبنان", "بيروت", "العراق", "بغداد", "jordan", "amman", "syria", "damascus", "palestine", "jerusalem", "lebanon", "beirut", "iraq", "baghdad")
+                .any { it in text } -> return CalculationMethod.LEVANT_SHAM
+
+            listOf("تركيا", "إسطنبول", "اسطنبول", "أنقرة", "البوسنة", "ألبانيا", "كوسوفو", "البلقان", "turkey", "türkiye", "istanbul", "ankara", "bosnia", "albania", "kosovo")
+                .any { it in text } -> return CalculationMethod.BALKANS_TURKEY
+
+            listOf("أوزبكستان", "أذربيجان", "كازاخستان", "طاجيكستان", "قيرغيزستان", "تركمانستان", "القوقاز", "جورجيا", "uzbekistan", "azerbaijan", "kazakhstan", "tajikistan", "kyrgyzstan", "turkmenistan")
+                .any { it in text } -> return CalculationMethod.CAUCASUS_CENTRAL_ASIA
+
+            listOf("باكستان", "كراتشي", "الهند", "بنغلاديش", "أفغانستان", "سريلانكا", "pakistan", "karachi", "india", "bangladesh", "afghanistan")
+                .any { it in text } -> return CalculationMethod.KARACHI
+
+            listOf("أمريكا", "الولايات المتحدة", "كندا", "المكسيك", "نيويورك", "تورنتو", "usa", "united states", "canada", "mexico", "america")
+                .any { it in text } -> return CalculationMethod.NORTH_AMERICA
+
+            listOf("فرنسا", "باريس", "بريطانيا", "المملكة المتحدة", "لندن", "ألمانيا", "برلين", "إسبانيا", "مدريد", "إيطاليا", "روما", "هولندا", "بلجيكا", "السويد", "أوروبا", "france", "paris", "uk", "united kingdom", "london", "germany", "spain", "italy", "europe", "netherlands", "belgium", "sweden")
+                .any { it in text } -> return CalculationMethod.EUROPE_UOIF
+        }
+
+        // 2. Purely offline coordinate bounding-box fallback (for GPS without internet)
+        return when {
+            // UAE / Dubai Gulf region
+            lat in 22.5..26.5 && lng in 51.5..56.5 -> CalculationMethod.GULF_DUBAI
+            // Levant & Iraq (Jordan, Palestine, Lebanon, Syria, Iraq)
+            lat in 29.3..37.5 && lng in 34.0..48.6 -> CalculationMethod.LEVANT_SHAM
+            // Egypt & Sudan
+            lat in 8.5..31.8 && lng in 24.5..36.9 -> CalculationMethod.MASHREQ_EGYPT
+            // Arabian Peninsula (Saudi Arabia, Yemen, Oman, Qatar, Bahrain, Kuwait)
+            lat in 12.0..32.5 && lng in 34.5..60.0 -> CalculationMethod.UMM_AL_QURA
+            // Maghreb (Morocco, Algeria, Tunisia, Libya, Mauritania)
+            lat in 18.0..38.0 && lng in -18.0..24.5 -> CalculationMethod.MAGHREB_ARAB
+            // Balkans & Turkey
+            lat in 35.8..46.0 && lng in 13.5..44.8 -> CalculationMethod.BALKANS_TURKEY
+            // Caucasus & Central Asia
+            lat in 38.0..55.5 && lng in 43.0..88.0 -> CalculationMethod.CAUCASUS_CENTRAL_ASIA
+            // South Asia (Pakistan, India, Bangladesh, Afghanistan)
+            lat in 5.0..38.0 && lng in 60.5..98.0 -> CalculationMethod.KARACHI
+            // Europe
+            lat in 35.0..71.5 && lng in -25.0..40.0 -> CalculationMethod.EUROPE_UOIF
+            // North America
+            lat in 15.0..75.0 && lng in -170.0..-50.0 -> CalculationMethod.NORTH_AMERICA
+            // Rest of the world (Southeast Asia, Sub-Saharan Africa, South America, Oceania)
+            else -> CalculationMethod.MUSLIM_WORLD_LEAGUE
+        }
+    }
+
     fun calculatePrayerTimes(
         latitude: Double,
         longitude: Double,
@@ -50,8 +131,6 @@ object PrayerTimeCalculator {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
-
-        val tzOffsetHours = TimeZone.getDefault().getOffset(date.time) / 3600000.0
 
         // Julian Date
         val julianDate = getJulianDate(year, month, day)
@@ -101,17 +180,16 @@ object PrayerTimeCalculator {
             noonUtc + (ishaSunHour ?: (maghribSunHour + 1.5))
         }
 
-        // Convert UTC hours to local epoch millis
+        // Convert UTC hours relative to local calendar date (year, month, day) at 00:00:00 UTC
+        val baseUtcMillis = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, day, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
         fun toEpoch(hoursUtc: Double, offsetMinutes: Int = 0): Long {
-            val baseCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                time = date
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
             val totalSeconds = (hoursUtc * 3600.0).roundToLong()
-            return baseCal.timeInMillis + (totalSeconds * 1000) + (offsetMinutes * 60 * 1000)
+            return baseUtcMillis + (totalSeconds * 1000L) + (offsetMinutes * 60L * 1000L)
         }
 
         return DayPrayerTimes(

@@ -69,7 +69,8 @@ class CustomContentManager(context: Context) {
                         titleAr = obj.getString("titleAr"),
                         subtitleAr = obj.optString("subtitleAr", ""),
                         isEnabled = obj.optBoolean("isEnabled", true),
-                        isCustom = obj.optBoolean("isCustom", false)
+                        isCustom = obj.optBoolean("isCustom", false),
+                        routeKey = obj.optString("routeKey", "")
                     )
                 )
             }
@@ -91,6 +92,7 @@ class CustomContentManager(context: Context) {
             obj.put("subtitleAr", item.subtitleAr)
             obj.put("isEnabled", item.isEnabled)
             obj.put("isCustom", item.isCustom)
+            obj.put("routeKey", item.routeKey)
             array.put(obj)
         }
         prefs.edit().putString("custom_sections_v2", array.toString()).apply()
@@ -104,11 +106,28 @@ class CustomContentManager(context: Context) {
         saveSections(updated)
     }
 
-    fun updateSection(id: String, title: String, subtitle: String) {
+    fun updateSection(id: String, title: String, subtitle: String, routeKey: String? = null) {
         val updated = _sections.value.map {
-            if (it.id == id) it.copy(titleAr = title.trim(), subtitleAr = subtitle.trim()) else it
+            if (it.id == id) {
+                it.copy(
+                    titleAr = title.trim(),
+                    subtitleAr = subtitle.trim(),
+                    routeKey = routeKey?.trim() ?: it.routeKey
+                )
+            } else it
         }
         saveSections(updated)
+    }
+
+    fun moveSection(id: String, moveUp: Boolean) {
+        val list = _sections.value.toMutableList()
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val targetIdx = if (moveUp) idx - 1 else idx + 1
+        if (targetIdx !in list.indices) return
+        val item = list.removeAt(idx)
+        list.add(targetIdx, item)
+        saveSections(list)
     }
 
     fun deleteSection(id: String) {
@@ -116,13 +135,14 @@ class CustomContentManager(context: Context) {
         saveSections(updated)
     }
 
-    fun addCustomSection(title: String, subtitle: String) {
+    fun addCustomSection(title: String, subtitle: String, routeKey: String = "custom") {
         val newSection = AppSectionModel(
             id = "custom_sec_" + UUID.randomUUID().toString().take(8),
             titleAr = title.trim(),
             subtitleAr = subtitle.trim(),
             isEnabled = true,
-            isCustom = true
+            isCustom = true,
+            routeKey = routeKey.trim()
         )
         val updated = _sections.value + newSection
         saveSections(updated)

@@ -58,6 +58,7 @@ fun UnifiedQuranSunnahScreen(
     // Navigation & drawer
     onOpenDrawer: () -> Unit,
     onBack: (() -> Unit)? = null,
+    onSearchAyahs: suspend (String) -> List<Pair<Int, Ayah>> = { emptyList() },
     initialMainTab: Int = 0,
     initialQuranSubTab: Int = 0,
     initialSection: QuranHubSection = if (initialMainTab == 1) QuranHubSection.SUNNAH else QuranHubSection.HUB,
@@ -65,6 +66,7 @@ fun UnifiedQuranSunnahScreen(
 ) {
     var activeSection by remember { mutableStateOf(initialSection) }
     var pendingSurahToOpen by remember { mutableStateOf<Surah?>(null) }
+    var showHubKhatmDua by remember { mutableStateOf(false) }
 
     val currentRiwayah = remember(selectedRiwayahId) {
         QuranRiwayahsDataset.getRiwayah(selectedRiwayahId)
@@ -103,6 +105,7 @@ fun UnifiedQuranSunnahScreen(
                             pendingSurahToOpen = surahs.find { it.number == bookmarkSurahNumber }
                             activeSection = QuranHubSection.MUSHAF
                         },
+                        onOpenKhatmDua = { showHubKhatmDua = true },
                         onOpenDrawer = onOpenDrawer,
                         onBack = onBack,
                         modifier = Modifier.fillMaxSize()
@@ -137,6 +140,9 @@ fun UnifiedQuranSunnahScreen(
                         onToggleTranslationVisibility = onToggleTranslationVisibility,
                         savedFontSize = savedFontSize,
                         onUpdateFontSize = onUpdateFontSize,
+                        onSpeakText = onSpeakHadith,
+                        onStopSpeaking = onStopSpeaking,
+                        isSpeakingText = isSpeaking,
                         onBackToHub = {
                             pendingSurahToOpen = null
                             activeSection = QuranHubSection.HUB
@@ -171,6 +177,7 @@ fun UnifiedQuranSunnahScreen(
                             activeSection = QuranHubSection.MUSHAF
                         },
                         onBack = { activeSection = QuranHubSection.HUB },
+                        onSearchAyahs = onSearchAyahs,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -228,6 +235,15 @@ fun UnifiedQuranSunnahScreen(
                     )
                 }
             }
+        }
+
+        if (showHubKhatmDua) {
+            KhatmQuranDuaDialog(
+                onDismiss = { showHubKhatmDua = false },
+                onSpeak = onSpeakHadith,
+                onStopSpeak = onStopSpeaking,
+                isSpeaking = isSpeaking
+            )
         }
     }
 }

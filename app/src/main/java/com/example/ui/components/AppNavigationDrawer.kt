@@ -58,15 +58,16 @@ fun AppNavigationDrawer(
     isOpen: Boolean,
     currentDestination: DrawerDestination,
     isDeveloperUnlocked: Boolean = false,
+    appNameTitle: String = "ديني",
     onClose: () -> Unit,
     onNavigate: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val darkBg = Color(0xFF071913)
-    val drawerSurface = Color(0xFF0A221A)
-    val goldBorder = Color(0x55D4AF37)
-    val goldText = Color(0xFFD4AF37)
-    val activeItemBg = Color(0xFF1B382B)
+    val darkBg = MaterialTheme.colorScheme.background
+    val drawerSurface = MaterialTheme.colorScheme.surface
+    val goldText = MaterialTheme.colorScheme.secondary
+    val goldBorder = goldText.copy(alpha = 0.35f)
+    val activeItemBg = MaterialTheme.colorScheme.surfaceVariant
 
     val mainItems = remember(isDeveloperUnlocked) {
         val list = mutableListOf(
@@ -199,20 +200,20 @@ fun AppNavigationDrawer(
                                         .testTag("drawer_close_button")
                                         .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF142B21))
-                                        .border(1.dp, Color(0x44D4AF37), CircleShape)
+                                        .background(activeItemBg)
+                                        .border(1.dp, goldBorder, CircleShape)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
                                         contentDescription = "إغلاق القائمة",
-                                        tint = Color(0xFFE0E0E0),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
 
                                 // Title "ديني"
                                 Text(
-                                    text = "ديني",
+                                    text = appNameTitle,
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = goldText,
@@ -254,7 +255,7 @@ fun AppNavigationDrawer(
 
                                 Spacer(modifier = Modifier.height(16.dp))
                                 HorizontalDivider(
-                                    color = Color(0x22D4AF37),
+                                    color = goldText.copy(alpha = 0.18f),
                                     thickness = 1.dp,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
@@ -343,7 +344,7 @@ private fun DrawerItemRow(
 
         Text(
             text = item.titleAr,
-            color = if (isSelected) goldColor else Color(0xFFEDE8D0),
+            color = if (isSelected) goldColor else MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.End,

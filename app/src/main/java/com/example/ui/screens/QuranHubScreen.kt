@@ -80,6 +80,7 @@ fun QuranHubScreen(
     playbackState: PlaybackState,
     onSelectSection: (QuranHubSection) -> Unit,
     onResumeBookmark: () -> Unit,
+    onOpenKhatmDua: () -> Unit = {},
     onOpenDrawer: () -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -301,6 +302,66 @@ fun QuranHubScreen(
                     }
                 }
 
+                // Featured Card: دعاء ختم القرآن الكريم
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hub_card_khatm_dua")
+                        .clickable { onOpenKhatmDua() },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.3.dp, GoldAccent.copy(alpha = 0.7f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = GoldAccent.copy(alpha = 0.2f),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "دعاء ختم القرآن الكريم",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldAccent
+                                )
+                                Text(
+                                    text = "النص الكامل المأثور • المصحف الشريف كامل 114 سورة أوفلاين",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "فتح الدعاء",
+                            tint = GoldAccent
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(80.dp))
             }
         }
@@ -313,11 +374,13 @@ fun QuranHubCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardBase = MaterialTheme.colorScheme.surfaceVariant
+    val topBase = MaterialTheme.colorScheme.surface
     val topBg = Brush.verticalGradient(
-        colors = listOf(Color(0xFF4F5259), Color(0xFF43454C))
+        colors = listOf(cardBase, topBase)
     )
-    val footerBg = Color(0xFF4B4D54)
-    val borderColor = Color(0xFF1F2126)
+    val footerBg = cardBase
+    val borderColor = MaterialTheme.colorScheme.outline
 
     Card(
         modifier = modifier
@@ -325,7 +388,7 @@ fun QuranHubCard(
             .testTag(item.testTag)
             .clickable { onClick() },
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF45474E)),
+        colors = CardDefaults.cardColors(containerColor = topBase),
         border = BorderStroke(1.2.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
@@ -342,7 +405,7 @@ fun QuranHubCard(
             }
 
             // Subtle Divider
-            HorizontalDivider(thickness = 1.dp, color = Color(0xFF33353B))
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
             // Footer Label Area
             Box(
@@ -357,7 +420,7 @@ fun QuranHubCard(
                     text = item.titleAr,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF3F3F5),
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     lineHeight = 17.sp,
                     maxLines = 2
@@ -373,8 +436,10 @@ fun QuranHubWideCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardBase = MaterialTheme.colorScheme.surfaceVariant
+    val topBase = MaterialTheme.colorScheme.surface
     val topBg = Brush.verticalGradient(
-        colors = listOf(Color(0xFF4F5259), Color(0xFF3D4047))
+        colors = listOf(cardBase, topBase)
     )
     val accentBorder = if (item.section == QuranHubSection.SMART_RECITATION) {
         EmeraldLight.copy(alpha = 0.65f)
@@ -388,7 +453,7 @@ fun QuranHubWideCard(
             .testTag(item.testTag)
             .clickable { onClick() },
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF45474E)),
+        colors = CardDefaults.cardColors(containerColor = topBase),
         border = BorderStroke(1.2.dp, accentBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
@@ -403,13 +468,13 @@ fun QuranHubWideCard(
                 QuranHubCardIcon(badgeType = item.badgeType)
             }
 
-            HorizontalDivider(thickness = 1.dp, color = Color(0xFF33353B))
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .background(Color(0xFF4B4D54))
+                    .background(cardBase)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -418,14 +483,14 @@ fun QuranHubWideCard(
                     text = item.titleAr,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
                 Text(
                     text = item.subtitleAr,
                     fontSize = 9.5.sp,
-                    color = if (item.section == QuranHubSection.SMART_RECITATION) Color(0xFFA5D6A7) else Color(0xFFFFE082),
+                    color = if (item.section == QuranHubSection.SMART_RECITATION) EmeraldLight else GoldAccent,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )

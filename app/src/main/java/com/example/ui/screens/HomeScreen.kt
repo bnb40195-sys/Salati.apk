@@ -44,6 +44,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.items
 import com.example.data.models.AppSectionModel
 
+import com.example.data.local.EditableAppTexts
 import com.example.ui.components.IslamicPatternBackground
 import com.example.data.models.WallpaperModel
 import com.example.data.services.WeatherInfo
@@ -90,9 +91,12 @@ fun HomeScreen(
     isGpsDetecting: Boolean = false,
     sections: List<AppSectionModel> = emptyList(),
     currentWallpaper: WallpaperModel? = null,
+    editableAppTexts: EditableAppTexts = EditableAppTexts(),
+    salawatCustomText: String = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var selectedCustomSection by remember { mutableStateOf<AppSectionModel?>(null) }
 
     // Current time ticking state
     var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -179,7 +183,7 @@ fun HomeScreen(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color(0x99061813),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
                                     MaterialTheme.colorScheme.background
                                 )
                             )
@@ -306,7 +310,7 @@ fun HomeScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "ديني",
+                                        text = editableAppTexts.appNameTitle,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.primary
@@ -345,6 +349,15 @@ fun HomeScreen(
                             fontSize = 13.sp,
                             color = Color.White.copy(alpha = 0.85f)
                         )
+                        if (editableAppTexts.homeGreetingText.isNotBlank()) {
+                            Text(
+                                text = editableAppTexts.homeGreetingText,
+                                fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -394,7 +407,7 @@ fun HomeScreen(
                             }
                             Column {
                                 Text(
-                                    text = "الصلاة القادمة",
+                                    text = editableAppTexts.homeNextPrayerLabel,
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -601,7 +614,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "مواقيت اليوم",
+                        text = editableAppTexts.homePrayersTitle,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -817,7 +830,7 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+                                    text = salawatCustomText,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -831,6 +844,122 @@ fun HomeScreen(
                 }
             }
         }
+
+        // Dynamic Application Sections (controlled from Creator Studio)
+        val homeSections = sections.filter {
+            it.isEnabled && it.id != "main_prayer" && it.id != "weather"
+        }
+        if (homeSections.isNotEmpty()) {
+            item {
+                Text(
+                    text = "أقسام التطبيق",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            items(homeSections, key = { it.id }) { sec ->
+                val targetRoute = sec.routeKey.ifEmpty { sec.id }
+                val secIcon = when (targetRoute) {
+                    "quran" -> Icons.Filled.MenuBook
+                    "qibla" -> Icons.Filled.Explore
+                    "adhan_audio" -> Icons.Filled.NotificationsActive
+                    "athkar_duas" -> Icons.Filled.AutoAwesome
+                    "calendar" -> Icons.Filled.CalendarMonth
+                    "ghazwat" -> Icons.Filled.HistoryEdu
+                    "widgets" -> Icons.Filled.Widgets
+                    "alerts" -> Icons.Filled.Alarm
+                    "prophets" -> Icons.Filled.AutoStories
+                    "questions" -> Icons.Filled.HelpOutline
+                    else -> Icons.Filled.Apps
+                }
+                Card(
+                    onClick = {
+                        when (targetRoute) {
+                            "quran" -> onOpenUnifiedQuranSunnah()
+                            "qibla" -> onNavigateTab(AppTab.QIBLA)
+                            "adhan_audio" -> onOpenUnifiedAdhanReminder()
+                            "athkar_duas" -> onOpenAthkarDuas("post_prayer")
+                            "calendar" -> onOpenMonthlyCalendar()
+                            "ghazwat" -> onOpenGhazwat()
+                            "widgets" -> onOpenWidgetsStudio()
+                            "alerts" -> onOpenAlertsAndReminders()
+                            "prophets" -> onOpenUnifiedProphetsTawbah(0)
+                            "questions" -> onOpenUnifiedQuestions(0)
+                            "on_this_day" -> onOpenMonthlyCalendar()
+                            else -> selectedCustomSection = sec
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("home_section_card_${sec.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(secIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                            }
+                            Column {
+                                Text(
+                                    text = sec.titleAr,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (sec.subtitleAr.isNotBlank()) {
+                                    Text(
+                                        text = sec.subtitleAr,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedCustomSection != null) {
+        val customSec = selectedCustomSection!!
+        AlertDialog(
+            onDismissRequest = { selectedCustomSection = null },
+            title = { Text(customSec.titleAr, fontWeight = FontWeight.Bold) },
+            text = { Text(customSec.subtitleAr.ifBlank { "قسم مخصص من صانع التطبيق" }) },
+            confirmButton = {
+                TextButton(onClick = { selectedCustomSection = null }) {
+                    Text("إغلاق")
+                }
+            }
+        )
     }
     }
 }

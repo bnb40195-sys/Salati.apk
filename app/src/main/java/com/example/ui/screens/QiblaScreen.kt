@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,16 +24,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.models.CityLocation
 import com.example.data.services.QiblaCalculator
-import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldAccentLight
 import kotlin.math.*
 
 @Composable
@@ -40,12 +41,14 @@ fun QiblaScreen(
     currentAzimuth: Float,
     isSensorAvailable: Boolean,
     selectedCity: CityLocation,
+    titleText: String = "اتجاه القبلة المشرفة",
+    onBack: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
     onOpenCitySelector: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
-    var showOfflineGuideDialog by remember { mutableStateOf(false) }
 
     // Calculate Qibla bearing and distance for the selected city (100% offline geodesic formula)
     val qiblaBearing = remember(selectedCity) {
@@ -89,40 +92,49 @@ fun QiblaScreen(
             .testTag("qibla_screen")
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Header with Offline Badge
+        // Top Bar matching Image 1: Back arrow on left, Hamburger drawer icon on right
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 6.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // Prominent 100% Offline Badge
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = EmeraldLight.copy(alpha = 0.15f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.5f))
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Explore, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = "بوصلة القبلة تعمل أوفلاين 100% بدون إنترنت",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = EmeraldLight
-                    )
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("qibla_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("qibla_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Menu,
+                            contentDescription = "القائمة",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                text = "اتجاه القبلة المشرفة",
+                text = titleText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -171,6 +183,7 @@ fun QiblaScreen(
             contentAlignment = Alignment.Center
         ) {
             // Compass Outer Dial rotating opposite to device azimuth
+            val tickSecondaryColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -197,13 +210,17 @@ fun QiblaScreen(
                     val endY = center.y - radius * cos(angleRad).toFloat()
 
                     drawLine(
-                        color = if (isCardinal) Color(0xFFE5A93C) else Color(0x66FFFFFF),
+                        color = if (isCardinal) GoldAccent else tickSecondaryColor,
                         start = Offset(startX, startY),
                         end = Offset(endX, endY),
                         strokeWidth = if (isCardinal) 3.dp.toPx() else 1.5.dp.toPx()
                     )
                 }
             }
+
+            val alignedNeedleColor = MaterialTheme.colorScheme.primary
+            val unalignedNeedleColor = GoldAccent
+            val oppositeNeedleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
 
             // Fixed Center Needle Pointer
             Canvas(
@@ -214,7 +231,7 @@ fun QiblaScreen(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val needleLen = size.minDimension / 2f - 24.dp.toPx()
 
-                // Top Qibla needle (Gold/Emerald)
+                // Top Qibla needle (Gold/Primary)
                 val topPath = Path().apply {
                     moveTo(center.x, center.y - needleLen)
                     lineTo(center.x - 12.dp.toPx(), center.y)
@@ -223,10 +240,10 @@ fun QiblaScreen(
                 }
                 drawPath(
                     path = topPath,
-                    color = if (isAligned) Color(0xFF10B981) else Color(0xFFE5A93C)
+                    color = if (isAligned) alignedNeedleColor else unalignedNeedleColor
                 )
 
-                // Bottom opposite needle (Gray)
+                // Bottom opposite needle
                 val bottomPath = Path().apply {
                     moveTo(center.x, center.y + needleLen * 0.7f)
                     lineTo(center.x - 10.dp.toPx(), center.y)
@@ -235,12 +252,12 @@ fun QiblaScreen(
                 }
                 drawPath(
                     path = bottomPath,
-                    color = Color(0x44FFFFFF)
+                    color = oppositeNeedleColor
                 )
 
                 // Center pivot circle
                 drawCircle(
-                    color = if (isAligned) Color(0xFF10B981) else Color(0xFFE5A93C),
+                    color = if (isAligned) alignedNeedleColor else unalignedNeedleColor,
                     radius = 8.dp.toPx(),
                     center = center
                 )
@@ -272,7 +289,9 @@ fun QiblaScreen(
                 else MaterialTheme.colorScheme.surface
             ),
             border = if (isAligned) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 72.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -308,106 +327,5 @@ fun QiblaScreen(
                 )
             }
         }
-
-        // Offline Guide & Sensor Calibration Helper Card
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 60.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.OfflinePin,
-                        contentDescription = "Offline Info",
-                        tint = EmeraldLight,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "حساب زاوية القبلة يتم فلكياً بدقة متناهية أوفلاين، وبدون استهلاك للإنترنت أو البيانات.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 15.sp
-                    )
-                }
-
-                TextButton(onClick = { showOfflineGuideDialog = true }) {
-                    Text("إرشادات", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-
-    // Modal: إرشادات تحديد القبلة بدون نت ومعايرة البوصلة
-    if (showOfflineGuideDialog) {
-        AlertDialog(
-            onDismissRequest = { showOfflineGuideDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Explore, contentDescription = null, tint = EmeraldLight)
-                    Text(text = "إرشادات القبلة أوفلاين بدون نت", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "💡 يعمل هذا التطبيق أوفلاين بالكامل بحساب المثلثات الكروية الرياضية بدقة (Geodesic Bearings) من إحداثيات مدينتك إلى خط طول وعرض الكعبة المشرفة بمكة المكرمة.",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-
-                    Text(
-                        text = "1️⃣ معايرة حساس البوصلة في هاتفك:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "حرّك الهاتف في الهواء على شكل الرقم (8) الإنجليزي عدة مرات لضبط مستشعر المغناطيسية بعيداً عن الأجهزة الإلكترونية أو القطع المعدنية الكبيرة.",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = "2️⃣ تحديد القبلة بظل الشمس (بديل فيزيائي بدون نت):",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GoldAccent
-                    )
-                    Text(
-                        text = "في البلاد الواقعة شمال مكة يكون اتجاه القبلة جنوبياً، وفي البلاد الواقعة غربها يكون شرقياً. وتتعامد الشمس تماماً فوق الكعبة مرتين سنوياً (28 مايو و 16 يوليو وقت أذان الظهر بمكة)، فيكون ظل أي شاخص في العالم عكس اتجاه القبلة تماماً.",
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showOfflineGuideDialog = false }) {
-                    Text("حسناً، فهمت")
-                }
-            }
-        )
     }
 }

@@ -37,6 +37,8 @@ fun IslamicPatternBackground(
         )
     )
 
+    val patternBaseColor = MaterialTheme.colorScheme.secondary
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -45,7 +47,7 @@ fun IslamicPatternBackground(
         // Islamic geometric watermark pattern
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 1.2f
-            val patternColor = Color(0xFFD4AF37).copy(alpha = 0.06f) // Subtle gold arabesque
+            val patternColor = patternBaseColor.copy(alpha = 0.06f) // Subtle arabesque
             val spacing = 120f
             val starRadius = 24f
 

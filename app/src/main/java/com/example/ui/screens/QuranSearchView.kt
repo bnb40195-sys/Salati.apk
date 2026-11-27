@@ -27,9 +27,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.QuranOfflineData
+import com.example.data.models.Ayah
 import com.example.data.models.Surah
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
+import kotlinx.coroutines.delay
 
 data class QuranSearchResult(
     val surahNumber: Int,
@@ -43,6 +45,7 @@ fun QuranSearchView(
     surahs: List<Surah>,
     onOpenSurah: (Surah, Int) -> Unit,
     onBack: () -> Unit,
+    onSearchAyahs: suspend (String) -> List<Pair<Int, Ayah>> = { emptyList() },
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -69,30 +72,45 @@ fun QuranSearchView(
         }
     }
 
-    // Search inside ayahs from offline database
-    val matchingAyahs = remember(searchQuery, selectedFilter) {
-        if (searchQuery.length < 2) emptyList()
-        else {
-            val results = mutableListOf<QuranSearchResult>()
-            // Search through representative offline surahs
-            listOf(1, 2, 18, 36, 55, 56, 67, 108, 112, 113, 114).forEach { sNum ->
-                val offlineList = QuranOfflineData.getOfflineSurahAyahs(sNum) ?: emptyList()
-                val surah = surahs.find { it.number == sNum }
-                val sName = surah?.nameAr ?: "السورة $sNum"
-                offlineList.forEach { a ->
-                    if (a.textAr.contains(searchQuery)) {
-                        results.add(
-                            QuranSearchResult(
-                                surahNumber = sNum,
-                                surahNameAr = sName,
-                                ayahNumber = a.numberInSurah,
-                                textAr = a.textAr
+    // Search inside ayahs across all 114 surahs (6,236 ayahs) from offline database
+    var matchingAyahs by remember { mutableStateOf<List<QuranSearchResult>>(emptyList()) }
+    LaunchedEffect(searchQuery, surahs) {
+        val clean = searchQuery.trim()
+        if (clean.length < 2) {
+            matchingAyahs = emptyList()
+        } else {
+            delay(150)
+            val fullHits = onSearchAyahs(clean)
+            if (fullHits.isNotEmpty()) {
+                matchingAyahs = fullHits.map { (sNum, a) ->
+                    val sName = surahs.find { it.number == sNum }?.nameAr ?: "السورة $sNum"
+                    QuranSearchResult(
+                        surahNumber = sNum,
+                        surahNameAr = sName,
+                        ayahNumber = a.numberInSurah,
+                        textAr = a.textAr
+                    )
+                }
+            } else {
+                val results = mutableListOf<QuranSearchResult>()
+                listOf(1, 2, 18, 36, 55, 56, 67, 108, 112, 113, 114).forEach { sNum ->
+                    val offlineList = QuranOfflineData.getOfflineSurahAyahs(sNum) ?: emptyList()
+                    val sName = surahs.find { it.number == sNum }?.nameAr ?: "السورة $sNum"
+                    offlineList.forEach { a ->
+                        if (a.textAr.contains(clean)) {
+                            results.add(
+                                QuranSearchResult(
+                                    surahNumber = sNum,
+                                    surahNameAr = sName,
+                                    ayahNumber = a.numberInSurah,
+                                    textAr = a.textAr
+                                )
                             )
-                        )
+                        }
                     }
                 }
+                matchingAyahs = results
             }
-            results
         }
     }
 
