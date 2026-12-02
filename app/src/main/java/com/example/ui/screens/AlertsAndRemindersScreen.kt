@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.services.DigitFormatter
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 import java.text.SimpleDateFormat
@@ -71,8 +73,30 @@ fun AlertsAndRemindersScreen(
     onUpdatePostPrayerDelay: (Int) -> Unit = {},
     onSendCenterNotification: () -> Unit = {},
     onPlayTestSound: (String) -> Unit = {},
+    digitType: String = "western",
+    initialTab: Int = 0,
+    ayahEnabled: Boolean = true,
+    quoteEnabled: Boolean = true,
+    wisdomEnabled: Boolean = true,
+    hadithEnabled: Boolean = true,
+    dailyNotificationTime: String = "08:00",
+    ayahTime: String = dailyNotificationTime,
+    quoteTime: String = dailyNotificationTime,
+    wisdomTime: String = dailyNotificationTime,
+    hadithTime: String = dailyNotificationTime,
+    onToggleDailyTypeNotification: (com.example.data.local.DailyInspirationType, Boolean) -> Unit = { _, _ -> },
+    onUpdateDailyNotificationTime: (String) -> Unit = {},
+    onUpdateDailyTypeTime: (com.example.data.local.DailyInspirationType, String) -> Unit = { _, _ -> },
+    onSendDailyTestNotification: (com.example.data.local.DailyInspirationType) -> Unit = {},
+    onSpeakDailyText: (String) -> Unit = {},
+    onStopDailySpeaking: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    BackHandler {
+        onStopDailySpeaking()
+        onBack()
+    }
+
     val darkSlateBg = Brush.verticalGradient(
         colors = listOf(
             MaterialTheme.colorScheme.surface,
@@ -84,8 +108,8 @@ fun AlertsAndRemindersScreen(
     // Current time
     val currentTime = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
 
-    // Active sub-tab or view: 0: منبهات الصيام والسحور, 1: المناسبات والأعياد وصيام التطوع
-    var selectedTab by remember { mutableStateOf(0) }
+    // Active sub-tab: 0: منبهات الصيام والسحور, 1: المناسبات والأعياد وصيام التطوع, 2: التذكير اليومي
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 2)) }
 
     // Dialog states
     var editingAlarm by remember { mutableStateOf<CustomAlarmItem?>(null) }
@@ -171,7 +195,7 @@ fun AlertsAndRemindersScreen(
                 }
             }
 
-            // Tabs Selector matching the app flow (2 tabs: الصيام والسحور، والمناسبات والأعياد)
+            // Tabs Selector (الصيام والسحور، المناسبات والأعياد، والتذكير اليومي)
             ScrollableTabRow(
                 selectedTabIndex = selectedTab,
                 edgePadding = 12.dp,
@@ -192,6 +216,13 @@ fun AlertsAndRemindersScreen(
                     onClick = { selectedTab = 1 },
                     text = { Text("المناسبات والأعياد وصيام التطوع", fontSize = 12.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal) },
                     icon = { Icon(Icons.Filled.Festival, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    modifier = Modifier.testTag("alerts_tab_daily_inspiration"),
+                    text = { Text("التذكير اليومي", fontSize = 12.sp, fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal) },
+                    icon = { Icon(Icons.Filled.TipsAndUpdates, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
             }
 
@@ -430,6 +461,30 @@ fun AlertsAndRemindersScreen(
                         }
                     }
                 }
+
+                2 -> {
+                    DailyInspirationScreen(
+                        digitType = digitType,
+                        ayahEnabled = ayahEnabled,
+                        quoteEnabled = quoteEnabled,
+                        wisdomEnabled = wisdomEnabled,
+                        hadithEnabled = hadithEnabled,
+                        notificationTime = dailyNotificationTime,
+                        ayahTime = ayahTime,
+                        quoteTime = quoteTime,
+                        wisdomTime = wisdomTime,
+                        hadithTime = hadithTime,
+                        onToggleTypeNotification = onToggleDailyTypeNotification,
+                        onUpdateNotificationTime = onUpdateDailyNotificationTime,
+                        onUpdateTypeTime = onUpdateDailyTypeTime,
+                        onSendTestNotification = onSendDailyTestNotification,
+                        onSpeakText = onSpeakDailyText,
+                        onStopSpeaking = onStopDailySpeaking,
+                        onBack = {},
+                        showHeader = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
 
@@ -439,6 +494,7 @@ fun AlertsAndRemindersScreen(
             AlarmDetailEditorDialog(
                 alarm = alarm,
                 currentTime = currentTime,
+                digitType = digitType,
                 onDismiss = { editingAlarm = null },
                 onSave = { updatedAlarm ->
                     alarmsList = alarmsList.map { if (it.id == updatedAlarm.id) updatedAlarm else it }
@@ -454,6 +510,7 @@ fun AlertsAndRemindersScreen(
         if (showDayPicker && editingAlarm != null) {
             DayPickerModalDialog(
                 selectedDays = editingAlarm!!.selectedDays,
+                digitType = digitType,
                 onDismiss = { showDayPicker = false },
                 onConfirm = { newDays ->
                     editingAlarm = editingAlarm!!.copy(selectedDays = newDays)
@@ -585,6 +642,7 @@ private fun AlarmSectionCard(
 private fun AlarmDetailEditorDialog(
     alarm: CustomAlarmItem,
     currentTime: String,
+    digitType: String = "western",
     onDismiss: () -> Unit,
     onSave: (CustomAlarmItem) -> Unit,
     onOpenDayPicker: () -> Unit,
@@ -644,7 +702,7 @@ private fun AlarmDetailEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = currentTime,
+                        text = DigitFormatter.format(currentTime, digitType),
                         fontSize = 17.sp,
                         color = Color(0xFF94A3B8)
                     )
@@ -698,7 +756,7 @@ private fun AlarmDetailEditorDialog(
                 ) {
                     Text(text = "قبل  ", fontSize = 18.sp, color = Color(0xFFCBD5E1))
                     Text(
-                        text = "$minsBefore دقيقة",
+                        text = DigitFormatter.format("$minsBefore دقيقة", digitType),
                         fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = themeColor
@@ -716,7 +774,7 @@ private fun AlarmDetailEditorDialog(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "$m د",
+                                text = DigitFormatter.format("$m د", digitType),
                                 fontSize = 11.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isSel) Color.Black else Color.White,
@@ -742,7 +800,7 @@ private fun AlarmDetailEditorDialog(
                         modifier = Modifier.padding(horizontal = 4.dp)
                     ) {
                         Text(
-                            text = "▼ $formattedDays",
+                            text = DigitFormatter.format("▼ $formattedDays", digitType),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = themeColor,
@@ -789,7 +847,7 @@ private fun AlarmDetailEditorDialog(
 
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = switchLabel,
+                            text = DigitFormatter.format(switchLabel, digitType),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -889,6 +947,7 @@ private fun AlarmDetailEditorDialog(
 @Composable
 private fun DayPickerModalDialog(
     selectedDays: Set<Int>,
+    digitType: String = "western",
     onDismiss: () -> Unit,
     onConfirm: (Set<Int>) -> Unit
 ) {
@@ -918,7 +977,7 @@ private fun DayPickerModalDialog(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("البيض (13-15)", fontSize = 10.sp)
+                        Text(DigitFormatter.format("البيض (13-15)", digitType), fontSize = 10.sp)
                     }
                     FilledTonalButton(
                         onClick = { tempDays = setOf(9) },
@@ -926,7 +985,7 @@ private fun DayPickerModalDialog(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("عرفة (9)", fontSize = 10.sp)
+                        Text(DigitFormatter.format("عرفة (9)", digitType), fontSize = 10.sp)
                     }
                     FilledTonalButton(
                         onClick = { tempDays = (1..30).toSet() },
@@ -970,7 +1029,7 @@ private fun DayPickerModalDialog(
                             )
 
                             Text(
-                                text = "$dayNumber",
+                                text = DigitFormatter.format("$dayNumber", digitType),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1120,6 +1179,7 @@ private fun MonthPickerModalDialog(
 // 5. Full Post-Prayer Athkar Big Message Dialog ("رسالة كبيرة في أذكار الصلاة كاملة بدون صوت")
 @Composable
 fun FullPostPrayerAthkarBigMessageDialog(
+    digitType: String = "western",
     onDismiss: () -> Unit
 ) {
     var tasbihSubhan by remember { mutableStateOf(0) }
@@ -1181,7 +1241,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                     // 1. الاستغفار
                     item {
                         AthkarItemCard(
-                            title = "١. الاستغفار بعد السلام مباشرة (ثلاثاً):",
+                            title = DigitFormatter.format("1. الاستغفار بعد السلام مباشرة (ثلاثاً):", digitType),
                             text = "«أَسْتَغْفِرُ اللهَ، أَسْتَغْفِرُ اللهَ، أَسْتَغْفِرُ اللهَ»\n«اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الجَلَالِ وَالإِكْرَامِ»",
                             countDesc = "مرة واحدة"
                         )
@@ -1190,7 +1250,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                     // 2. التهليل والتوحيد
                     item {
                         AthkarItemCard(
-                            title = "٢. التهليل والتوحيد:",
+                            title = DigitFormatter.format("2. التهليل والتوحيد:", digitType),
                             text = "«لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ المُلْكُ وَلَهُ الحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الجَدِّ مِنْكَ الجَدُّ»\n\n«لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ المُلْكُ وَلَهُ الحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ، لَا إِلَهَ إِلَّا اللهُ، وَلَا نَعْبُدُ إِلَّا إِيَّاهُ، لَهُ النِّعْمَةُ وَلَهُ الفَضْلُ وَلَهُ الثَّنَاءُ الحَسَنُ، لَا إِلَهَ إِلَّا اللهُ مُخْلِصِينَ لَهُ الدِّينَ وَلَوْ كَرِهَ الكَافِرُونَ»",
                             countDesc = "مرة واحدة بعد كل صلاة"
                         )
@@ -1199,16 +1259,16 @@ fun FullPostPrayerAthkarBigMessageDialog(
                     // 3. آية الكرسي
                     item {
                         AthkarItemCard(
-                            title = "٣. آية الكرسي (من قرأها دبر كل صلاة لم يمنعه من دخول الجنة إلا أن يموت):",
+                            title = DigitFormatter.format("3. آية الكرسي (من قرأها دبر كل صلاة لم يمنعه من دخول الجنة إلا أن يموت):", digitType),
                             text = "«اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ»",
-                            countDesc = "سورة البقرة • آية 255"
+                            countDesc = DigitFormatter.format("سورة البقرة • آية 255", digitType)
                         )
                     }
 
                     // 4. المعوذات
                     item {
                         AthkarItemCard(
-                            title = "٤. المعوذات (الإخلاص، الفلق، الناس):",
+                            title = DigitFormatter.format("4. المعوذات (الإخلاص، الفلق، الناس):", digitType),
                             text = "قراءة {قُلْ هُوَ اللَّهُ أَحَدٌ}، و{قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ}، و{قُلْ أَعُوذُ بِرَبِّ النَّاسِ}\nمرة بعد الظهر والعصر والعشاء، وثلاث مرات بعد الفجر والمغرب.",
                             countDesc = "سنة مؤكدة"
                         )
@@ -1228,7 +1288,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "٥. التسبيح والتحميد والتكبير (٣٣ مرة لكل منها):",
+                                    text = DigitFormatter.format("5. التسبيح والتحميد والتكبير (33 مرة لكل منها):", digitType),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF38BDF8)
@@ -1244,6 +1304,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                                         title = "سُبْحَانَ اللهِ",
                                         count = tasbihSubhan,
                                         target = 33,
+                                        digitType = digitType,
                                         onClick = { tasbihSubhan = (tasbihSubhan + 1).coerceAtMost(33) },
                                         color = EmeraldLight,
                                         modifier = Modifier.weight(1f)
@@ -1254,6 +1315,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                                         title = "الحَمْدُ للهِ",
                                         count = tasbihHamd,
                                         target = 33,
+                                        digitType = digitType,
                                         onClick = { tasbihHamd = (tasbihHamd + 1).coerceAtMost(33) },
                                         color = GoldAccent,
                                         modifier = Modifier.weight(1f)
@@ -1264,6 +1326,7 @@ fun FullPostPrayerAthkarBigMessageDialog(
                                         title = "اللهُ أَكْبَرُ",
                                         count = tasbihAkbar,
                                         target = 33,
+                                        digitType = digitType,
                                         onClick = { tasbihAkbar = (tasbihAkbar + 1).coerceAtMost(33) },
                                         color = Color(0xFF38BDF8),
                                         modifier = Modifier.weight(1f)
@@ -1313,8 +1376,8 @@ fun FullPostPrayerAthkarBigMessageDialog(
                     // 6. الأدعية المأثورة
                     item {
                         AthkarItemCard(
-                            title = "٦. الأدعية المأثورة بعد السلام:",
-                            text = "«اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ»\n\n«رَبِّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ»\n\n«اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا» (بعد صلاة الفجر)",
+                            title = DigitFormatter.format("6. الأدعية المأثورة بعد السلام:", digitType),
+                            text = "«اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ»\n\n«رَبِّ قِنِي عَذَابَكَ يَوْمَ تَبْعُثُ عِبَادَكَ»\n\n«اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا» (بعد صلاة الفجر)",
                             countDesc = "مستحب عظيم النفع"
                         )
                     }
@@ -1341,6 +1404,7 @@ private fun TasbihClickerColumn(
     title: String,
     count: Int,
     target: Int,
+    digitType: String = "western",
     onClick: () -> Unit,
     color: Color,
     modifier: Modifier = Modifier
@@ -1361,7 +1425,7 @@ private fun TasbihClickerColumn(
             Text(text = title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "$count / $target",
+                text = DigitFormatter.format("$count / $target", digitType),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (count >= target) color else Color.White

@@ -6,6 +6,7 @@ import com.example.data.models.PrayerType
 import com.example.data.services.CalculationMethod
 import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.QiblaCalculator
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -281,5 +282,76 @@ class ExampleRobolectricTest {
 
         manager.deleteSection(added.id)
         org.junit.Assert.assertFalse(manager.sections.value.any { it.id == added.id })
+    }
+
+    @Test
+    fun `test 5 widget slots independent persistence add delete and reset`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+
+        val slot3Cfg = com.example.data.local.WidgetCustomConfig(
+            theme = "emerald",
+            showNextPrayer = false,
+            showFajr = false,
+            showIsha = true,
+            customCityLabel = "جدة",
+            dhikrText = "لا إله إلا الله",
+            customExtraItems = listOf("أذكار المساء", "صيام الإثنين")
+        )
+        prefs.saveWidgetConfigForSlot(3, slot3Cfg)
+        val loaded3 = prefs.getWidgetConfigForSlot(3)
+        assertEquals("جدة", loaded3.customCityLabel)
+        assertEquals(false, loaded3.showNextPrayer)
+        assertEquals(false, loaded3.showFajr)
+        assertEquals(true, loaded3.showIsha)
+        assertEquals(2, loaded3.customExtraItems.size)
+        assertTrue(loaded3.customExtraItems.contains("صيام الإثنين"))
+
+        // Slot 5 stays independent
+        val slot5Cfg = prefs.getWidgetConfigForSlot(5)
+        assertTrue(slot5Cfg.showNextPrayer)
+        assertTrue(slot5Cfg.showFajr)
+
+        prefs.resetWidgetConfigForSlot(3)
+        assertTrue(prefs.getWidgetConfigForSlot(3).showFajr)
+        assertTrue(prefs.getWidgetConfigForSlot(3).customExtraItems.isEmpty())
+    }
+
+    @Test
+    fun `test adhan reminder sound and weather online calibration persistence`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+
+        prefs.setAdhanReminderSettings(false, "adhan_reminder_makkah")
+        assertEquals(false, prefs.adhanReminderSoundEnabled.value)
+        assertEquals("adhan_reminder_makkah", prefs.adhanReminderSoundId.value)
+
+        prefs.setAdhanReminderSettings(true, "adhan_reminder_ayah")
+        assertTrue(prefs.adhanReminderSoundEnabled.value)
+        assertEquals("adhan_reminder_ayah", prefs.adhanReminderSoundId.value)
+
+        prefs.setWeatherOnlineEnabled(false)
+        prefs.setTemperatureOffsetC(3)
+        assertEquals(false, prefs.weatherOnlineEnabled.value)
+        assertEquals(3, prefs.temperatureOffsetC.value)
+
+        val weatherService = com.example.data.services.WeatherService(context, prefs)
+        val offlineWeather = weatherService.computeOfflineWeather(21.4225, 39.8262)
+        assertTrue(offlineWeather.conditionAr.isNotBlank())
+        assertEquals(false, offlineWeather.isOnline)
+    }
+
+    @Test
+    fun `test preset palettes include both dark and daylight light themes`() {
+        val presets = com.example.ui.theme.PresetAppPalettes.presets
+        assertTrue(presets.size >= 10)
+        val hasLightPalette = presets.any {
+            androidx.compose.ui.graphics.Color(it.backgroundHex).luminance() > 0.5f
+        }
+        val hasDarkPalette = presets.any {
+            androidx.compose.ui.graphics.Color(it.backgroundHex).luminance() <= 0.5f
+        }
+        assertTrue(hasLightPalette)
+        assertTrue(hasDarkPalette)
     }
 }

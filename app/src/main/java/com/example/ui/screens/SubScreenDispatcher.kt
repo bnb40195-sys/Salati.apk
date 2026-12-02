@@ -24,9 +24,13 @@ fun SubScreenDispatcher(
     triggerCenterNotification: () -> Unit,
     initialAthkarCat: String,
     onUpdateInitialAthkarCat: (String) -> Unit,
+    initialStoriesTab: Int = 0,
+    initialPillarsTab: Int = 0,
+    initialAlertsTab: Int = 0,
     onNavigateSubScreen: (SubScreen?) -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenCitySelector: () -> Unit,
+    onTestAdhanWindowMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -73,6 +77,9 @@ fun SubScreenDispatcher(
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
             val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
             val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
+            val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
+            val temperatureOffsetC by appPreferences.temperatureOffsetC.collectAsStateWithLifecycle()
+            val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
@@ -188,6 +195,23 @@ fun SubScreenDispatcher(
                 onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
                 onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
                 onResetColorPalettes = { appPreferences.resetColorPalettes() },
+                weatherOnlineEnabled = weatherOnlineEnabled,
+                onToggleWeatherOnline = { enabled ->
+                    appPreferences.setWeatherOnlineEnabled(enabled)
+                    scope.launch {
+                        managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    }
+                },
+                temperatureOffsetC = temperatureOffsetC,
+                onUpdateTemperatureOffset = { offset ->
+                    appPreferences.setTemperatureOffsetC(offset)
+                    scope.launch {
+                        managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    }
+                },
+                adhanNotificationMode = adhanNotificationMode,
+                onUpdateAdhanNotificationMode = { appPreferences.setAdhanNotificationMode(it) },
+                onTestAdhanWindowMode = onTestAdhanWindowMode,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -206,6 +230,8 @@ fun SubScreenDispatcher(
 
             val tawbahStoriesList by customContentManager.tawbahStories.collectAsStateWithLifecycle()
             val prophetStoriesList by customContentManager.prophetStories.collectAsStateWithLifecycle()
+            val sahabaStoriesList by customContentManager.sahabaStories.collectAsStateWithLifecycle()
+            val quranStoriesList by customContentManager.quranStories.collectAsStateWithLifecycle()
             val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
             val sectionsList by customContentManager.sections.collectAsStateWithLifecycle()
             val wallpapersList by customContentManager.wallpapers.collectAsStateWithLifecycle()
@@ -227,6 +253,8 @@ fun SubScreenDispatcher(
                 customStories = emptyList(),
                 prophetsList = prophetStoriesList,
                 tawbahStoriesList = tawbahStoriesList,
+                sahabaStoriesList = sahabaStoriesList,
+                quranStoriesList = quranStoriesList,
                 adhanAudiosList = adhanAudiosList,
                 sectionsList = sectionsList,
                 wallpapersList = wallpapersList,
@@ -251,6 +279,24 @@ fun SubScreenDispatcher(
                 },
                 onDeleteProphetStory = { id ->
                     customContentManager.deleteProphetStory(id)
+                },
+                onAddSahabaStory = { title, category, summary, fullStory, lessons, source ->
+                    customContentManager.addCustomSahabaStory(title, category, summary, fullStory, lessons, source)
+                },
+                onUpdateSahabaStory = { id, title, category, summary, fullStory, lessons, source ->
+                    customContentManager.updateSahabaStory(id, title, category, summary, fullStory, lessons, source)
+                },
+                onDeleteSahabaStory = { id ->
+                    customContentManager.deleteSahabaStory(id)
+                },
+                onAddQuranStory = { title, category, summary, fullStory, lessons, source ->
+                    customContentManager.addCustomQuranStory(title, category, summary, fullStory, lessons, source)
+                },
+                onUpdateQuranStory = { id, title, category, summary, fullStory, lessons, source ->
+                    customContentManager.updateQuranStory(id, title, category, summary, fullStory, lessons, source)
+                },
+                onDeleteQuranStory = { id ->
+                    customContentManager.deleteQuranStory(id)
                 },
                 onAddSound = { name, desc, url, cat ->
                     customContentManager.addCustomSound(name, desc, url, cat)
@@ -368,6 +414,14 @@ fun SubScreenDispatcher(
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
             val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
+            val adhanReminderSoundEnabled by appPreferences.adhanReminderSoundEnabled.collectAsStateWithLifecycle()
+            val adhanReminderSoundId by appPreferences.adhanReminderSoundId.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
+            val sleepAthkarReminder by appPreferences.sleepAthkarReminder.collectAsStateWithLifecycle()
+            val sleepAthkarTime by appPreferences.sleepAthkarTime.collectAsStateWithLifecycle()
+            val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
+            val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -483,6 +537,24 @@ fun SubScreenDispatcher(
                 onOpenDrawer = onOpenDrawer,
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
                 onUpdatePostPrayerDelayMinutes = { appPreferences.setPostPrayerDelayMinutes(it) },
+                adhanReminderSoundEnabled = adhanReminderSoundEnabled,
+                adhanReminderSoundId = adhanReminderSoundId,
+                onUpdateAdhanReminder = { enabled, soundId ->
+                    appPreferences.setAdhanReminderSettings(enabled, soundId)
+                },
+                onPlayAdhanReminderTest = { soundId ->
+                    smartVoiceManager.playAdhanReminderSound(soundId)
+                },
+                digitType = digitType,
+                adhanNotificationMode = adhanNotificationMode,
+                onUpdateAdhanNotificationMode = { appPreferences.setAdhanNotificationMode(it) },
+                onTestAdhanWindowMode = onTestAdhanWindowMode,
+                sleepAthkarReminder = sleepAthkarReminder,
+                sleepAthkarTime = sleepAthkarTime,
+                onUpdateSleepAthkar = { en, time -> appPreferences.setSleepAthkarSettings(en, time) },
+                wakeupAthkarReminder = wakeupAthkarReminder,
+                wakeupAthkarTime = wakeupAthkarTime,
+                onUpdateWakeupAthkar = { en, time -> appPreferences.setWakeupAthkarSettings(en, time) },
                 headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
@@ -503,6 +575,8 @@ fun SubScreenDispatcher(
             val isTranslationVisible by appPreferences.isTranslationVisible.collectAsStateWithLifecycle()
             val quranFontSize by appPreferences.quranFontSize.collectAsStateWithLifecycle()
             val isSmartSpeaking by smartVoiceManager.isSpeaking.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val quranReaderMode by appPreferences.quranReaderMode.collectAsStateWithLifecycle()
 
             val allQaris = remember(selectedRiwayahId) {
                 repository.getQarisForRiwayah(selectedRiwayahId).ifEmpty {
@@ -556,6 +630,9 @@ fun SubScreenDispatcher(
                 onToggleTranslationVisibility = { appPreferences.setTranslationVisible(it) },
                 savedFontSize = quranFontSize,
                 onUpdateFontSize = { appPreferences.setQuranFontSize(it) },
+                digitType = digitType,
+                quranReaderMode = quranReaderMode,
+                onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
                 hadiths = repository.getSunnahHadiths(),
                 onSpeakHadith = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
@@ -584,6 +661,7 @@ fun SubScreenDispatcher(
             val calcMethod by appPreferences.calculationMethod.collectAsStateWithLifecycle()
             val juristicMethod by appPreferences.juristicMethod.collectAsStateWithLifecycle()
             val prayerOffsets by appPreferences.prayerOffsets.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             val cal = java.util.Calendar.getInstance()
             val monthTimes = remember(selectedCity, calcMethod, juristicMethod, prayerOffsets) {
                 com.example.data.services.MonthlyPrayerCalculator.generateMonthPrayerTimes(
@@ -599,6 +677,7 @@ fun SubScreenDispatcher(
                 selectedCity = selectedCity,
                 monthPrayerTimes = monthTimes,
                 hijriEvents = repository.getHijriEvents(),
+                digitType = digitType,
                 onBack = { onNavigateSubScreen(null) },
                 onOpenDrawer = onOpenDrawer,
                 modifier = modifier
@@ -607,25 +686,19 @@ fun SubScreenDispatcher(
 
         SubScreen.WIDGETS_STUDIO -> {
             val widgetConfig by appPreferences.widgetConfig.collectAsStateWithLifecycle()
+            val widgetConfigsMap by appPreferences.widgetConfigsMap.collectAsStateWithLifecycle()
 
             WidgetsPreviewScreen(
                 selectedCity = selectedCity,
                 prayerTimes = prayerTimes,
                 hijriDate = hijriDate,
                 initialConfig = widgetConfig,
+                configsMap = widgetConfigsMap,
                 temperatureDisplay = "${weatherInfo.temperatureC.toInt()}°C",
                 onSaveFullConfig = { appPreferences.saveFullWidgetConfig(it) },
                 onResetConfig = { appPreferences.resetWidgetConfig() },
-                onBack = { onNavigateSubScreen(null) },
-                modifier = modifier
-            )
-        }
-
-        SubScreen.GHAZWAT -> {
-            GhazwatScreen(
-                ghazwatList = repository.getBattles(),
-                majorConquests = repository.getMajorConquests(),
-                majorSaraya = repository.getMajorSaraya(),
+                onSaveConfigForSlot = { slot, cfg -> appPreferences.saveWidgetConfigForSlot(slot, cfg) },
+                onResetConfigForSlot = { slot -> appPreferences.resetWidgetConfigForSlot(slot) },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -670,9 +743,11 @@ fun SubScreenDispatcher(
         }
 
         SubScreen.ATHKAR_DUAS -> {
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             AthkarDuasScreen(
                 adhkarList = repository.getAdhkar(),
                 initialCategory = initialAthkarCat,
+                digitType = digitType,
                 onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateSubScreen(null) },
@@ -694,13 +769,22 @@ fun SubScreenDispatcher(
         SubScreen.UNIFIED_PROPHETS_TAWBAH -> {
             val prophetStoriesList by customContentManager.prophetStories.collectAsStateWithLifecycle()
             val tawbahStoriesList by customContentManager.tawbahStories.collectAsStateWithLifecycle()
+            val sahabaStoriesList by customContentManager.sahabaStories.collectAsStateWithLifecycle()
+            val quranStoriesList by customContentManager.quranStories.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
 
             UnifiedProphetsTawbahScreen(
                 prophets = prophetStoriesList,
                 tawbahStories = tawbahStoriesList,
+                sahabaStories = sahabaStoriesList,
+                quranStories = quranStoriesList,
+                initialTab = initialStoriesTab,
+                digitType = digitType,
                 onBack = { onNavigateSubScreen(null) },
                 onOpenDrawer = onOpenDrawer,
                 onOpenCreatorStudio = { if (appPreferences.isDeveloperUnlocked.value) onNavigateSubScreen(SubScreen.CREATOR_STUDIO) },
+                onSpeakText = { smartVoiceManager.speakDhikr(it) },
+                onStopSpeaking = { smartVoiceManager.stop() },
                 onAddProphetStory = { name, title, verses, miracles, lessons, story ->
                     customContentManager.addCustomProphetStory(name, title, verses, miracles, lessons, story)
                 },
@@ -717,17 +801,70 @@ fun SubScreenDispatcher(
             )
         }
 
-        SubScreen.ALERTS_AND_REMINDERS -> {
+        SubScreen.ALERTS_AND_REMINDERS, SubScreen.DAILY_INSPIRATION -> {
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val ayahEnabled by appPreferences.dailyAyahReminderEnabled.collectAsStateWithLifecycle()
+            val quoteEnabled by appPreferences.dailyQuoteReminderEnabled.collectAsStateWithLifecycle()
+            val wisdomEnabled by appPreferences.dailyWisdomReminderEnabled.collectAsStateWithLifecycle()
+            val hadithEnabled by appPreferences.dailyHadithReminderEnabled.collectAsStateWithLifecycle()
+            val notifTime by appPreferences.dailyInspirationTime.collectAsStateWithLifecycle()
+            val ayahTime by appPreferences.dailyAyahTime.collectAsStateWithLifecycle()
+            val quoteTime by appPreferences.dailyQuoteTime.collectAsStateWithLifecycle()
+            val wisdomTime by appPreferences.dailyWisdomTime.collectAsStateWithLifecycle()
+            val hadithTime by appPreferences.dailyHadithTime.collectAsStateWithLifecycle()
+
             AlertsAndRemindersScreen(
                 onBack = { onNavigateSubScreen(null) },
                 onOpenDrawer = onOpenDrawer,
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
                 onUpdatePostPrayerDelay = { appPreferences.setPostPrayerDelayMinutes(it) },
                 onSendCenterNotification = triggerCenterNotification,
-                onPlayTestSound = { soundType ->
+                onPlayTestSound = { _ ->
                     audioPlayerManager.playAudio("https://server8.mp3quran.net/afs/001.mp3", "تنبيه صوتي", "تجربة")
                 },
+                digitType = digitType,
+                initialTab = if (currentSubScreen == SubScreen.DAILY_INSPIRATION) 2 else initialAlertsTab,
+                ayahEnabled = ayahEnabled,
+                quoteEnabled = quoteEnabled,
+                wisdomEnabled = wisdomEnabled,
+                hadithEnabled = hadithEnabled,
+                dailyNotificationTime = notifTime,
+                ayahTime = ayahTime,
+                quoteTime = quoteTime,
+                wisdomTime = wisdomTime,
+                hadithTime = hadithTime,
+                onToggleDailyTypeNotification = { type, enabled ->
+                    when (type) {
+                        com.example.data.local.DailyInspirationType.AYAH ->
+                            appPreferences.setDailyInspirationSettings(ayahEnabled = enabled)
+                        com.example.data.local.DailyInspirationType.QUOTE ->
+                            appPreferences.setDailyInspirationSettings(quoteEnabled = enabled)
+                        com.example.data.local.DailyInspirationType.WISDOM ->
+                            appPreferences.setDailyInspirationSettings(wisdomEnabled = enabled)
+                        com.example.data.local.DailyInspirationType.HADITH ->
+                            appPreferences.setDailyInspirationSettings(hadithEnabled = enabled)
+                    }
+                },
+                onUpdateDailyNotificationTime = { time ->
+                    appPreferences.setDailyInspirationSettings(time = time)
+                },
+                onUpdateDailyTypeTime = { type, time ->
+                    appPreferences.setDailyInspirationTypeTime(type.id, time)
+                },
+                onSendDailyTestNotification = { type ->
+                    val item = com.example.data.local.DailyInspirationDataset.getTodayItem(type)
+                    managers.prayerNotificationManager.showDailyInspirationNotification(
+                        notificationId = 2000 + type.ordinal,
+                        title = "${type.titleAr}: ${item.titleAr}",
+                        body = com.example.data.services.DigitFormatter.format(
+                            "${item.textAr}\n— ${item.referenceAr}",
+                            digitType
+                        )
+                    )
+                },
+                onSpeakDailyText = { smartVoiceManager.speakDhikr(it) },
+                onStopDailySpeaking = { smartVoiceManager.stop() },
                 modifier = modifier
             )
         }
@@ -736,6 +873,73 @@ fun SubScreenDispatcher(
             UnifiedQuestionsScreen(
                 religiousQAs = repository.getQAs(),
                 generalQAs = repository.getGeneralQAs(),
+                onBack = { onNavigateSubScreen(null) },
+                modifier = modifier
+            )
+        }
+
+        SubScreen.HAJJ_UMRAH -> {
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val hajjReadSteps by appPreferences.hajjReadSteps.collectAsStateWithLifecycle()
+            val umrahReadSteps by appPreferences.umrahReadSteps.collectAsStateWithLifecycle()
+            val lastHajjStep by appPreferences.lastHajjStep.collectAsStateWithLifecycle()
+            val lastUmrahStep by appPreferences.lastUmrahStep.collectAsStateWithLifecycle()
+            val lastGuideType by appPreferences.lastGuideType.collectAsStateWithLifecycle()
+            val packingChecked by appPreferences.hajjPackingChecked.collectAsStateWithLifecycle()
+            val tawafLapCount by appPreferences.tawafLapCount.collectAsStateWithLifecycle()
+            val saiLapCount by appPreferences.saiLapCount.collectAsStateWithLifecycle()
+
+            HajjUmrahScreen(
+                digitType = digitType,
+                hajjReadSteps = hajjReadSteps,
+                umrahReadSteps = umrahReadSteps,
+                lastHajjStep = lastHajjStep,
+                lastUmrahStep = lastUmrahStep,
+                lastGuideType = lastGuideType,
+                packingCheckedIds = packingChecked,
+                tawafLapCount = tawafLapCount,
+                saiLapCount = saiLapCount,
+                onMarkHajjStepRead = { appPreferences.markHajjStepRead(it) },
+                onMarkUmrahStepRead = { appPreferences.markUmrahStepRead(it) },
+                onTogglePackingItem = { appPreferences.togglePackingItem(it) },
+                onUpdateTawafLapCount = { appPreferences.setTawafLapCount(it) },
+                onUpdateSaiLapCount = { appPreferences.setSaiLapCount(it) },
+                onSpeakText = { smartVoiceManager.speakDhikr(it) },
+                onStopSpeaking = { smartVoiceManager.stop() },
+                onBack = { onNavigateSubScreen(null) },
+                modifier = modifier
+            )
+        }
+
+        SubScreen.WORLD_PRAYER_TIMES -> {
+            val timeFormat by appPreferences.timeFormat.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+
+            WorldPrayerTimesScreen(
+                selectedCity = selectedCity,
+                timeFormat = timeFormat,
+                digitType = digitType,
+                weatherService = managers.weatherService,
+                onSelectCountryAsCity = { country ->
+                    appPreferences.setAutoRegionCalcMethod(true)
+                    appPreferences.setCity(country.toCityLocation())
+                    appPreferences.setCalculationMethod(country.calcMethod)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
+                onBack = { onNavigateSubScreen(null) },
+                modifier = modifier
+            )
+        }
+
+        SubScreen.PILLARS_AND_PRAYERS -> {
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+
+            PillarsAndPrayersScreen(
+                initialTab = initialPillarsTab,
+                digitType = digitType,
+                onSpeakText = { smartVoiceManager.speakDhikr(it) },
+                onStopSpeaking = { smartVoiceManager.stop() },
+                onOpenDrawer = onOpenDrawer,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )

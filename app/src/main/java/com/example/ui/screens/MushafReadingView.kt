@@ -35,6 +35,7 @@ import com.example.data.models.Ayah
 import com.example.data.models.Qari
 import com.example.data.models.QuranRiwayah
 import com.example.data.models.Surah
+import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
 import com.example.ui.theme.EmeraldBorderDark
 import com.example.ui.theme.EmeraldCardDark
@@ -57,6 +58,7 @@ fun MushafReadingView(
     selectedQari: Qari,
     playbackState: PlaybackState,
     currentFontSize: Int,
+    digitType: String = "western",
     bookmarkSurahNumber: Int,
     bookmarkAyahNumber: Int,
     listState: LazyListState,
@@ -69,6 +71,7 @@ fun MushafReadingView(
     onDecreaseFontSize: () -> Unit,
     onSaveBookmarkAtAyah: (Ayah) -> Unit,
     onOpenKhatmDua: () -> Unit = {},
+    onSwitchToContinuousMushaf: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Lightbulb toggle: Rich Islamic Emerald & Gold Night Mushaf (default) vs Warm Parchment Paper Mushaf
@@ -151,36 +154,6 @@ fun MushafReadingView(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
                     )
                 }
-
-                // Riwayah Picker Pill ("حفص عن عاصم ⌄")
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isLightReadingMode) Color(0xFFE7D6B0) else Color(0xFF1F2B18),
-                    border = BorderStroke(1.dp, cardOuterBorderColor),
-                    modifier = Modifier
-                        .testTag("mushaf_riwayah_button")
-                        .clickable { onOpenRiwayahPicker() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = currentRiwayah.nameAr.replace("رواية ", ""),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isLightReadingMode) Color(0xFF5D4210) else GoldAccent,
-                            maxLines = 1
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "تغيير الرواية",
-                            tint = if (isLightReadingMode) Color(0xFF5D4210) else GoldAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
             }
 
             // 2. Clean Action Toolbar: Font Zoom (- / Size / +) | Audio Play + Qari | Lightbulb | Bookmark
@@ -222,7 +195,7 @@ fun MushafReadingView(
                         }
 
                         Text(
-                            text = "$currentFontSize",
+                            text = DigitFormatter.format(currentFontSize, digitType),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = controlTextColor,
@@ -249,11 +222,42 @@ fun MushafReadingView(
                     }
                 }
 
-                // Light/Dark Mode Toggle + Bookmark Icon
+                // Light/Dark Mode Toggle + Switch to Option 2 + Bookmark Icon
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (onSwitchToContinuousMushaf != null) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = controlBgColor,
+                            border = BorderStroke(1.dp, cardOuterBorderColor),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .testTag("switch_to_mushaf_mode_btn")
+                                .clickable { onSwitchToContinuousMushaf() }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MenuBook,
+                                    contentDescription = "عرض المصحف المتصل",
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "مصحف متصل",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = controlTextColor
+                                )
+                            }
+                        }
+                    }
+
                     Surface(
                         shape = CircleShape,
                         color = controlBgColor,
@@ -284,7 +288,7 @@ fun MushafReadingView(
                                 val targetAyah = loadedAyahs.getOrNull(firstVisibleIndex) ?: loadedAyahs.firstOrNull()
                                 if (targetAyah != null) {
                                     onSaveBookmarkAtAyah(targetAyah)
-                                    feedbackBanner = "تم حفظ فاصل القراءة عند سورة ${surah.nameAr} - آية ${targetAyah.numberInSurah}"
+                                    feedbackBanner = DigitFormatter.format("تم حفظ فاصل القراءة عند سورة ${surah.nameAr} - آية ${targetAyah.numberInSurah}", digitType)
                                 }
                             }
                     ) {
@@ -355,6 +359,7 @@ fun MushafReadingView(
                         item {
                             OrnamentalSurahHeader(
                                 surah = surah,
+                                digitType = digitType,
                                 plaqueBgColor = plaqueBgColor,
                                 borderColor = cardOuterBorderColor,
                                 titleColor = if (isLightReadingMode) Color(0xFF4B3713) else GoldAccent,
@@ -398,7 +403,7 @@ fun MushafReadingView(
                                     )
                                     .clickable {
                                         onSaveBookmarkAtAyah(ayah)
-                                        feedbackBanner = "تم حفظ علامة التوقف عند الآية (${ayah.numberInSurah})"
+                                        feedbackBanner = DigitFormatter.format("تم حفظ علامة التوقف عند الآية (${ayah.numberInSurah})", digitType)
                                     }
                             ) {
                                 Row(
@@ -422,6 +427,7 @@ fun MushafReadingView(
 
                                     OrnateAyahRosette(
                                         ayahNumber = ayah.numberInSurah,
+                                        digitType = digitType,
                                         ringColor = if (isBookmarked) GoldAccent else rosetteColor,
                                         fillTint = if (isLightReadingMode) Color(0xFFF6EBD2) else Color(0xFF12362B),
                                         textColor = if (isBookmarked) GoldAccent else primaryTextColor
@@ -459,58 +465,6 @@ fun MushafReadingView(
                                             modifier = Modifier.padding(horizontal = 42.dp, vertical = 8.dp)
                                         )
                                     }
-
-                                    TextButton(onClick = onOpenKhatmDua) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = GoldAccent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "دعاء ختم القرآن الكريم",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = GoldAccent
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            item {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(cardSurfaceColor)
-                                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "تقبل الله تلاوتك • أتممت آخر سورة في المصحف",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = secondaryTextColor,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Button(
-                                        onClick = onOpenKhatmDua,
-                                        shape = RoundedCornerShape(18.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = GoldAccent,
-                                            contentColor = Color.Black
-                                        ),
-                                        modifier = Modifier.testTag("mushaf_khatm_dua_button")
-                                    ) {
-                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "قراءة دعاء ختم القرآن الكريم",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -524,6 +478,7 @@ fun MushafReadingView(
 @Composable
 private fun OrnamentalSurahHeader(
     surah: Surah,
+    digitType: String = "western",
     plaqueBgColor: Color,
     borderColor: Color,
     titleColor: Color,
@@ -568,7 +523,7 @@ private fun OrnamentalSurahHeader(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${surah.revelationType} • ${surah.versesCount} آية",
+                    text = DigitFormatter.format("${surah.revelationType} • ${surah.versesCount} آية", digitType),
                     fontSize = 11.sp,
                     color = subtitleColor
                 )
@@ -586,6 +541,7 @@ fun OrnateAyahRosette(
     ringColor: Color,
     textColor: Color,
     fillTint: Color = Color.Transparent,
+    digitType: String = "western",
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -639,7 +595,7 @@ fun OrnateAyahRosette(
         }
 
         Text(
-            text = "$ayahNumber",
+            text = DigitFormatter.format(ayahNumber, digitType),
             fontSize = if (ayahNumber >= 100) 10.sp else 12.sp,
             fontWeight = FontWeight.Bold,
             color = textColor,

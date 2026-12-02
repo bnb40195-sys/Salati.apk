@@ -28,11 +28,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class PrayerAppWidgetProvider : AppWidgetProvider() {
+open class PrayerAppWidgetProvider(private val slot: Int = 1) : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+            updateAppWidgetForSlot(context, appWidgetManager, appWidgetId, slot)
         }
     }
 
@@ -40,10 +40,10 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_UPDATE_WIDGET || intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
-            val thisWidget = ComponentName(context, PrayerAppWidgetProvider::class.java)
+            val thisWidget = ComponentName(context, this::class.java)
             val allWidgetIds = appWidgetManager.getAppWidgetIds(thisWidget)
             for (widgetId in allWidgetIds) {
-                updateAppWidget(context, appWidgetManager, widgetId)
+                updateAppWidgetForSlot(context, appWidgetManager, widgetId, slot)
             }
         }
     }
@@ -51,11 +51,32 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_UPDATE_WIDGET = "com.example.widget.ACTION_UPDATE_WIDGET"
 
-        fun updateAllWidgets(context: Context) {
-            val intent = Intent(context, PrayerAppWidgetProvider::class.java).apply {
-                action = ACTION_UPDATE_WIDGET
+        fun providerClassForSlot(slot: Int): Class<out PrayerAppWidgetProvider> {
+            return when (slot.coerceIn(1, 5)) {
+                1 -> PrayerWidget1Provider::class.java
+                2 -> PrayerWidget2Provider::class.java
+                3 -> PrayerWidget3Provider::class.java
+                4 -> PrayerWidget4Provider::class.java
+                5 -> PrayerWidget5Provider::class.java
+                else -> PrayerWidget1Provider::class.java
             }
-            context.sendBroadcast(intent)
+        }
+
+        fun updateAllWidgets(context: Context) {
+            val allProviders = listOf(
+                PrayerAppWidgetProvider::class.java,
+                PrayerWidget1Provider::class.java,
+                PrayerWidget2Provider::class.java,
+                PrayerWidget3Provider::class.java,
+                PrayerWidget4Provider::class.java,
+                PrayerWidget5Provider::class.java
+            )
+            allProviders.forEach { cls ->
+                val intent = Intent(context, cls).apply {
+                    action = ACTION_UPDATE_WIDGET
+                }
+                context.sendBroadcast(intent)
+            }
         }
 
         private fun createRoundedGradientBitmap(
@@ -73,9 +94,9 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             val topColor = Color.argb(alpha, Color.red(baseColorInt), Color.green(baseColorInt), Color.blue(baseColorInt))
             val bottomColor = Color.argb(
                 alpha,
-                (Color.red(baseColorInt) * 0.65f).toInt(),
-                (Color.green(baseColorInt) * 0.65f).toInt(),
-                (Color.blue(baseColorInt) * 0.65f).toInt()
+                (Color.red(baseColorInt) * 0.78f).toInt(),
+                (Color.green(baseColorInt) * 0.78f).toInt(),
+                (Color.blue(baseColorInt) * 0.78f).toInt()
             )
 
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -91,7 +112,7 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2.5f
-                color = Color.argb(55, 255, 255, 255)
+                color = Color.argb(70, 255, 255, 255)
             }
             canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)
 
@@ -99,11 +120,15 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
         }
 
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+            updateAppWidgetForSlot(context, appWidgetManager, appWidgetId, 1)
+        }
+
+        fun updateAppWidgetForSlot(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, slot: Int) {
             val appPrefs = AppPreferences(context)
             val prefs = context.getSharedPreferences("deeni_prefs", Context.MODE_PRIVATE)
             val fallbackPrefs = context.getSharedPreferences("deeni_app_prefs", Context.MODE_PRIVATE)
 
-            val config = appPrefs.widgetConfig.value
+            val config = appPrefs.getWidgetConfigForSlot(slot)
 
             val cityName = prefs.getString("city_name_ar", null)
                 ?: fallbackPrefs.getString("city_name_ar", "مكة المكرمة") ?: "مكة المكرمة"
@@ -224,9 +249,9 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             val displayCity = config.customCityLabel.trim().ifEmpty { cityName }
             val formattedTemp = DigitFormatter.format(customTemp, digitType)
             val locationTempText = when {
-                config.showLocation && config.showTemperature -> "$displayCity • $formattedTemp"
+                config.showLocation && config.showTemperature -> "$displayCity • $formattedTemp ☀️"
                 config.showLocation -> displayCity
-                config.showTemperature -> formattedTemp
+                config.showTemperature -> "$formattedTemp ☀️"
                 else -> ""
             }
 
@@ -235,6 +260,7 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_tv_countdown, accentColorInt)
             views.setTextViewTextSize(R.id.widget_tv_countdown, TypedValue.COMPLEX_UNIT_SP, 24f * config.fontScale)
 
+            views.setViewVisibility(R.id.widget_tv_next_prayer, if (config.showNextPrayer) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_tv_next_prayer, nextPrayerText)
             views.setTextColor(R.id.widget_tv_next_prayer, primaryTextColorInt)
             views.setTextViewTextSize(R.id.widget_tv_next_prayer, TypedValue.COMPLEX_UNIT_SP, 13f * config.fontScale)
@@ -257,8 +283,18 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_tv_gregorian_date, secondaryTextColorInt)
             views.setTextViewTextSize(R.id.widget_tv_gregorian_date, TypedValue.COMPLEX_UNIT_SP, 11f * config.fontScale)
 
-            // 6 Prayers Row
-            views.setViewVisibility(R.id.widget_prayers_row, if (config.showPrayersRow) View.VISIBLE else View.GONE)
+            // 6 Prayers Row + Per-Prayer Visibility
+            val anyPrayerVisible = config.showPrayersRow && (
+                config.showFajr || config.showSunrise || config.showDhuhr ||
+                config.showAsr || config.showMaghrib || config.showIsha
+            )
+            views.setViewVisibility(R.id.widget_prayers_row, if (anyPrayerVisible) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_fajr, if (config.showFajr) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_sunrise, if (config.showSunrise) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_dhuhr, if (config.showDhuhr) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_asr, if (config.showAsr) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_maghrib, if (config.showMaghrib) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_col_isha, if (config.showIsha) View.VISIBLE else View.GONE)
 
             val fajrStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.fajr)), digitType)
             val sunriseStr = DigitFormatter.format(timeFormatter.format(Date(prayerTimes.sunrise)), digitType)
@@ -286,6 +322,11 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(id, secondaryTextColorInt)
                 views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 11.5f * config.fontScale)
             }
+            if (nextPrayer == PrayerType.FAJR) views.setTextColor(R.id.widget_tv_fajr_name, accentColorInt)
+            if (nextPrayer == PrayerType.DHUHR) views.setTextColor(R.id.widget_tv_dhuhr_name, accentColorInt)
+            if (nextPrayer == PrayerType.ASR) views.setTextColor(R.id.widget_tv_asr_name, accentColorInt)
+            if (nextPrayer == PrayerType.MAGHRIB) views.setTextColor(R.id.widget_tv_maghrib_name, accentColorInt)
+            if (nextPrayer == PrayerType.ISHA) views.setTextColor(R.id.widget_tv_isha_name, accentColorInt)
 
             val timeIds = listOf(
                 R.id.widget_tv_fajr_time,
@@ -306,6 +347,13 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_tv_maghrib_time, if (nextPrayer == PrayerType.MAGHRIB) accentColorInt else primaryTextColorInt)
             views.setTextColor(R.id.widget_tv_isha_time, if (nextPrayer == PrayerType.ISHA) accentColorInt else primaryTextColorInt)
 
+            // Custom Extra Items added by user
+            val customJoined = config.customExtraItems.filter { it.isNotBlank() }.joinToString(" • ")
+            views.setViewVisibility(R.id.widget_tv_custom_items, if (customJoined.isNotEmpty()) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_tv_custom_items, customJoined)
+            views.setTextColor(R.id.widget_tv_custom_items, accentColorInt)
+            views.setTextViewTextSize(R.id.widget_tv_custom_items, TypedValue.COMPLEX_UNIT_SP, 11f * config.fontScale)
+
             // Bottom Dhikr
             views.setViewVisibility(R.id.widget_tv_dhikr, if (config.showDhikr) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_tv_dhikr, config.dhikrText)
@@ -315,7 +363,7 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
             val appIntent = Intent(context, MainActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                slot,
                 appIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -325,3 +373,9 @@ class PrayerAppWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+class PrayerWidget1Provider : PrayerAppWidgetProvider(1)
+class PrayerWidget2Provider : PrayerAppWidgetProvider(2)
+class PrayerWidget3Provider : PrayerAppWidgetProvider(3)
+class PrayerWidget4Provider : PrayerAppWidgetProvider(4)
+class PrayerWidget5Provider : PrayerAppWidgetProvider(5)

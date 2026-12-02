@@ -1,0 +1,266 @@
+package com.example
+
+import com.example.data.local.CountryCitiesCatalog
+import com.example.data.local.DailyInspirationDataset
+import com.example.data.local.DailyInspirationType
+import com.example.data.local.ExtendedAthkarDataset
+import com.example.data.local.HajjUmrahDataset
+import com.example.data.local.IslamicKnowledgeData
+import com.example.data.local.PillarsAndPrayersData
+import com.example.data.local.ProphetMiraclesData
+import com.example.data.local.QuranStoriesData
+import com.example.data.local.SahabaStoriesData
+import com.example.data.local.WorldContinent
+import com.example.data.local.WorldCountriesDataset
+import com.example.data.services.DigitFormatter
+import com.example.data.services.PrayerTimeCalculator
+import com.example.data.services.WeatherService
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeeniNewFeaturesTest {
+
+    @Test
+    fun sahabaStoriesDataset_contains44UniqueValidEntries() {
+        val sahaba = SahabaStoriesData.sahabaStories
+        assertEquals(44, sahaba.size)
+        assertEquals(44, sahaba.map { it.id }.toSet().size)
+        assertEquals(44, sahaba.map { it.titleAr }.toSet().size)
+        assertEquals("أبو بكر الصديق", sahaba.first().titleAr)
+        assertEquals("مصعب بن عمير - أول سفراء الاسلام.", sahaba.last().titleAr)
+        assertTrue(sahaba.any { it.titleAr == "الطفيل بن عمرو الدوسري - الفطرة الراشدة" })
+        assertTrue(sahaba.all {
+            it.titleAr.isNotBlank() &&
+                it.categoryTagAr.isNotBlank() &&
+                it.summaryAr.isNotBlank() &&
+                it.fullStoryAr.isNotBlank() &&
+                it.lessonsAr.isNotBlank() &&
+                it.sourceAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun quranStoriesDataset_contains24UniqueValidEntries() {
+        val quran = QuranStoriesData.quranStories
+        assertEquals(24, quran.size)
+        assertEquals(24, quran.map { it.id }.toSet().size)
+        assertEquals(24, quran.map { it.titleAr }.toSet().size)
+        assertEquals("قصة اصحاب الكهف", quran.first().titleAr)
+        assertEquals("قصة لقمان", quran.last().titleAr)
+        assertTrue(quran.all {
+            it.titleAr.isNotBlank() &&
+                it.categoryTagAr.isNotBlank() &&
+                it.summaryAr.isNotBlank() &&
+                it.fullStoryAr.isNotBlank() &&
+                it.lessonsAr.isNotBlank() &&
+                it.sourceAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun worldCountriesDataset_has194UniqueSovereignCountriesAcross6Continents() {
+        val countries = WorldCountriesDataset.countries
+        assertEquals("Total countries must be exactly 194", 194, countries.size)
+
+        val uniqueIds = countries.map { it.id }.toSet()
+        assertEquals("Country IDs must be unique", 194, uniqueIds.size)
+
+        val uniqueEnglishNames = countries.map { it.nameEn }.toSet()
+        assertEquals("Country English names must be unique", 194, uniqueEnglishNames.size)
+
+        assertEquals(47, countries.count { it.continent == WorldContinent.ASIA })
+        assertEquals(54, countries.count { it.continent == WorldContinent.AFRICA })
+        assertEquals(44, countries.count { it.continent == WorldContinent.EUROPE })
+        assertEquals(23, countries.count { it.continent == WorldContinent.NORTH_AMERICA })
+        assertEquals(12, countries.count { it.continent == WorldContinent.SOUTH_AMERICA })
+        assertEquals(14, countries.count { it.continent == WorldContinent.OCEANIA })
+        assertEquals(0, countries.count { it.continent == WorldContinent.ALL })
+    }
+
+    @Test
+    fun worldCountries_calculatePrayerTimesValidForAll194Countries() {
+        for (c in WorldCountriesDataset.countries) {
+            val times = PrayerTimeCalculator.calculatePrayerTimes(
+                latitude = c.latitude,
+                longitude = c.longitude,
+                method = c.calcMethod,
+                cityName = c.capitalAr,
+                countryName = c.nameAr,
+                timeZoneId = c.timeZoneId
+            )
+            assertTrue("${c.nameEn}: fajr < sunrise", times.fajr < times.sunrise)
+            assertTrue("${c.nameEn}: sunrise < dhuhr", times.sunrise < times.dhuhr)
+            assertTrue("${c.nameEn}: dhuhr < asr", times.dhuhr < times.asr)
+            assertTrue("${c.nameEn}: asr < maghrib", times.asr < times.maghrib)
+            assertTrue("${c.nameEn}: maghrib < isha", times.maghrib < times.isha)
+
+            val cityLoc = c.toCityLocation()
+            assertEquals(c.capitalAr, cityLoc.nameAr)
+            assertEquals(c.nameAr, cityLoc.countryAr)
+        }
+    }
+
+    @Test
+    fun worldCountries_computeOfflineWeatherValidForAllCountries() {
+        val temps = WorldCountriesDataset.countries.map { c ->
+            val info = WeatherService.computeOfflineWeatherEstimate(
+                latitude = c.latitude,
+                longitude = c.longitude,
+                timeZoneId = c.timeZoneId
+            )
+            assertTrue(info.temperatureC in -10.0..52.0)
+            assertTrue(info.conditionAr.isNotBlank())
+            info.temperatureC
+        }
+        assertTrue("Countries across zones must produce distinct temperatures", temps.toSet().size > 5)
+    }
+
+    @Test
+    fun hajjUmrahDataset_stepsChecklistAndDuasAreValid() {
+        assertEquals(16, HajjUmrahDataset.hajjSteps.size)
+        assertEquals(11, HajjUmrahDataset.umrahSteps.size)
+        assertEquals(13, HajjUmrahDataset.packingChecklist.size)
+        assertTrue(HajjUmrahDataset.ritualDuas.isNotEmpty())
+        assertTrue(HajjUmrahDataset.hajjSteps.all { it.titleAr.isNotBlank() && it.descriptionAr.isNotBlank() && it.duaAr.isNotBlank() })
+        assertTrue(HajjUmrahDataset.umrahSteps.all { it.titleAr.isNotBlank() && it.descriptionAr.isNotBlank() && it.duaAr.isNotBlank() })
+    }
+
+    @Test
+    fun dailyInspirationDataset_all4TypesPopulatedAndTodayItemResolves() {
+        for (type in DailyInspirationType.values()) {
+            val list = DailyInspirationDataset.getListForType(type)
+            assertTrue("${type.name} list should not be empty", list.isNotEmpty())
+            val today = DailyInspirationDataset.getTodayItem(type)
+            assertNotNull(today)
+            assertEquals(type, today.type)
+            assertTrue(today.textAr.isNotBlank())
+            assertTrue(today.referenceAr.isNotBlank())
+        }
+    }
+
+    @Test
+    fun extendedAthkarDataset_sleepWakeupAndTimedCategoriesValid() {
+        assertTrue(ExtendedAthkarDataset.sleepAdhkarList.isNotEmpty())
+        assertTrue(ExtendedAthkarDataset.wakeupAdhkarList.isNotEmpty())
+        assertEquals(12, ExtendedAthkarDataset.timedCategories.size)
+        assertTrue(ExtendedAthkarDataset.additionalAdhkar.isNotEmpty())
+        assertTrue(ExtendedAthkarDataset.structuredSections.isNotEmpty())
+    }
+
+    @Test
+    fun digitFormatter_formatsWesternAndEasternCorrectly() {
+        val sample = "الفجر ٠٥:٢٠ - شوط ١ من ٧ - 194 دولة"
+        assertEquals("الفجر 05:20 - شوط 1 من 7 - 194 دولة", DigitFormatter.format(sample, "western"))
+        assertEquals("الفجر ٠٥:٢٠ - شوط ١ من ٧ - ١٩٤ دولة", DigitFormatter.format(sample, "eastern"))
+        assertEquals("1234567890", DigitFormatter.format("١٢٣٤٥٦٧٨٩٠", "western"))
+        assertEquals("١٢٣٤٥٦٧٨٩٠", DigitFormatter.format("1234567890", "eastern"))
+        assertFalse(DigitFormatter.format("1234", "western").contains('١'))
+    }
+
+    @Test
+    fun pillarsAndPrayersData_has5PillarsAnd12PrayersAllValid() {
+        val pillars = PillarsAndPrayersData.islamPillars
+        assertEquals(5, pillars.size)
+        assertEquals(5, pillars.map { it.id }.toSet().size)
+        assertEquals("الشهادة", pillars.first().titleAr)
+        assertEquals("الحج", pillars.last().titleAr)
+        assertTrue(pillars.all {
+            it.titleAr.isNotBlank() &&
+                it.subtitleAr.isNotBlank() &&
+                it.definitionAr.isNotBlank() &&
+                it.evidenceAr.isNotBlank() &&
+                it.conditionsAndPillarsAr.isNotBlank() &&
+                it.practicalGuidanceAr.isNotBlank()
+        })
+
+        val prayers = PillarsAndPrayersData.prayerDefinitions
+        assertEquals(12, prayers.size)
+        assertEquals(12, prayers.map { it.id }.toSet().size)
+        assertEquals("صلاة الفجر", prayers.first().titleAr)
+        assertEquals("صلاة التراويح فى رمضان", prayers.last().titleAr)
+        assertTrue(prayers.all {
+            it.titleAr.isNotBlank() &&
+                it.rulingAr.isNotBlank() &&
+                it.rakaatAr.isNotBlank() &&
+                it.timeAr.isNotBlank() &&
+                it.definitionAndVirtueAr.isNotBlank() &&
+                it.howToPerformAr.isNotBlank() &&
+                it.specialSupplicationAr.isNotBlank() &&
+                it.sourceAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun prophetMiraclesData_coversAll25ProphetsWithValidMiracles() {
+        val miracles = ProphetMiraclesData.allProphetMiracles
+        assertEquals(25, miracles.size)
+        assertEquals(25, miracles.map { it.prophetId }.toSet().size)
+        assertEquals("adam", miracles.first().prophetId)
+        assertEquals("muhammad", miracles.last().prophetId)
+        assertTrue(miracles.all {
+            it.prophetNameAr.isNotBlank() &&
+                it.titleAr.isNotBlank() &&
+                it.miraclesList.isNotEmpty() &&
+                it.miraclesList.all { m -> m.isNotBlank() } &&
+                it.quranEvidenceAr.isNotBlank() &&
+                it.lessonsAr.isNotBlank()
+        })
+
+        for (prophet in IslamicKnowledgeData.prophetStories) {
+            val found = ProphetMiraclesData.getMiraclesForProphet(prophet.id)
+            assertNotNull("Missing miracles entry for prophet ${prophet.id}", found)
+        }
+    }
+
+    @Test
+    fun countryCitiesCatalog_has54IslamicFullCitiesAnd140ForeignLimitedCities() {
+        val all = CountryCitiesCatalog.allCountries
+        val islamic = CountryCitiesCatalog.islamicCountries
+        val foreign = CountryCitiesCatalog.foreignCountries
+
+        assertEquals(194, all.size)
+        assertEquals(54, islamic.size)
+        assertEquals(140, foreign.size)
+
+        for (country in islamic) {
+            assertTrue(
+                "Islamic country ${country.nameEn} should have full city list (>= 6), got ${country.cities.size}",
+                country.cities.size >= 6
+            )
+            assertTrue(
+                "getCitiesForCountry(${country.id}) mismatch",
+                CountryCitiesCatalog.getCitiesForCountry(country.id).size == country.cities.size
+            )
+        }
+
+        for (country in foreign) {
+            assertTrue(
+                "Foreign country ${country.nameEn} must have strictly 4 or 5 cities, got ${country.cities.size}",
+                country.cities.size in 4..5
+            )
+            assertTrue(
+                "getCitiesForCountry(${country.id}) mismatch",
+                CountryCitiesCatalog.getCitiesForCountry(country.id).size in 4..5
+            )
+        }
+
+        // Verify valid prayer times calculation on sample Islamic and foreign cities
+        val sampleCities = listOfNotNull(
+            CountryCitiesCatalog.getCitiesForCountry("sa").firstOrNull(),
+            CountryCitiesCatalog.getCitiesForCountry("fr").firstOrNull()
+        )
+        assertEquals(2, sampleCities.size)
+        for (city in sampleCities) {
+            val times = PrayerTimeCalculator.calculatePrayerTimes(
+                latitude = city.latitude,
+                longitude = city.longitude,
+                cityName = city.nameAr,
+                countryName = city.countryAr
+            )
+            assertTrue(times.fajr < times.sunrise && times.sunrise < times.dhuhr && times.dhuhr < times.maghrib)
+        }
+    }
+}

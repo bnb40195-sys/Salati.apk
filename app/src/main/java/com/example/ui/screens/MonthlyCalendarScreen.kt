@@ -30,6 +30,7 @@ import com.example.data.local.MoonPhaseInfo
 import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.HijriEvent
+import com.example.data.services.DigitFormatter
 import com.example.data.services.MoonPhaseCalculator
 import com.example.data.services.PrayerTimeCalculator
 import com.example.ui.theme.EmeraldLight
@@ -54,6 +55,7 @@ fun MonthlyCalendarScreen(
     selectedCity: CityLocation,
     monthPrayerTimes: List<DayPrayerTimes>,
     hijriEvents: List<HijriEvent>,
+    digitType: String = "western",
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -278,13 +280,13 @@ fun MonthlyCalendarScreen(
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "$gregorianMonthName $currentYear م",
+                                    text = DigitFormatter.format("$gregorianMonthName $currentYear م", digitType),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${midMonthHijri.monthNameAr} ${midMonthHijri.year} هـ",
+                                    text = DigitFormatter.format("${midMonthHijri.monthNameAr} ${midMonthHijri.year} هـ", digitType),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = GoldAccent
@@ -377,7 +379,7 @@ fun MonthlyCalendarScreen(
                                             ) {
                                                 // Gregorian day
                                                 Text(
-                                                    text = "${cell.dayOfMonth}",
+                                                    text = DigitFormatter.format(cell.dayOfMonth, digitType),
                                                     fontSize = 13.sp,
                                                     fontWeight = if (cell.isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
@@ -390,7 +392,7 @@ fun MonthlyCalendarScreen(
                                                 )
                                                 // Hijri day
                                                 Text(
-                                                    text = "${cell.hijriDay}",
+                                                    text = DigitFormatter.format(cell.hijriDay, digitType),
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = when {
@@ -426,13 +428,13 @@ fun MonthlyCalendarScreen(
                                 ) {
                                     Column {
                                         Text(
-                                            text = fullDateFormatter.format(cell.date),
+                                            text = DigitFormatter.format(fullDateFormatter.format(cell.date), digitType),
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${cell.hijriDay} ${cell.hijriMonthName} ${midMonthHijri.year} هـ",
+                                            text = DigitFormatter.format("${cell.hijriDay} ${cell.hijriMonthName} ${midMonthHijri.year} هـ", digitType),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = GoldAccent
@@ -489,7 +491,7 @@ fun MonthlyCalendarScreen(
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 Text(text = name, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(
-                                                    text = timeFormatter.format(Date(time)),
+                                                    text = DigitFormatter.format(timeFormatter.format(Date(time)), digitType),
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (name == "مغرب") GoldAccent else MaterialTheme.colorScheme.onSurface
@@ -556,19 +558,19 @@ fun MonthlyCalendarScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = dayFormatter.format(pt.date),
+                                text = DigitFormatter.format(dayFormatter.format(pt.date), digitType),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1.2f),
                                 textAlign = TextAlign.Center
                             )
-                            Text(text = timeFormatter.format(Date(pt.fajr)), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = timeFormatter.format(Date(pt.sunrise)), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = timeFormatter.format(Date(pt.dhuhr)), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = timeFormatter.format(Date(pt.asr)), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = timeFormatter.format(Date(pt.maghrib)), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = GoldAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = timeFormatter.format(Date(pt.isha)), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.fajr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.sunrise)), digitType), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.dhuhr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.asr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.maghrib)), digitType), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = GoldAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.isha)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -617,11 +619,11 @@ fun MonthlyCalendarScreen(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(text = "نسبة الإضاءة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(text = "${moonPhase.illuminationPercent}%", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                                    Text(text = DigitFormatter.format("${moonPhase.illuminationPercent}%", digitType), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(text = "عمر القمر", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(text = "${moonPhase.moonAgeDays} يوم", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                    Text(text = DigitFormatter.format("${moonPhase.moonAgeDays} يوم", digitType), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
                                 }
                             }
                         }
@@ -659,7 +661,7 @@ fun MonthlyCalendarScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    text = "${event.hijriDay}/${event.hijriMonth}",
+                                    text = DigitFormatter.format("${event.hijriDay}/${event.hijriMonth}", digitType),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,

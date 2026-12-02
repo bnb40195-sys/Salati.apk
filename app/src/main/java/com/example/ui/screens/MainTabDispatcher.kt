@@ -25,10 +25,14 @@ fun MainTabDispatcher(
     triggerCenterNotification: () -> Unit,
     initialAthkarCat: String,
     onUpdateInitialAthkarCat: (String) -> Unit,
+    onUpdateInitialStoriesTab: (Int) -> Unit = {},
+    onUpdateInitialPillarsTab: (Int) -> Unit = {},
+    settingsInitialTab: Int = 0,
     onNavigateTab: (AppTab) -> Unit,
     onNavigateSubScreen: (SubScreen?) -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenCitySelector: () -> Unit,
+    onTestAdhanWindowMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -59,6 +63,7 @@ fun MainTabDispatcher(
             val wallpapersList by customContentManager.wallpapers.collectAsStateWithLifecycle()
             val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
             val salawatCustomText by appPreferences.salawatCustomText.collectAsStateWithLifecycle()
+            val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
             var postPrayerDismissed by remember { mutableStateOf(false) }
 
             val currentWallpaper = remember(bgTheme, wallpapersList) {
@@ -71,6 +76,13 @@ fun MainTabDispatcher(
                 selectedCity = selectedCity,
                 weatherInfo = weatherInfo,
                 showWeatherOnHome = showWeatherHome,
+                weatherOnlineEnabled = weatherOnlineEnabled,
+                onToggleWeatherOnline = { enabled ->
+                    appPreferences.setWeatherOnlineEnabled(enabled)
+                    scope.launch {
+                        managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    }
+                },
                 timeFormat = timeFormat,
                 digitType = digitType,
                 onDetectLocationGps = onDetectGpsLocation,
@@ -98,7 +110,6 @@ fun MainTabDispatcher(
                 onOpenMonthlyCalendar = { onNavigateSubScreen(SubScreen.MONTHLY_CALENDAR) },
                 onOpenOnThisDay = {},
                 onOpenSunnah = { onNavigateSubScreen(SubScreen.SUNNAH_HADITH) },
-                onOpenGhazwat = { onNavigateSubScreen(SubScreen.GHAZWAT) },
                 onOpenAdvancedSettings = { onNavigateSubScreen(SubScreen.ADVANCED_SETTINGS) },
                 onOpenWidgetsStudio = { onNavigateSubScreen(SubScreen.WIDGETS_STUDIO) },
                 onRefreshWeather = {
@@ -114,7 +125,10 @@ fun MainTabDispatcher(
                 onPlayPrePrayerVoice = { smartVoiceManager.playPrePrayerReminder(prePrayerSoundType) },
                 onPlaySalawatVoice = { smartVoiceManager.playSalawatReminder(salawatSoundType) },
                 onDismissSalawatAlert = { salawatReminderManager.dismissAlert() },
-                onOpenUnifiedProphetsTawbah = { onNavigateSubScreen(SubScreen.UNIFIED_PROPHETS_TAWBAH) },
+                onOpenUnifiedProphetsTawbah = { tab ->
+                    onUpdateInitialStoriesTab(tab)
+                    onNavigateSubScreen(SubScreen.UNIFIED_PROPHETS_TAWBAH)
+                },
                 onOpenUnifiedInventionsBattles = { onNavigateSubScreen(SubScreen.UNIFIED_INVENTIONS_BATTLES) },
                 onOpenUnifiedQuestions = { onNavigateSubScreen(SubScreen.UNIFIED_QUESTIONS) },
                 onOpenCapitals = {},
@@ -122,6 +136,13 @@ fun MainTabDispatcher(
                 onOpenUnifiedQuranSunnah = { onNavigateSubScreen(SubScreen.UNIFIED_QURAN_SUNNAH) },
                 onOpenCreatorStudio = { if (appPreferences.isDeveloperUnlocked.value) onNavigateSubScreen(SubScreen.CREATOR_STUDIO) },
                 onOpenAlertsAndReminders = { onNavigateSubScreen(SubScreen.ALERTS_AND_REMINDERS) },
+                onOpenDailyInspiration = { onNavigateSubScreen(SubScreen.DAILY_INSPIRATION) },
+                onOpenHajjUmrah = { onNavigateSubScreen(SubScreen.HAJJ_UMRAH) },
+                onOpenWorldPrayerTimes = { onNavigateSubScreen(SubScreen.WORLD_PRAYER_TIMES) },
+                onOpenPillarsAndPrayers = { tab ->
+                    onUpdateInitialPillarsTab(tab)
+                    onNavigateSubScreen(SubScreen.PILLARS_AND_PRAYERS)
+                },
                 sections = sectionsList,
                 currentWallpaper = currentWallpaper,
                 editableAppTexts = editableAppTexts,
@@ -175,6 +196,14 @@ fun MainTabDispatcher(
             val morningAthkarSoundEnabled by appPreferences.morningAthkarSoundEnabled.collectAsStateWithLifecycle()
             val eveningAthkarSoundEnabled by appPreferences.eveningAthkarSoundEnabled.collectAsStateWithLifecycle()
             val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
+            val adhanReminderSoundEnabled by appPreferences.adhanReminderSoundEnabled.collectAsStateWithLifecycle()
+            val adhanReminderSoundId by appPreferences.adhanReminderSoundId.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
+            val sleepAthkarReminder by appPreferences.sleepAthkarReminder.collectAsStateWithLifecycle()
+            val sleepAthkarTime by appPreferences.sleepAthkarTime.collectAsStateWithLifecycle()
+            val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
+            val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -296,6 +325,24 @@ fun MainTabDispatcher(
                 onToggleEveningAthkarSound = {
                     appPreferences.setEveningAthkarSoundEnabled(it)
                 },
+                adhanReminderSoundEnabled = adhanReminderSoundEnabled,
+                adhanReminderSoundId = adhanReminderSoundId,
+                onUpdateAdhanReminder = { enabled, soundId ->
+                    appPreferences.setAdhanReminderSettings(enabled, soundId)
+                },
+                onPlayAdhanReminderTest = { soundId ->
+                    smartVoiceManager.playAdhanReminderSound(soundId)
+                },
+                digitType = digitType,
+                adhanNotificationMode = adhanNotificationMode,
+                onUpdateAdhanNotificationMode = { appPreferences.setAdhanNotificationMode(it) },
+                onTestAdhanWindowMode = onTestAdhanWindowMode,
+                sleepAthkarReminder = sleepAthkarReminder,
+                sleepAthkarTime = sleepAthkarTime,
+                onUpdateSleepAthkar = { en, time -> appPreferences.setSleepAthkarSettings(en, time) },
+                wakeupAthkarReminder = wakeupAthkarReminder,
+                wakeupAthkarTime = wakeupAthkarTime,
+                onUpdateWakeupAthkar = { en, time -> appPreferences.setWakeupAthkarSettings(en, time) },
                 headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateTab(AppTab.HOME) },
                 modifier = modifier
@@ -332,6 +379,8 @@ fun MainTabDispatcher(
             val isTranslationVisible by appPreferences.isTranslationVisible.collectAsStateWithLifecycle()
             val quranFontSize by appPreferences.quranFontSize.collectAsStateWithLifecycle()
             val isSmartSpeaking by smartVoiceManager.isSpeaking.collectAsStateWithLifecycle()
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val quranReaderMode by appPreferences.quranReaderMode.collectAsStateWithLifecycle()
 
             val allQaris = remember(selectedRiwayahId) {
                 repository.getQarisForRiwayah(selectedRiwayahId).ifEmpty {
@@ -385,6 +434,9 @@ fun MainTabDispatcher(
                 onToggleTranslationVisibility = { appPreferences.setTranslationVisible(it) },
                 savedFontSize = quranFontSize,
                 onUpdateFontSize = { appPreferences.setQuranFontSize(it) },
+                digitType = digitType,
+                quranReaderMode = quranReaderMode,
+                onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
                 hadiths = repository.getSunnahHadiths(),
                 onSpeakHadith = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
@@ -398,9 +450,11 @@ fun MainTabDispatcher(
         }
 
         AppTab.ATHKAR_DUAS -> {
+            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             AthkarDuasScreen(
                 adhkarList = repository.getAdhkar(),
                 initialCategory = initialAthkarCat,
+                digitType = digitType,
                 onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateTab(AppTab.HOME) },
@@ -443,9 +497,13 @@ fun MainTabDispatcher(
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
             val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
             val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
+            val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
+            val temperatureOffsetC by appPreferences.temperatureOffsetC.collectAsStateWithLifecycle()
+            val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
+                initialTab = settingsInitialTab,
                 autoGpsLocation = autoGpsLocation,
                 onToggleAutoGpsLocation = { appPreferences.setAutoGpsLocation(it) },
                 calculationMethod = calcMethod,
@@ -557,6 +615,23 @@ fun MainTabDispatcher(
                 onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
                 onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
                 onResetColorPalettes = { appPreferences.resetColorPalettes() },
+                weatherOnlineEnabled = weatherOnlineEnabled,
+                onToggleWeatherOnline = { enabled ->
+                    appPreferences.setWeatherOnlineEnabled(enabled)
+                    scope.launch {
+                        managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    }
+                },
+                temperatureOffsetC = temperatureOffsetC,
+                onUpdateTemperatureOffset = { offset ->
+                    appPreferences.setTemperatureOffsetC(offset)
+                    scope.launch {
+                        managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    }
+                },
+                adhanNotificationMode = adhanNotificationMode,
+                onUpdateAdhanNotificationMode = { appPreferences.setAdhanNotificationMode(it) },
+                onTestAdhanWindowMode = onTestAdhanWindowMode,
                 onBack = { onNavigateTab(AppTab.HOME) },
                 modifier = modifier
             )

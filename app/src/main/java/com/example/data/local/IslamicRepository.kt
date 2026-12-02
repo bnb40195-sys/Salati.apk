@@ -307,11 +307,12 @@ class IslamicRepository(private val context: Context? = null) {
     fun getHadiths(): List<Hadith> = SunnahDataset.hadiths
 
     // Authentic Adhkar collection
-    fun getAdhkar(): List<DhikrItem> = FullAthkarDataset.allAdhkar
+    fun getAdhkar(): List<DhikrItem> = FullAthkarDataset.allAdhkar + ExtendedAthkarDataset.additionalAdhkar
     fun getPostPrayerAdhkar(): List<DhikrItem> = FullAthkarDataset.postPrayerAdhkar
     fun getMorningAdhkar(): List<DhikrItem> = FullAthkarDataset.morningAdhkar
     fun getEveningAdhkar(): List<DhikrItem> = FullAthkarDataset.eveningAdhkar
-    fun getSleepAdhkar(): List<DhikrItem> = FullAthkarDataset.sleepAdhkar
+    fun getSleepAdhkar(): List<DhikrItem> = ExtendedAthkarDataset.sleepAdhkarList
+    fun getWakeupAdhkar(): List<DhikrItem> = ExtendedAthkarDataset.wakeupAdhkarList
     fun getQuranicDuas(): List<DhikrItem> = FullAthkarDataset.quranicDuas
     fun getPropheticDuas(): List<DhikrItem> = FullAthkarDataset.propheticDuas
 

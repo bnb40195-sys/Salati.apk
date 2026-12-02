@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.PrayerType
+import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -91,7 +94,7 @@ fun UnifiedAdhanReminderScreen(
     onUpdateMorningAthkarCustomText: (String) -> Unit = {},
     eveningAthkarCustomText: String = "أمسينا وأمسى الملك لله والحمد لله ولا إله إلا الله وحده لا شريك له",
     onUpdateEveningAthkarCustomText: (String) -> Unit = {},
-    postPrayerCustomText: String = "أستغفر الله (٣ مرات)، اللهم أنت السلام ومنك السلام",
+    postPrayerCustomText: String = "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام",
     onUpdatePostPrayerCustomText: (String) -> Unit = {},
     prePrayerDuaCustomText: String = "اللهم إني أسألك الهدى والتقى والعفاف والغنى",
     onUpdatePrePrayerDuaCustomText: (String) -> Unit = {},
@@ -116,6 +119,20 @@ fun UnifiedAdhanReminderScreen(
     onOpenDrawer: () -> Unit = {},
     postPrayerDelayMinutes: Int = 5,
     onUpdatePostPrayerDelayMinutes: (Int) -> Unit = {},
+    adhanReminderSoundEnabled: Boolean = true,
+    adhanReminderSoundId: String = "adhan_reminder_takbeer",
+    onUpdateAdhanReminder: (Boolean, String) -> Unit = { _, _ -> },
+    onPlayAdhanReminderTest: (String) -> Unit = {},
+    digitType: String = "western",
+    adhanNotificationMode: String = "normal",
+    onUpdateAdhanNotificationMode: (String) -> Unit = {},
+    onTestAdhanWindowMode: () -> Unit = {},
+    sleepAthkarReminder: Boolean = true,
+    sleepAthkarTime: String = "22:00",
+    onUpdateSleepAthkar: (Boolean, String) -> Unit = { _, _ -> },
+    wakeupAthkarReminder: Boolean = true,
+    wakeupAthkarTime: String = "05:30",
+    onUpdateWakeupAthkar: (Boolean, String) -> Unit = { _, _ -> },
     headerTitle: String = "الأذان والتنبيهات",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -155,6 +172,14 @@ fun UnifiedAdhanReminderScreen(
     var showPostPrayerTimeDialog by remember { mutableStateOf(false) }
     var postPrayerHourInput by remember { mutableStateOf(postPrayerAthkarTime.split(":").getOrNull(0) ?: "05") }
     var postPrayerMinInput by remember { mutableStateOf(postPrayerAthkarTime.split(":").getOrNull(1) ?: "00") }
+
+    var showWakeupTimeDialog by remember { mutableStateOf(false) }
+    var wakeupHourInput by remember { mutableStateOf(wakeupAthkarTime.split(":").getOrNull(0) ?: "05") }
+    var wakeupMinInput by remember { mutableStateOf(wakeupAthkarTime.split(":").getOrNull(1) ?: "30") }
+
+    var showSleepTimeDialog by remember { mutableStateOf(false) }
+    var sleepHourInput by remember { mutableStateOf(sleepAthkarTime.split(":").getOrNull(0) ?: "22") }
+    var sleepMinInput by remember { mutableStateOf(sleepAthkarTime.split(":").getOrNull(1) ?: "00") }
 
     var showFullAthkarDialog by remember { mutableStateOf(false) }
 
@@ -495,76 +520,6 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // Adhan Audios List
-                item {
-                    Text(
-                        text = "المؤذن الافتراضي لجميع الصلوات:",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                items(adhanAudiosList.filter { it.category == "adhan" || it.category == "friday" }) { audio ->
-                    val isSelected = audio.id == selectedMuadhinId
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelectMuadhin(audio.id) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                        ),
-                        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = { onSelectMuadhin(audio.id) },
-                                    colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
-                                )
-                                Column {
-                                    Text(
-                                        text = audio.nameAr,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = audio.descriptionAr,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { onTestAudio(audio.audioUrl, audio.nameAr) }
-                                ) {
-                                    Icon(
-                                        imageVector = if (playbackState.isPlaying && playbackState.currentTitle == audio.nameAr) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                        contentDescription = "استماع",
-                                        tint = GoldAccent
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Friday Adhans with sound and timing selectors
                 item {
                     val firstAdhanAudio = adhanAudiosList.find { it.id == fridayFirstAdhanSoundId }
@@ -626,7 +581,7 @@ fun UnifiedAdhanReminderScreen(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    listOf(15 to "15د", 20 to "20د", 30 to "30د", 45 to "45د", 60 to "ساعة").forEach { (mins, lbl) ->
+                                    listOf(5 to "5د", 10 to "10د", 15 to "15د", 20 to "20د", 25 to "25د", 30 to "30د").forEach { (mins, lbl) ->
                                         val isSelected = localFridayFirstMins == mins
                                         Surface(
                                             onClick = {
@@ -867,6 +822,124 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
+                // 0. صوت تذكير الأذان
+                item {
+                    val adhanReminderSounds = listOf(
+                        "adhan_reminder_takbeer" to "تكبير هادئ للتذكير بالأذان",
+                        "adhan_reminder_makkah" to "نداء الحرم: حي على الصلاة",
+                        "adhan_reminder_voice" to "تذكير صوتي: حان وقت الأذان",
+                        "adhan_reminder_ayah" to "آية قرآنية قبل الأذان",
+                        "adhan_reminder_soft" to "رنين تنبيهي لطيف للأذان"
+                    )
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("adhan_reminder_sound_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "صوت تذكير الأذان",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "تشغيل صوت خاص للتذكير بالأذان مع اختيار النغمة وتجربتها",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = adhanReminderSoundEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onUpdateAdhanReminder(enabled, adhanReminderSoundId)
+                                    },
+                                    modifier = Modifier.testTag("adhan_reminder_sound_switch")
+                                )
+                            }
+
+                            AnimatedVisibility(visible = adhanReminderSoundEnabled) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    adhanReminderSounds.forEach { (sId, sLabel) ->
+                                        val isSelected = adhanReminderSoundId == sId
+                                        Surface(
+                                            onClick = { onUpdateAdhanReminder(true, sId) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("adhan_reminder_sound_option_$sId")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    RadioButton(
+                                                        selected = isSelected,
+                                                        onClick = { onUpdateAdhanReminder(true, sId) }
+                                                    )
+                                                    Text(
+                                                        text = sLabel,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { onPlayAdhanReminderTest(sId) },
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.PlayArrow,
+                                                        contentDescription = "استماع",
+                                                        tint = GoldAccent
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. تذكير الصلاة على النبي ﷺ دورياً (كل 5 إلى 30 دقيقة + تعديل النص + تعديل الصوت)
                 item {
                     Card(
@@ -914,7 +987,7 @@ fun UnifiedAdhanReminderScreen(
                             }
 
                             // Interval chips (كل 5 دقائق حتى 30 دقيقة)
-                            Text(text = "تكرار التنبيه كل (من 5 إلى 30 دقيقة):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(text = DigitFormatter.format("تكرار التنبيه كل (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -928,7 +1001,7 @@ fun UnifiedAdhanReminderScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            text = "$mins د",
+                                            text = DigitFormatter.format("$mins د", digitType),
                                             fontSize = 10.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -1040,7 +1113,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "تنبيه بعد الأذان بـ $iqamaMinutesAfter دقيقة",
+                                        text = DigitFormatter.format("تنبيه بعد الأذان بـ $iqamaMinutesAfter دقيقة", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1052,7 +1125,7 @@ fun UnifiedAdhanReminderScreen(
                             }
 
                             if (iqamaReminderEnabled) {
-                                Text(text = "تعديل وقت الإقامة بعد الأذان (من 5 إلى 30 دقيقة):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = DigitFormatter.format("تعديل وقت الإقامة بعد الأذان (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1066,7 +1139,7 @@ fun UnifiedAdhanReminderScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(
-                                                text = "$mins د",
+                                                text = DigitFormatter.format("$mins د", digitType),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -1147,7 +1220,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = GoldAccent
                                     )
                                     Text(
-                                        text = "تنبيه قبل الأذان بـ $prePrayerMinutesBefore دقيقة بالدعاء المبارك",
+                                        text = DigitFormatter.format("تنبيه قبل الأذان بـ $prePrayerMinutesBefore دقيقة بالدعاء المبارك", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1159,7 +1232,7 @@ fun UnifiedAdhanReminderScreen(
                             }
 
                             if (prePrayerBigMessage) {
-                                Text(text = "تعديل وقت الدعاء قبل الأذان (من 5 إلى 30 دقيقة):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = DigitFormatter.format("تعديل وقت الدعاء قبل الأذان (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1173,7 +1246,7 @@ fun UnifiedAdhanReminderScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(
-                                                text = "$mins د",
+                                                text = DigitFormatter.format("$mins د", digitType),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurface,
@@ -1290,7 +1363,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = EmeraldLight
                                     )
                                     Text(
-                                        text = "تنبيه بالنص صامت بدون صوت بعد الصلاة بـ $postPrayerDelayMinutes دقيقة",
+                                        text = DigitFormatter.format("تنبيه بالنص صامت بدون صوت بعد الصلاة بـ $postPrayerDelayMinutes دقيقة", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1323,7 +1396,7 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
 
-                                Text(text = "تعديل وقت الظهور بعد الصلاة (من 5 إلى 30 دقيقة):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = DigitFormatter.format("تعديل وقت الظهور بعد الصلاة (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1337,7 +1410,7 @@ fun UnifiedAdhanReminderScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(
-                                                text = "$mins د",
+                                                text = DigitFormatter.format("$mins د", digitType),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -1420,7 +1493,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = GoldAccent
                                     )
                                     Text(
-                                        text = "تنبيه بالصوت والنص في الموعد المحدد: $morningAthkarTime",
+                                        text = DigitFormatter.format("تنبيه بالصوت والنص في الموعد المحدد: $morningAthkarTime", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1432,7 +1505,7 @@ fun UnifiedAdhanReminderScreen(
                             }
 
                             if (morningAthkarReminder) {
-                                Text(text = "أوقات مقترحة سريعة لأذكار الصباح (من 5 إلى 30 دقيقة بعد الشروق/الفجر):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = DigitFormatter.format("أوقات مقترحة سريعة لأذكار الصباح (من 5 إلى 30 دقيقة بعد الشروق/الفجر):", digitType), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1446,7 +1519,7 @@ fun UnifiedAdhanReminderScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(
-                                                text = lbl,
+                                                text = DigitFormatter.format(lbl, digitType),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurface,
@@ -1455,6 +1528,29 @@ fun UnifiedAdhanReminderScreen(
                                             )
                                         }
                                     }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val parts = morningAthkarTime.split(":")
+                                        morningHourInput = DigitFormatter.format(parts.getOrNull(0) ?: "06", "western")
+                                        morningMinInput = DigitFormatter.format(parts.getOrNull(1) ?: "00", "western")
+                                        showMorningTimeDialog = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 42.dp)
+                                        .testTag("morning_manual_time_btn")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = GoldAccent)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = DigitFormatter.format("كتابة توقيت أذكار الصباح يدوياً ($morningAthkarTime)", digitType),
+                                        fontSize = 11.sp,
+                                        color = GoldAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
 
                                 // Custom Morning Text Box
@@ -1593,7 +1689,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "تنبيه بالصوت والنص في الموعد المحدد: $eveningAthkarTime",
+                                        text = DigitFormatter.format("تنبيه بالصوت والنص في الموعد المحدد: $eveningAthkarTime", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1605,7 +1701,7 @@ fun UnifiedAdhanReminderScreen(
                             }
 
                             if (eveningAthkarReminder) {
-                                Text(text = "أوقات مقترحة سريعة لأذكار المساء (من 5 إلى 30 دقيقة بعد العصر):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = DigitFormatter.format("أوقات مقترحة سريعة لأذكار المساء (من 5 إلى 30 دقيقة بعد العصر):", digitType), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1619,7 +1715,7 @@ fun UnifiedAdhanReminderScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(
-                                                text = lbl,
+                                                text = DigitFormatter.format(lbl, digitType),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -1628,6 +1724,29 @@ fun UnifiedAdhanReminderScreen(
                                             )
                                         }
                                     }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val parts = eveningAthkarTime.split(":")
+                                        eveningHourInput = DigitFormatter.format(parts.getOrNull(0) ?: "15", "western")
+                                        eveningMinInput = DigitFormatter.format(parts.getOrNull(1) ?: "00", "western")
+                                        showEveningTimeDialog = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 42.dp)
+                                        .testTag("evening_manual_time_btn")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = DigitFormatter.format("كتابة توقيت أذكار المساء يدوياً ($eveningAthkarTime)", digitType),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
 
                                 // Custom Evening Text Box
@@ -1738,6 +1857,270 @@ fun UnifiedAdhanReminderScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 7. نافذة إشعار الأذان (عادي أو شاشة كاملة تملأ الهاتف)
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("adhan_window_mode_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = GoldAccent)
+                                Column {
+                                    Text(
+                                        text = "نافذة إشعار الأذان",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoldAccent
+                                    )
+                                    Text(
+                                        text = "اختر طريقة ظهور تنبيه الأذان عند دخول وقت الصلاة",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    "normal" to "نافذة إشعار عادية",
+                                    "fullscreen" to "شاشة كاملة تملأ الهاتف"
+                                ).forEach { (modeKey, modeTitle) ->
+                                    val selected = adhanNotificationMode == modeKey
+                                    Surface(
+                                        onClick = { onUpdateAdhanNotificationMode(modeKey) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            1.5.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("adhan_mode_$modeKey")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            RadioButton(
+                                                selected = selected,
+                                                onClick = { onUpdateAdhanNotificationMode(modeKey) }
+                                            )
+                                            Text(
+                                                text = modeTitle,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = onTestAdhanWindowMode,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("test_adhan_window_mode_button")
+                            ) {
+                                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("معاينة وتجربة نافذة الأذان", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // 8. تذكير أذكار الاستيقاظ من النوم وأذكار النوم
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sleep_wakeup_athkar_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "أذكار الاستيقاظ من النوم وأذكار النوم",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldLight
+                            )
+
+                            // Wake-up Athkar
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "تذكير أذكار الاستيقاظ من النوم",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = DigitFormatter.format("موعد التذكير اليومي: $wakeupAthkarTime", digitType),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = wakeupAthkarReminder,
+                                    onCheckedChange = { onUpdateWakeupAthkar(it, wakeupAthkarTime) }
+                                )
+                            }
+
+                            if (wakeupAthkarReminder) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf("04:30", "05:00", "05:30", "06:00", "06:30").forEach { timeVal ->
+                                        val isSelected = wakeupAthkarTime == timeVal
+                                        Surface(
+                                            onClick = { onUpdateWakeupAthkar(true, timeVal) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = DigitFormatter.format(timeVal, digitType),
+                                                fontSize = 10.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurface,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val parts = wakeupAthkarTime.split(":")
+                                        wakeupHourInput = DigitFormatter.format(parts.getOrNull(0) ?: "05", "western")
+                                        wakeupMinInput = DigitFormatter.format(parts.getOrNull(1) ?: "30", "western")
+                                        showWakeupTimeDialog = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 42.dp)
+                                        .testTag("wakeup_manual_time_btn")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = GoldAccent)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = DigitFormatter.format("كتابة توقيت الاستيقاظ يدوياً ($wakeupAthkarTime)", digitType),
+                                        fontSize = 11.sp,
+                                        color = GoldAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                            // Sleep Athkar
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "تذكير أذكار النوم",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = DigitFormatter.format("موعد التذكير اليومي: $sleepAthkarTime", digitType),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = sleepAthkarReminder,
+                                    onCheckedChange = { onUpdateSleepAthkar(it, sleepAthkarTime) }
+                                )
+                            }
+
+                            if (sleepAthkarReminder) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf("21:00", "21:30", "22:00", "22:30", "23:30").forEach { timeVal ->
+                                        val isSelected = sleepAthkarTime == timeVal
+                                        Surface(
+                                            onClick = { onUpdateSleepAthkar(true, timeVal) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = DigitFormatter.format(timeVal, digitType),
+                                                fontSize = 10.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val parts = sleepAthkarTime.split(":")
+                                        sleepHourInput = DigitFormatter.format(parts.getOrNull(0) ?: "22", "western")
+                                        sleepMinInput = DigitFormatter.format(parts.getOrNull(1) ?: "00", "western")
+                                        showSleepTimeDialog = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 42.dp)
+                                        .testTag("sleep_manual_time_btn")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp), tint = EmeraldLight)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = DigitFormatter.format("كتابة توقيت أذكار النوم يدوياً ($sleepAthkarTime)", digitType),
+                                        fontSize = 11.sp,
+                                        color = EmeraldLight,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -2184,7 +2567,7 @@ fun UnifiedAdhanReminderScreen(
             title = { Text("تحديد وقت إشعار أذكار الصباح", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("حدد الساعة والدقيقة (تنسيق 24 ساعة):", fontSize = 12.sp)
+                    Text(DigitFormatter.format("حدد الساعة (00-23) والدقيقة (00-59):", digitType), fontSize = 12.sp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -2192,17 +2575,23 @@ fun UnifiedAdhanReminderScreen(
                     ) {
                         OutlinedTextField(
                             value = morningHourInput,
-                            onValueChange = { if (it.length <= 2) morningHourInput = it },
+                            onValueChange = { raw ->
+                                morningHourInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
                             label = { Text("الساعة") },
-                            modifier = Modifier.width(80.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("morning_hour_input"),
                             singleLine = true
                         )
                         Text(text = " : ", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = morningMinInput,
-                            onValueChange = { if (it.length <= 2) morningMinInput = it },
+                            onValueChange = { raw ->
+                                morningMinInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
                             label = { Text("الدقيقة") },
-                            modifier = Modifier.width(80.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("morning_min_input"),
                             singleLine = true
                         )
                     }
@@ -2211,8 +2600,10 @@ fun UnifiedAdhanReminderScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val h = morningHourInput.padStart(2, '0')
-                        val m = morningMinInput.padStart(2, '0')
+                        val hInt = (morningHourInput.toIntOrNull() ?: 6).coerceIn(0, 23)
+                        val mInt = (morningMinInput.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        val h = hInt.toString().padStart(2, '0')
+                        val m = mInt.toString().padStart(2, '0')
                         onUpdateMorningAthkar(true, "$h:$m")
                         showMorningTimeDialog = false
                     }
@@ -2233,7 +2624,7 @@ fun UnifiedAdhanReminderScreen(
             title = { Text("تحديد وقت إشعار أذكار المساء", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("حدد الساعة والدقيقة (مثلاً 15:00 عصراً):", fontSize = 12.sp)
+                    Text(DigitFormatter.format("حدد الساعة (00-23) والدقيقة (00-59):", digitType), fontSize = 12.sp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -2241,17 +2632,23 @@ fun UnifiedAdhanReminderScreen(
                     ) {
                         OutlinedTextField(
                             value = eveningHourInput,
-                            onValueChange = { if (it.length <= 2) eveningHourInput = it },
+                            onValueChange = { raw ->
+                                eveningHourInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
                             label = { Text("الساعة") },
-                            modifier = Modifier.width(80.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("evening_hour_input"),
                             singleLine = true
                         )
                         Text(text = " : ", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = eveningMinInput,
-                            onValueChange = { if (it.length <= 2) eveningMinInput = it },
+                            onValueChange = { raw ->
+                                eveningMinInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
                             label = { Text("الدقيقة") },
-                            modifier = Modifier.width(80.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("evening_min_input"),
                             singleLine = true
                         )
                     }
@@ -2265,15 +2662,17 @@ fun UnifiedAdhanReminderScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("ضبط سريع على 15:00 (المقترح)", color = Color.Black, fontSize = 12.sp)
+                        Text(DigitFormatter.format("ضبط سريع على 15:00 (المقترح)", digitType), color = Color.Black, fontSize = 12.sp)
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val h = eveningHourInput.padStart(2, '0')
-                        val m = eveningMinInput.padStart(2, '0')
+                        val hInt = (eveningHourInput.toIntOrNull() ?: 15).coerceIn(0, 23)
+                        val mInt = (eveningMinInput.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        val h = hInt.toString().padStart(2, '0')
+                        val m = mInt.toString().padStart(2, '0')
                         onUpdateEveningAthkar(true, "$h:$m")
                         showEveningTimeDialog = false
                     }
@@ -2283,6 +2682,120 @@ fun UnifiedAdhanReminderScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEveningTimeDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    // 4b. Wake-up Athkar Time Dialog
+    if (showWakeupTimeDialog) {
+        AlertDialog(
+            onDismissRequest = { showWakeupTimeDialog = false },
+            title = { Text("تحديد وقت أذكار الاستيقاظ من النوم", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(DigitFormatter.format("اكتب الساعة (00-23) والدقيقة (00-59):", digitType), fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = wakeupHourInput,
+                            onValueChange = { raw ->
+                                wakeupHourInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("الساعة") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("wakeup_hour_input"),
+                            singleLine = true
+                        )
+                        Text(text = " : ", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = wakeupMinInput,
+                            onValueChange = { raw ->
+                                wakeupMinInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("الدقيقة") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("wakeup_min_input"),
+                            singleLine = true
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val hInt = (wakeupHourInput.toIntOrNull() ?: 5).coerceIn(0, 23)
+                        val mInt = (wakeupMinInput.toIntOrNull() ?: 30).coerceIn(0, 59)
+                        val h = hInt.toString().padStart(2, '0')
+                        val m = mInt.toString().padStart(2, '0')
+                        onUpdateWakeupAthkar(true, "$h:$m")
+                        showWakeupTimeDialog = false
+                    }
+                ) {
+                    Text("حفظ التوقيت")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWakeupTimeDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    // 4c. Sleep Athkar Time Dialog
+    if (showSleepTimeDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepTimeDialog = false },
+            title = { Text("تحديد وقت أذكار النوم", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(DigitFormatter.format("اكتب الساعة (00-23) والدقيقة (00-59):", digitType), fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = sleepHourInput,
+                            onValueChange = { raw ->
+                                sleepHourInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("الساعة") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("sleep_hour_input"),
+                            singleLine = true
+                        )
+                        Text(text = " : ", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = sleepMinInput,
+                            onValueChange = { raw ->
+                                sleepMinInput = DigitFormatter.format(raw, "western").filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("الدقيقة") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(84.dp).testTag("sleep_min_input"),
+                            singleLine = true
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val hInt = (sleepHourInput.toIntOrNull() ?: 22).coerceIn(0, 23)
+                        val mInt = (sleepMinInput.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        val h = hInt.toString().padStart(2, '0')
+                        val m = mInt.toString().padStart(2, '0')
+                        onUpdateSleepAthkar(true, "$h:$m")
+                        showSleepTimeDialog = false
+                    }
+                ) {
+                    Text("حفظ التوقيت")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSleepTimeDialog = false }) { Text("إلغاء") }
             }
         )
     }
@@ -2411,6 +2924,7 @@ fun UnifiedAdhanReminderScreen(
 
     if (showFullAthkarDialog) {
         FullPostPrayerAthkarBigMessageDialog(
+            digitType = digitType,
             onDismiss = { showFullAthkarDialog = false }
         )
     }
@@ -2883,7 +3397,7 @@ fun UnifiedAdhanReminderScreen(
                         value = postPrayerTextInput,
                         onValueChange = { postPrayerTextInput = it },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
-                        placeholder = { Text("أستغفر الله (٣ مرات)، اللهم أنت السلام ومنك السلام...") },
+                        placeholder = { Text(DigitFormatter.format("أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام...", digitType)) },
                         maxLines = 4
                     )
                 }
@@ -3009,5 +3523,5 @@ data class PrayerScheduleItem(
     val volume: Float = 0.85f,
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
     val customDuaText: String = "اللهم إني أسألك الهدى والتقى والعفاف والغنى",
-    val customPostAthkarText: String = "أستغفر الله (٣ مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام"
+    val customPostAthkarText: String = "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام"
 )

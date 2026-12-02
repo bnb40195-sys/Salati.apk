@@ -38,7 +38,6 @@ fun KnowledgeScreen(
     inventions: List<InventionInfo>,
     qas: List<IslamicQA>,
     generalQAs: List<GeneralQA> = emptyList(),
-    onOpenFullGhazwat: (() -> Unit)? = null,
     onOpenSunnah: (() -> Unit)? = null,
     onOpenUnifiedInventionsBattles: (() -> Unit)? = null,
     onOpenUnifiedProphetsTawbah: (() -> Unit)? = null,
@@ -618,38 +617,6 @@ fun KnowledgeScreen(
                                 it.leaderMuslims.contains(searchQuery, ignoreCase = true) ||
                                 it.detailsAr.contains(searchQuery, ignoreCase = true) ||
                                 it.eventsAr.contains(searchQuery, ignoreCase = true)
-                    }
-
-                    item {
-                        if (onOpenFullGhazwat != null) {
-                            Card(
-                                onClick = onOpenFullGhazwat,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text("فتح شاشة الغزوات والمعارك الكاملة", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text("تصفح الـ 27 غزوة مع السرد ومجريات القتال التفصيلية", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    Icon(Icons.Filled.ChevronRight, contentDescription = null)
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
                     }
 
                     items(filteredBattles, key = { it.id }) { b ->

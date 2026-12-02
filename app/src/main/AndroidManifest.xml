@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
@@ -31,6 +32,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FullScreenAdhanActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.MyApplication" />
+
         <receiver
             android:name="com.example.widget.PrayerAppWidgetProvider"
             android:exported="true"
@@ -41,6 +50,66 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.PrayerWidget1Provider"
+            android:exported="true"
+            android:label="ويدجت ديني 1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info_1" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.PrayerWidget2Provider"
+            android:exported="true"
+            android:label="ويدجت ديني 2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info_2" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.PrayerWidget3Provider"
+            android:exported="true"
+            android:label="ويدجت ديني 3">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info_3" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.PrayerWidget4Provider"
+            android:exported="true"
+            android:label="ويدجت ديني 4">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info_4" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.PrayerWidget5Provider"
+            android:exported="true"
+            android:label="ويدجت ديني 5">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_info_5" />
         </receiver>
     </application>
 

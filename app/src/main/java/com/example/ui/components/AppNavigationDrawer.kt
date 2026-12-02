@@ -39,9 +39,13 @@ enum class DrawerDestination {
     TASBIH,
     SETTINGS,
     CREATOR_STUDIO,
+    DAILY_INSPIRATION,
+    HAJJ_UMRAH,
+    WORLD_PRAYER_TIMES,
     // Unified Informational Sections
     INVENTIONS_AND_BATTLES,
     PROPHETS_AND_TAWBAH,
+    PILLARS_AND_PRAYERS,
     QUESTIONS_RELIGIOUS_AND_GENERAL,
     ATHKAR_DUAS
 }
@@ -59,6 +63,7 @@ fun AppNavigationDrawer(
     currentDestination: DrawerDestination,
     isDeveloperUnlocked: Boolean = false,
     appNameTitle: String = "ديني",
+    digitType: String = "western",
     onClose: () -> Unit,
     onNavigate: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier
@@ -69,12 +74,19 @@ fun AppNavigationDrawer(
     val goldBorder = goldText.copy(alpha = 0.35f)
     val activeItemBg = MaterialTheme.colorScheme.surfaceVariant
 
-    val mainItems = remember(isDeveloperUnlocked) {
+    val mainItems = remember(isDeveloperUnlocked, digitType) {
         val list = mutableListOf(
             DrawerItemDef(DrawerDestination.HOME, "الرئيسية", Icons.Filled.Home),
             DrawerItemDef(DrawerDestination.ADHAN_AND_REMINDER, "قسم الأذان والمواقيت", Icons.Filled.NotificationsActive, "النداء"),
-            DrawerItemDef(DrawerDestination.PRAYER_REMINDER, "قسم تنبيه وتذكير", Icons.Filled.Alarm, "منبهات"),
+            DrawerItemDef(DrawerDestination.PRAYER_REMINDER, "قسم تنبيه وتذكير", Icons.Filled.Alarm, "منبهات وتذكير"),
             DrawerItemDef(DrawerDestination.ATHKAR_DUAS, "الأذكار والأدعية الشاملة (جهتان وعداد)", Icons.Filled.AutoAwesome, "شامل"),
+            DrawerItemDef(DrawerDestination.HAJJ_UMRAH, "دليل الحج والعمرة", Icons.Filled.Mosque, "مناسك"),
+            DrawerItemDef(
+                DrawerDestination.WORLD_PRAYER_TIMES,
+                "أوقات الصلاة العالمية",
+                Icons.Filled.Public,
+                "العالم"
+            ),
             DrawerItemDef(DrawerDestination.QURAN_AND_SUNNAH, "القرآن والسنة", Icons.Filled.MenuBook, "المصحف"),
             DrawerItemDef(DrawerDestination.CALENDAR, "التقويم الهجري والميلادي", Icons.Filled.CalendarMonth),
             DrawerItemDef(DrawerDestination.QIBLA, "القبلة", Icons.Filled.Explore),
@@ -90,9 +102,15 @@ fun AppNavigationDrawer(
         listOf(
             DrawerItemDef(
                 DrawerDestination.PROPHETS_AND_TAWBAH,
-                "قصص الأنبياء والتوبة",
+                "قصص الأنبياء والصحابة والقرآن",
                 Icons.Filled.AutoStories,
-                "سير وعبر"
+                "قصص"
+            ),
+            DrawerItemDef(
+                DrawerDestination.PILLARS_AND_PRAYERS,
+                "تعريف الصلوات وأركان الإسلام",
+                Icons.Filled.MenuBook,
+                "فقه"
             ),
             DrawerItemDef(
                 DrawerDestination.QUESTIONS_RELIGIOUS_AND_GENERAL,

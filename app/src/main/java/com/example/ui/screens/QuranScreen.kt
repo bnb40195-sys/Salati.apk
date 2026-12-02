@@ -39,6 +39,7 @@ import com.example.data.models.Ayah
 import com.example.data.models.Qari
 import com.example.data.models.QuranRiwayah
 import com.example.data.models.Surah
+import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -76,6 +77,9 @@ fun QuranScreen(
     onToggleTranslationVisibility: (Boolean) -> Unit = {},
     savedFontSize: Int = 22,
     onUpdateFontSize: (Int) -> Unit = {},
+    digitType: String = "western",
+    quranReaderMode: String = "cards",
+    onUpdateQuranReaderMode: (String) -> Unit = {},
     // Optional legacy fallback parameters to preserve caller compatibility
     onSmartReciteAyah: (ayahNum: Int, text: String, speed: Float, onDone: () -> Unit) -> Unit = { _, _, _, _ -> },
     onStopSmartRecitation: () -> Unit = {},
@@ -181,41 +185,63 @@ fun QuranScreen(
                                 )
                             }
                             Text(
-                                text = "114 سورة كاملة أوفلاين",
+                                text = DigitFormatter.format("114 سورة كاملة أوفلاين", digitType),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Option 1 (الآيات) vs Option 2 (المصحف المتصل) mode pills
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val isCardsMode = quranReaderMode != "mushaf"
+                        Surface(
+                            onClick = { onUpdateQuranReaderMode("cards") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isCardsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (isCardsMode) androidx.compose.foundation.BorderStroke(1.dp, GoldAccent) else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("quran_mode_option1_cards")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = DigitFormatter.format("خيار 1: الآيات والبطاقات", digitType),
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isCardsMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCardsMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
                         Surface(
-                            onClick = { showKhatmDuaDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = GoldAccent.copy(alpha = 0.16f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                            modifier = Modifier.testTag("quran_header_khatm_dua_btn")
+                            onClick = { onUpdateQuranReaderMode("mushaf") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (!isCardsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (!isCardsMode) androidx.compose.foundation.BorderStroke(1.dp, GoldAccent) else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("quran_mode_option2_mushaf")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = GoldAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                                 Text(
-                                    text = "دعاء ختم القرآن",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GoldAccent
+                                    text = DigitFormatter.format("خيار 2: المصحف المتصل", digitType),
+                                    fontSize = 11.sp,
+                                    fontWeight = if (!isCardsMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (!isCardsMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Search input
                     OutlinedTextField(
@@ -295,7 +321,7 @@ fun QuranScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = "${surah.number}",
+                                            text = DigitFormatter.format(surah.number, digitType),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
                                             color = if (isBookmarkedSurah) Color.Black else MaterialTheme.colorScheme.primary
@@ -321,7 +347,7 @@ fun QuranScreen(
                                         }
                                     }
                                     Text(
-                                        text = "${surah.nameEn} • ${surah.revelationType} • ${surah.versesCount} آية",
+                                        text = DigitFormatter.format("${surah.nameEn} • ${surah.revelationType} • ${surah.versesCount} آية", digitType),
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -425,51 +451,82 @@ fun QuranScreen(
                     .testTag("surah_reading_dialog"),
                 color = MaterialTheme.colorScheme.background
             ) {
-                MushafReadingView(
-                    surah = surahToRead,
-                    allSurahs = surahs,
-                    loadedAyahs = loadedAyahs,
-                    isLoadingAyahs = isLoadingAyahs,
-                    currentRiwayah = currentRiwayah,
-                    availableQaris = availableQarisForRiwayah,
-                    selectedQari = selectedQari,
-                    playbackState = playbackState,
-                    currentFontSize = currentFontSize,
-                    bookmarkSurahNumber = bookmarkSurahNumber,
-                    bookmarkAyahNumber = bookmarkAyahNumber,
-                    listState = listState,
-                    onBack = { readingSurah = null },
-                    onSelectSurah = { next -> readingSurah = next },
-                    onOpenRiwayahPicker = { showRiwayahSheet = true },
-                    onSelectQari = onSelectQari,
-                    onPlayPauseSurah = {
-                        val isPlayingThis = playbackState.currentTitle.contains(surahToRead.nameAr) &&
-                            (playbackState.isPlaying || playbackState.isBuffering)
-                        if (isPlayingThis) onTogglePlayPause()
-                        else onPlaySurah(surahToRead, selectedQari)
-                    },
-                    onIncreaseFontSize = {
-                        if (currentFontSize < 40) {
-                            currentFontSize += 2
-                            onUpdateFontSize(currentFontSize)
-                        }
-                    },
-                    onDecreaseFontSize = {
-                        if (currentFontSize > 14) {
-                            currentFontSize -= 2
-                            onUpdateFontSize(currentFontSize)
-                        }
-                    },
-                    onSaveBookmarkAtAyah = { ayah ->
-                        onSaveBookmark(
-                            surahToRead.number,
-                            surahToRead.nameAr,
-                            ayah.numberInSurah,
-                            ayah.textAr
-                        )
-                    },
-                    onOpenKhatmDua = { showKhatmDuaDialog = true }
-                )
+                if (quranReaderMode == "mushaf") {
+                    MushafContinuousPageView(
+                        surah = surahToRead,
+                        allSurahs = surahs,
+                        loadedAyahs = loadedAyahs,
+                        isLoadingAyahs = isLoadingAyahs,
+                        onLoadNextSurahAyahs = onLoadAyahs,
+                        currentFontSize = currentFontSize,
+                        digitType = digitType,
+                        listState = listState,
+                        onBack = { readingSurah = null },
+                        onSelectSurah = { next -> readingSurah = next },
+                        onIncreaseFontSize = {
+                            if (currentFontSize < 40) {
+                                currentFontSize += 2
+                                onUpdateFontSize(currentFontSize)
+                            }
+                        },
+                        onDecreaseFontSize = {
+                            if (currentFontSize > 14) {
+                                currentFontSize -= 2
+                                onUpdateFontSize(currentFontSize)
+                            }
+                        },
+                        onSwitchToOptionOneCards = { onUpdateQuranReaderMode("cards") },
+                        onOpenKhatmDua = { showKhatmDuaDialog = true }
+                    )
+                } else {
+                    MushafReadingView(
+                        surah = surahToRead,
+                        allSurahs = surahs,
+                        loadedAyahs = loadedAyahs,
+                        isLoadingAyahs = isLoadingAyahs,
+                        currentRiwayah = currentRiwayah,
+                        availableQaris = availableQarisForRiwayah,
+                        selectedQari = selectedQari,
+                        playbackState = playbackState,
+                        currentFontSize = currentFontSize,
+                        digitType = digitType,
+                        bookmarkSurahNumber = bookmarkSurahNumber,
+                        bookmarkAyahNumber = bookmarkAyahNumber,
+                        listState = listState,
+                        onBack = { readingSurah = null },
+                        onSelectSurah = { next -> readingSurah = next },
+                        onOpenRiwayahPicker = { showRiwayahSheet = true },
+                        onSelectQari = onSelectQari,
+                        onPlayPauseSurah = {
+                            val isPlayingThis = playbackState.currentTitle.contains(surahToRead.nameAr) &&
+                                (playbackState.isPlaying || playbackState.isBuffering)
+                            if (isPlayingThis) onTogglePlayPause()
+                            else onPlaySurah(surahToRead, selectedQari)
+                        },
+                        onIncreaseFontSize = {
+                            if (currentFontSize < 40) {
+                                currentFontSize += 2
+                                onUpdateFontSize(currentFontSize)
+                            }
+                        },
+                        onDecreaseFontSize = {
+                            if (currentFontSize > 14) {
+                                currentFontSize -= 2
+                                onUpdateFontSize(currentFontSize)
+                            }
+                        },
+                        onSaveBookmarkAtAyah = { ayah ->
+                            onSaveBookmark(
+                                surahToRead.number,
+                                surahToRead.nameAr,
+                                ayah.numberInSurah,
+                                ayah.textAr
+                            )
+                        },
+                        onOpenKhatmDua = { showKhatmDuaDialog = true },
+                        onSwitchToContinuousMushaf = { onUpdateQuranReaderMode("mushaf") }
+                    )
+                }
             }
         }
     }

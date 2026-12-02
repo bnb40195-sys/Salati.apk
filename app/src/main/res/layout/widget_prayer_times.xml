@@ -119,6 +119,7 @@
 
         <!-- Isha -->
         <LinearLayout
+            android:id="@+id/widget_col_isha"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -146,6 +147,7 @@
 
         <!-- Maghrib -->
         <LinearLayout
+            android:id="@+id/widget_col_maghrib"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -173,6 +175,7 @@
 
         <!-- Asr -->
         <LinearLayout
+            android:id="@+id/widget_col_asr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -198,8 +201,9 @@
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        <!-- Dhuhr (Highlighted in Orange if current/next) -->
+        <!-- Dhuhr (Highlighted if current/next) -->
         <LinearLayout
+            android:id="@+id/widget_col_dhuhr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -227,6 +231,7 @@
 
         <!-- Sunrise (Highlighted in Green) -->
         <LinearLayout
+            android:id="@+id/widget_col_sunrise"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -254,6 +259,7 @@
 
         <!-- Fajr -->
         <LinearLayout
+            android:id="@+id/widget_col_fajr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -280,6 +286,18 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Custom Extra Items -->
+    <TextView
+        android:id="@+id/widget_tv_custom_items"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#D1D5DB"
+        android:textSize="11sp"
+        android:gravity="center"
+        android:visibility="gone"
+        android:layout_marginTop="4dp" />
+
     <!-- Bottom Center: Dhikr -->
     <TextView
         android:id="@+id/widget_tv_dhikr"
@@ -289,7 +307,7 @@
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:gravity="center"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="6dp" />
 
     </LinearLayout>
 </FrameLayout>

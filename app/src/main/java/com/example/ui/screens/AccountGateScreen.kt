@@ -27,6 +27,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AccountCountryOption
+import com.example.data.local.CountryCitiesCatalog
+import com.example.data.models.CityLocation
 import com.example.ui.theme.EmeraldBorderDark
 import com.example.ui.theme.EmeraldCardDark
 import com.example.ui.theme.EmeraldDeepDark
@@ -36,8 +39,9 @@ import com.example.ui.theme.GoldAccent
 
 @Composable
 fun AccountGateScreen(
-    onSignIn: (email: String, password: String) -> Pair<Boolean, String?>,
-    onSignUp: (name: String, email: String, password: String) -> Pair<Boolean, String?>,
+    digitType: String = "western",
+    onSignIn: (email: String, password: String, selectedCity: CityLocation?) -> Pair<Boolean, String?>,
+    onSignUp: (name: String, email: String, password: String, selectedCity: CityLocation?) -> Pair<Boolean, String?>,
     modifier: Modifier = Modifier
 ) {
     var isSignUpMode by remember { mutableStateOf(false) }
@@ -46,6 +50,8 @@ fun AccountGateScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var selectedCountry by remember { mutableStateOf<AccountCountryOption?>(CountryCitiesCatalog.getCountryById("sa")) }
+    var selectedCity by remember { mutableStateOf<CityLocation?>(CountryCitiesCatalog.getCountryById("sa")?.cities?.firstOrNull()) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -97,7 +103,7 @@ fun AccountGateScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "مرحباً بك، يرجى تسجيل الدخول أو إنشاء حساب للمتابعة",
+                        text = "مرحباً بك، يمكن لأي شخص إنشاء حساب جديد أو تسجيل الدخول للمتابعة",
                         fontSize = 13.sp,
                         color = Color(0xFFB7D1C6),
                         textAlign = TextAlign.Center
@@ -196,8 +202,8 @@ fun AccountGateScreen(
                                 email = it
                                 errorMessage = null
                             },
-                            label = { Text("البريد الإلكتروني") },
-                            placeholder = { Text("example@email.com") },
+                            label = { Text("البريد الإلكتروني أو اسم المستخدم") },
+                            placeholder = { Text("example@email.com أو اسم المستخدم") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             leadingIcon = {
@@ -238,6 +244,19 @@ fun AccountGateScreen(
                                 .testTag("auth_password_field")
                         )
 
+                        AuthCountryCitySelectorSection(
+                            selectedCountry = selectedCountry,
+                            selectedCity = selectedCity,
+                            digitType = digitType,
+                            onSelectCountry = { country ->
+                                selectedCountry = country
+                                selectedCity = country.cities.firstOrNull()
+                            },
+                            onSelectCity = { city ->
+                                selectedCity = city
+                            }
+                        )
+
                         if (errorMessage != null) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -267,9 +286,9 @@ fun AccountGateScreen(
                         Button(
                             onClick = {
                                 val (ok, err) = if (isSignUpMode) {
-                                    onSignUp(fullName, email, password)
+                                    onSignUp(fullName, email, password, selectedCity)
                                 } else {
-                                    onSignIn(email, password)
+                                    onSignIn(email, password, selectedCity)
                                 }
                                 if (!ok) {
                                     errorMessage = err ?: "يرجى التحقق من البيانات المدخلة"

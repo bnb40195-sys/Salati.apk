@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -122,7 +123,7 @@ fun SettingsScreen(
     onPlayTestAudio: (String, String) -> Unit = { _, _ -> },
     onOpenPrayerAdjustments: () -> Unit = {},
     onOpenAthkarDuas: (String) -> Unit = {},
-    googleAccountEmail: String = "bnb40195@gmail.com",
+    googleAccountEmail: String = "",
     isGoogleSignedIn: Boolean = true,
     onUpdateGoogleAccount: (String, Boolean) -> Unit = { _, _ -> },
     isDeveloperUnlocked: Boolean = false,
@@ -142,6 +143,13 @@ fun SettingsScreen(
     onSaveCustomColorPalette: (AppColorPalette, Boolean) -> Unit = { _, _ -> },
     onDeleteCustomColorPalette: (String) -> Unit = {},
     onResetColorPalettes: () -> Unit = {},
+    weatherOnlineEnabled: Boolean = true,
+    onToggleWeatherOnline: (Boolean) -> Unit = {},
+    temperatureOffsetC: Int = 0,
+    onUpdateTemperatureOffset: (Int) -> Unit = {},
+    adhanNotificationMode: String = "normal",
+    onUpdateAdhanNotificationMode: (String) -> Unit = {},
+    onTestAdhanWindowMode: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -150,22 +158,30 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
-    var selectedTopTab by remember { mutableStateOf(initialTab.coerceIn(0, 3)) }
+    var selectedTopTab by remember(initialTab) {
+        mutableStateOf(if (initialTab == 3) 0 else initialTab.coerceIn(0, 2))
+    }
+    var showFullColorCustomizer by remember(initialTab) { mutableStateOf(initialTab == 3) }
+    val lazyListState = rememberLazyListState()
+
+    LaunchedEffect(initialTab) {
+        if (initialTab == 3) {
+            showFullColorCustomizer = true
+            lazyListState.animateScrollToItem(4)
+        }
+    }
 
     // Dialog states for Google Account
     var showGoogleAccountDialog by remember { mutableStateOf(false) }
 
     val topTabs = listOf(
         "العامة والطقس والموقع",
-        "الحساب والجمعة والتقويم",
-        "قسم تعديل الويدجات",
-        "تخصيص الأقسام والخلفيات"
+        "الحساب والتقويم",
+        "قسم تعديل الويدجات"
     )
 
     // Dialog States
     var showManualLocationDialog by remember { mutableStateOf(false) }
-    var showAddSectionDialog by remember { mutableStateOf(false) }
-    var showAddWallpaperDialog by remember { mutableStateOf(false) }
     var showAddSoundDialog by remember { mutableStateOf(false) }
     var showAddStoryDialog by remember { mutableStateOf(false) }
     var showAddProphetDialog by remember { mutableStateOf(false) }
@@ -176,6 +192,7 @@ fun SettingsScreen(
     var storySubTab by remember { mutableStateOf(0) } // 0: التوبة, 1: الأنبياء, 2: الأسئلة
 
     LazyColumn(
+        state = lazyListState,
         modifier = modifier
             .testTag("settings_screen")
             .fillMaxSize()
@@ -255,7 +272,7 @@ fun SettingsScreen(
         // TAB 0: العامة والطقس والموقع
         // ==========================================
         if (selectedTopTab == 0) {
-            // Live Weather & Temperature Card (as requested like Electronic Muezzin)
+            // Live Weather & Temperature Card with Online/Offline Toggle & Calibration
             item {
                 Card(
                     modifier = Modifier
@@ -264,7 +281,7 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -272,7 +289,8 @@ fun SettingsScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -290,7 +308,7 @@ fun SettingsScreen(
                                 }
                                 Column {
                                     Text(
-                                        text = "درجة الحرارة",
+                                        text = "درجة الحرارة والطقس",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -304,38 +322,84 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Temperature Badge
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = GoldAccent.copy(alpha = 0.2f),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f))
+                            IconButton(
+                                onClick = onRefreshWeather,
+                                modifier = Modifier.testTag("weather_refresh_button")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Filled.Thermostat, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(14.dp))
-                                    Text("درجة الحرارة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                }
+                                Icon(Icons.Filled.Refresh, contentDescription = "تحديث الطقس", tint = GoldAccent)
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "تشغيل درجة الحرارة بالإنترنت",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (weatherOnlineEnabled) "يتم جلب الطقس عبر الإنترنت مع حساب محلي تلقائي عند عدم توفر الشبكة" else "وضع أوفلاين بالكامل: حساب مناخي محلي بدون إنترنت",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = weatherOnlineEnabled,
+                                onCheckedChange = onToggleWeatherOnline,
+                                modifier = Modifier.testTag("weather_online_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "معايرة درجة الحرارة: ${if (temperatureOffsetC >= 0) "+$temperatureOffsetC" else "$temperatureOffsetC"}°م",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onUpdateTemperatureOffset((temperatureOffsetC - 1).coerceIn(-10, 10)) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("-1°", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onUpdateTemperatureOffset((temperatureOffsetC + 1).coerceIn(-10, 10)) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("+1°", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "حساب محلي حسب مناخ وفصول ${selectedCity.nameAr}",
+                                text = "الرطوبة: ${weatherInfo.humidityPercent}% • الرياح: ${weatherInfo.windSpeedKmh.toInt()} كم/س",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "● مباشر",
+                                text = if (weatherInfo.isOnline) "● مباشر بالإنترنت" else "● حساب محلي أوفلاين",
                                 fontSize = 11.sp,
-                                color = EmeraldLight,
+                                color = if (weatherInfo.isOnline) EmeraldLight else GoldAccent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -345,6 +409,105 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     }
+                }
+            }
+
+            // Quick App Interface Colors Card (Accessible directly from Tab 0 & Tab 3)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_app_colors_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Palette, contentDescription = null, tint = GoldAccent)
+                                Column {
+                                    Text(
+                                        text = "ألوان واجهة التطبيق",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "النمط النشط: ${activeColorPalette.nameAr}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { showFullColorCustomizer = !showFullColorCustomizer }) {
+                                Text(
+                                    text = if (showFullColorCustomizer) "إخفاء المتقدم" else "تخصيص متقدم",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(PresetAppPalettes.presets) { preset ->
+                                val isSelected = activeColorPalette.id == preset.id
+                                Surface(
+                                    onClick = { onApplyColorPalette(preset) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(preset.surfaceHex),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) Color(preset.accentHex) else Color(preset.primaryHex).copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(preset.primaryHex))
+                                        )
+                                        Text(
+                                            text = preset.nameAr,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = Color(preset.textPrimaryHex)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showFullColorCustomizer) {
+                item {
+                    AppColorCustomizerSection(
+                        activePalette = activeColorPalette,
+                        savedPalettes = savedColorPalettes,
+                        onApplyPalette = onApplyColorPalette,
+                        onSaveCustomPalette = onSaveCustomColorPalette,
+                        onDeleteCustomPalette = onDeleteCustomColorPalette,
+                        onResetPalettes = onResetColorPalettes
+                    )
                 }
             }
 
@@ -686,6 +849,94 @@ fun SettingsScreen(
                 }
             }
 
+            // Adhan Notification Window Mode Card (نافذة عادية أو شاشة كاملة تملأ الهاتف)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_adhan_window_mode_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = GoldAccent)
+                            Column {
+                                Text(
+                                    text = "إعدادات نافذة إشعار الأذان",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "تحديد عرض تنبيه الأذان كإشعار عادي أو نافذة كاملة تملأ شاشة الهاتف",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "normal" to "نافذة عادية",
+                                "fullscreen" to "شاشة كاملة تملأ الهاتف"
+                            ).forEach { (modeKey, modeTitle) ->
+                                val isSelected = adhanNotificationMode == modeKey
+                                Surface(
+                                    onClick = { onUpdateAdhanNotificationMode(modeKey) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = if (isSelected) BorderStroke(1.dp, GoldAccent) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_adhan_mode_$modeKey")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        RadioButton(
+                                            selected = isSelected,
+                                            onClick = { onUpdateAdhanNotificationMode(modeKey) },
+                                            colors = RadioButtonDefaults.colors(selectedColor = GoldAccent)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = modeTitle,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onTestAdhanWindowMode,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_test_adhan_window_button")
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("تجربة نافذة إشعار الأذان الآن", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             // Google Account Registration / Sign-In Card (Requested!)
             item {
                 Card(
@@ -718,18 +969,18 @@ fun SettingsScreen(
                             }
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(text = "تسجيل بريد إلكتروني Google", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(text = "الحساب الشخصي المسجل", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     Surface(shape = RoundedCornerShape(4.dp), color = EmeraldLight.copy(alpha = 0.2f)) {
-                                        Text("Google Account", fontSize = 9.sp, color = EmeraldLight, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                                        Text("الحساب", fontSize = 9.sp, color = EmeraldLight, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                                     }
                                 }
                                 Text(
-                                    text = if (isDeveloperUnlocked) googleAccountEmail else if (isGoogleSignedIn) "حساب معتمد ومحمي (••••••••@gmail.com)" else "غير مرتبط",
+                                    text = if (isGoogleSignedIn) googleAccountEmail.ifBlank { "حساب شخصي مسجل" } else "غير مرتبط",
                                     fontSize = 12.sp,
                                     color = GoldAccent,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Text(text = if (isGoogleSignedIn) "مسجل ومزامن لحفظ الإعدادات السحابية" else "غير متصل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(text = if (isGoogleSignedIn) "مسجل ومفعّل لحفظ إعداداتك الشخصية" else "غير متصل", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
 
@@ -988,57 +1239,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Friday Adhans
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(text = "إعدادات صلاة الجمعة وأذان الجمعة", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "تخصيص الأذان الأول والثاني للجمعة وطريقة التنبيه", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("الأذان الأول للجمعة (قبل دخول الوقت للتذكير)", fontSize = 12.sp)
-                            Switch(
-                                checked = fridayFirstAdhan,
-                                onCheckedChange = { onUpdateFridaySettings(it, fridaySecondAdhan, fridaySoundOnly) }
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("الأذان الثاني للجمعة (عند اعتلاء المنبر)", fontSize = 12.sp)
-                            Switch(
-                                checked = fridaySecondAdhan,
-                                onCheckedChange = { onUpdateFridaySettings(fridayFirstAdhan, it, fridaySoundOnly) }
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("التنبيه بصوت فقط بدون إشعارات منبثقة", fontSize = 12.sp)
-                            Switch(
-                                checked = fridaySoundOnly,
-                                onCheckedChange = { onUpdateFridaySettings(fridayFirstAdhan, fridaySecondAdhan, it) }
-                            )
-                        }
-                    }
-                }
-            }
-
             // Hijri Calendar & UTC
             item {
                 Card(
@@ -1161,13 +1361,13 @@ fun SettingsScreen(
                             Icon(Icons.Filled.Widgets, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(24.dp))
                             Column {
                                 Text(
-                                    text = "قسم تعديل وتخصيص الويدجات (غير محدود)",
+                                    text = "قسم الويدجت الـ 5 المخصصة",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "اختر وثبّت أي عدد تريده من الويدجات مع تخصيص المظهر ودرجة الحرارة العادية للتطبيق",
+                                    text = "اختر وثبّت من بين 5 ويدجت مستقلة للشاشة الرئيسية مع حرية الإضافة والحذف الكامل لأي عنصر",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1184,103 +1384,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("فتح استوديو المعاينة الحية للويدجات", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
-            // Normal temperature notice (حذف المثبتة واعتماد العادية للتطبيق)
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Thermostat, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(text = "درجة الحرارة العادية في الويدجات (مثل التطبيق)", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "تم إلغاء درجة الحرارة الثابتة، والويدجات تستخدم الآن درجة الحرارة العادية المباشرة لمدينة ${selectedCity.nameAr}: ${weatherInfo.temperatureC.toInt()}°م (${weatherInfo.conditionAr}).",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Unlimited Widgets Catalog with Direct Pinning
-            item {
-                Text(
-                    text = "كتالوج الويدجات المتاحة للتثبيت المباشر (غير محدود):",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-                )
-            }
-
-            val availableWidgets = listOf(
-                Triple("ويدجت مواقيت الصلاة الكامل", "يعرض المواقيت الستة مع الشروق، ساعة حية، عد تنازلي، والحرارة العادية", Icons.Filled.AccessTime),
-                Triple("ويدجت الصلاة القادمة السريع", "تصميم مدمج وأنيق يبرز الصلاة التالية والدقائق المتبقية", Icons.Filled.NotificationsActive),
-                Triple("ويدجت حدث في مثل هذا اليوم", "يعرض أهم محطات التاريخ الإسلامي اليومية والتقويم الهجري", Icons.Filled.Event),
-                Triple("ويدجت الأذكار والتسبيح اليومي", "يعرض تسابيح مباركة متجددة مع عداد الذكر السريع", Icons.Filled.AutoAwesome),
-                Triple("ويدجت منبه السحور والصيام", "موعد الإمساك والإفطار المتبقي وعداد صيام الأيام البيض والإثنين والخميس", Icons.Filled.Bedtime),
-                Triple("ويدجت الطقس المباشر ومواقيت اليوم", "درجة الحرارة العادية وحالة الجو لمدينتك مع الصلاة القادمة", Icons.Filled.WbSunny)
-            )
-
-            items(availableWidgets) { (wTitle, wDesc, wIcon) ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = EmeraldLight.copy(alpha = 0.15f),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(wIcon, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(22.dp))
-                                }
-                            }
-                            Column {
-                                Text(text = wTitle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(text = wDesc, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val appWidgetManager = AppWidgetManager.getInstance(context)
-                                val myProvider = ComponentName(context, PrayerAppWidgetProvider::class.java)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appWidgetManager.isRequestPinAppWidgetSupported) {
-                                    appWidgetManager.requestPinAppWidget(myProvider, null, null)
-                                    Toast.makeText(context, "جاري طلب تثبيت $wTitle على شاشة هاتفك", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "يمكنك تثبيت الويدجت بالضغط المطول على شاشة الهاتف الرئيسية", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("تثبيت 📌", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("فتح استوديو الويدجت الـ 5 المخصصة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
@@ -1336,331 +1440,11 @@ fun SettingsScreen(
                 }
             }
         }
-
-        // ==========================================
-        // TAB 3: تخصيص الأقسام والخلفيات
-        // ==========================================
-        if (selectedTopTab == 3) {
-            // Shortcut: Widgets Studio
-            item {
-                Surface(
-                    onClick = onOpenWidgetsStudio,
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("widgets_studio_shortcut")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Filled.Widgets, contentDescription = null, tint = GoldAccent)
-                        Column {
-                            Text(
-                                text = "استوديو الويدجت (Widgets Studio)",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "معاينة وتخصيص وتثبيت ويدجت مواقيت الصلاة على شاشة الهاتف الرئيسية خارج التطبيق",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // App-Wide Color Palette Customizer
-            item {
-                AppColorCustomizerSection(
-                    activePalette = activeColorPalette,
-                    savedPalettes = savedColorPalettes,
-                    onApplyPalette = onApplyColorPalette,
-                    onSaveCustomPalette = onSaveCustomColorPalette,
-                    onDeleteCustomPalette = onDeleteCustomColorPalette,
-                    onResetPalettes = onResetColorPalettes
-                )
-            }
-
-            // Background Theme Selection
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(text = "ثيم وخلفية شاشة التطبيق", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "اختر التنسيق الجمالي الإسلامي المفضل لشاشات ديني", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        listOf(
-                            "emerald_palace" to "الزمرد الملكي",
-                            "night_sky" to "سماء الليل الهادئة",
-                            "kaaba_gold" to "الذهب الكعبوي",
-                            "medina_green" to "أخضر المدينة المنورة"
-                        ).forEach { (themeId, themeName) ->
-                            val isSelected = currentBgTheme == themeId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectBgTheme(themeId) }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = { onSelectBgTheme(themeId) },
-                                    colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = themeName, fontSize = 13.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Sections Header
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "أقسام التطبيق وتفعيلها", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "التحكم في ظهور الأقسام وتفعيلها",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Sections List (Display & toggle only; edit/delete moved to Creator Studio)
-            items(sections, key = { it.id }) { sec ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = sec.titleAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(text = sec.subtitleAr, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        Switch(
-                            checked = sec.isEnabled,
-                            onCheckedChange = { onToggleSection(sec.id, it) }
-                        )
-                    }
-                }
-            }
-
-            // Wallpapers Management Header
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(text = "إدارة الخلفيات والصور الإسلامية", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "إضافة أو حذف خلفيات مخصصة للواجهات", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            IconButton(onClick = onResetWallpapers) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reset", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            Button(
-                                onClick = { showAddWallpaperDialog = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("إضافة خلفية", fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Wallpapers List
-            items(wallpapers, key = { it.id }) { wall ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(wall.colorHex))
-                            )
-                            Column {
-                                Text(text = wall.nameAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(text = wall.descriptionAr, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        if (!wall.isPreset || wall.id.startsWith("custom")) {
-                            IconButton(onClick = { onDeleteWallpaper(wall.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // ==========================================
     // ALL DIALOGS (Preserved & Integrated)
     // ==========================================
-
-    // 1. Add Section Dialog
-    if (showAddSectionDialog) {
-        var sectionTitle by remember { mutableStateOf("") }
-        var sectionSubtitle by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = { showAddSectionDialog = false },
-            title = { Text("إضافة قسم جديد لتطبيق ديني") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sectionTitle,
-                        onValueChange = { sectionTitle = it },
-                        label = { Text("عنوان القسم") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = sectionSubtitle,
-                        onValueChange = { sectionSubtitle = it },
-                        label = { Text("الوصف المختصر للقسم") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (sectionTitle.isNotBlank()) {
-                            onAddSection(sectionTitle, sectionSubtitle)
-                            showAddSectionDialog = false
-                            Toast.makeText(context, "تمت إضافة القسم بنجاح", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) {
-                    Text("إضافة")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddSectionDialog = false }) {
-                    Text("إلغاء")
-                }
-            }
-        )
-    }
-
-    // 2. Add Custom Wallpaper Dialog
-    if (showAddWallpaperDialog) {
-        var wallName by remember { mutableStateOf("") }
-        var wallDesc by remember { mutableStateOf("") }
-        var wallUrl by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = { showAddWallpaperDialog = false },
-            title = { Text("إضافة خلفية إسلامية جديدة") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = wallName,
-                        onValueChange = { wallName = it },
-                        label = { Text("اسم الخلفية") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = wallDesc,
-                        onValueChange = { wallDesc = it },
-                        label = { Text("الوصف (مثلاً: نقش أندلسي)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = wallUrl,
-                        onValueChange = { wallUrl = it },
-                        label = { Text("رابط الصورة أو مسارها (اختياري)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (wallName.isNotBlank()) {
-                            onAddWallpaper(wallName, wallDesc, 0xFF1B4D3E, wallUrl.ifBlank { null })
-                            showAddWallpaperDialog = false
-                            Toast.makeText(context, "تمت إضافة الخلفية بنجاح", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) {
-                    Text("إضافة")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddWallpaperDialog = false }) {
-                    Text("إلغاء")
-                }
-            }
-        )
-    }
 
     // 3. Add Custom Sound Dialog
     if (showAddSoundDialog) {
@@ -2044,9 +1828,9 @@ fun SettingsScreen(
         )
     }
 
-    // 8. Google Account Management Dialog
+    // 8. Account Management Dialog
     if (showGoogleAccountDialog) {
-        var emailInput by remember { mutableStateOf(if (isDeveloperUnlocked) googleAccountEmail else "") }
+        var emailInput by remember { mutableStateOf(googleAccountEmail) }
 
         AlertDialog(
             onDismissRequest = { showGoogleAccountDialog = false },
@@ -2060,7 +1844,7 @@ fun SettingsScreen(
             },
             title = {
                 Text(
-                    text = "حساب Google المرتبط",
+                    text = "تعديل الحساب المسجل",
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     textAlign = TextAlign.Center
@@ -2072,7 +1856,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "يمكنك تعديل البريد الإلكتروني لحساب Google المستخدم في المزامنة السحابية الاحتياطية وإعدادات ديني.",
+                        text = "يمكنك تعديل البريد الإلكتروني أو اسم المستخدم المرتبط بحسابك في تطبيق ديني.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2080,7 +1864,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = emailInput,
                         onValueChange = { emailInput = it },
-                        label = { Text("بريد Google الإلكتروني") },
+                        label = { Text("البريد الإلكتروني أو اسم المستخدم") },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null, tint = GoldAccent) },
                         modifier = Modifier

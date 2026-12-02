@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 data class AppColorPalette(
     val id: String,
@@ -84,6 +85,83 @@ object PresetAppPalettes {
             cardHex = 0xFF0F3539,
             textPrimaryHex = 0xFFF0FDFA,
             isCustom = false
+        ),
+        AppColorPalette(
+            id = "widget5_dark",
+            nameAr = "أخضر ويدجت 5 الداكن",
+            primaryHex = 0xFF10B981,
+            accentHex = 0xFF4ADE80,
+            backgroundHex = 0xFF0E1112,
+            surfaceHex = 0xFF15191B,
+            cardHex = 0xFF1D2326,
+            textPrimaryHex = 0xFFF8FAFC,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "ruby_imperial",
+            nameAr = "الأحمر القاني الفخم",
+            primaryHex = 0xFFF43F5E,
+            accentHex = 0xFFFBBF24,
+            backgroundHex = 0xFF18080D,
+            surfaceHex = 0xFF260D15,
+            cardHex = 0xFF381420,
+            textPrimaryHex = 0xFFFFF1F2,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "mint_bright",
+            nameAr = "النعناعي المشرق",
+            primaryHex = 0xFF00D084,
+            accentHex = 0xFF38BDF8,
+            backgroundHex = 0xFF051815,
+            surfaceHex = 0xFF0B2722,
+            cardHex = 0xFF123831,
+            textPrimaryHex = 0xFFECFDF5,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "navy_coral",
+            nameAr = "الكحلي والمرجاني",
+            primaryHex = 0xFFFB7185,
+            accentHex = 0xFF38BDF8,
+            backgroundHex = 0xFF091121,
+            surfaceHex = 0xFF101D36,
+            cardHex = 0xFF192C50,
+            textPrimaryHex = 0xFFF8FAFC,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "pure_amoled",
+            nameAr = "أسود نقي AMOLED",
+            primaryHex = 0xFF10B981,
+            accentHex = 0xFFD4AF37,
+            backgroundHex = 0xFF000000,
+            surfaceHex = 0xFF0C0E10,
+            cardHex = 0xFF15191E,
+            textPrimaryHex = 0xFFFFFFFF,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "light_cream_gold",
+            nameAr = "أبيض كريمي وذهبي (نهاري)",
+            primaryHex = 0xFF065F46,
+            accentHex = 0xFFB45309,
+            backgroundHex = 0xFFFAF6EE,
+            surfaceHex = 0xFFFFFFFF,
+            cardHex = 0xFFF3ECE0,
+            textPrimaryHex = 0xFF1C1917,
+            isCustom = false
+        ),
+        AppColorPalette(
+            id = "light_white_emerald",
+            nameAr = "أبيض زمردي مشرق (نهاري)",
+            primaryHex = 0xFF047857,
+            accentHex = 0xFFD97706,
+            backgroundHex = 0xFFF3F8F5,
+            surfaceHex = 0xFFFFFFFF,
+            cardHex = 0xFFE6F0EA,
+            textPrimaryHex = 0xFF0F172A,
+            isCustom = false
         )
     )
 }
@@ -98,6 +176,7 @@ internal val mutableGoldAccentLight = mutableStateOf(Color(0xFFF7D179))
 internal val mutableEmeraldPrimary = mutableStateOf(Color(0xFF10B981))
 internal val mutableEmeraldLight = mutableStateOf(Color(0xFF34D399))
 internal val mutableTextPrimaryDark = mutableStateOf(Color(0xFFF0FDF4))
+internal val mutableTextSecondaryDark = mutableStateOf(Color(0xFF94A3B8))
 internal val mutableIslamicGold = mutableStateOf(Color(0xFFD4AF37))
 internal val mutablePrayerActiveGlow = mutableStateOf(Color(0xFF10B981))
 
@@ -118,7 +197,7 @@ val EmeraldCardLight = Color(0xFFFFFFFF)
 val EmeraldBorderLight = Color(0xFFD1E5DC)
 
 val TextPrimaryDark: Color get() = mutableTextPrimaryDark.value
-val TextSecondaryDark = Color(0xFF94A3B8)
+val TextSecondaryDark: Color get() = mutableTextSecondaryDark.value
 val TextMutedDark = Color(0xFF64748B)
 
 val TextPrimaryLight = Color(0xFF0F172A)
@@ -157,4 +236,5 @@ fun applyPaletteToReactiveTheme(palette: AppColorPalette) {
     mutableEmeraldCardDark.value = cardCol
     mutableEmeraldBorderDark.value = primaryCol.copy(alpha = 0.35f)
     mutableTextPrimaryDark.value = textCol
+    mutableTextSecondaryDark.value = if (bgCol.luminance() > 0.5f) Color(0xFF475569) else Color(0xFF94A3B8)
 }

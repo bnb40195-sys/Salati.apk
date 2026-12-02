@@ -35,7 +35,12 @@ class AudioPlayerManager(private val context: Context) {
     private val _playbackState = MutableStateFlow(PlaybackState())
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
-    fun playAudio(url: String, title: String, subtitle: String = "") {
+    fun playAudio(
+        url: String,
+        title: String,
+        subtitle: String = "",
+        onFallback: (() -> Unit)? = null
+    ) {
         try {
             safeResetAndRelease()
 
@@ -87,8 +92,9 @@ class AudioPlayerManager(private val context: Context) {
                     _playbackState.value = _playbackState.value.copy(
                         isPlaying = false,
                         isBuffering = false,
-                        errorMessage = "تعذر تشغيل الصوت من المصدر الخارجي"
+                        errorMessage = "تم التحويل للتنبيه الصوتي المحلي"
                     )
+                    onFallback?.invoke()
                     true
                 }
                 prepareAsync()
@@ -98,9 +104,10 @@ class AudioPlayerManager(private val context: Context) {
             _playbackState.value = _playbackState.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                errorMessage = "خطأ في تشغيل الصوت"
+                errorMessage = "تم التحويل للتنبيه الصوتي المحلي"
             )
             safeResetAndRelease()
+            onFallback?.invoke()
         }
     }
 

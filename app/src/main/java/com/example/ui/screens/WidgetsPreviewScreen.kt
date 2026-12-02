@@ -56,26 +56,36 @@ fun WidgetsPreviewScreen(
     prayerTimes: DayPrayerTimes?,
     hijriDate: HijriDate,
     initialConfig: WidgetCustomConfig = WidgetCustomConfig(),
-    temperatureDisplay: String = "24°C",
+    configsMap: Map<Int, WidgetCustomConfig> = emptyMap(),
+    temperatureDisplay: String = "18°C",
     onSaveFullConfig: (WidgetCustomConfig) -> Unit = {},
     onResetConfig: () -> Unit = {},
+    onSaveConfigForSlot: ((Int, WidgetCustomConfig) -> Unit)? = null,
+    onResetConfigForSlot: ((Int) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
 
-    var config by remember(initialConfig) { mutableStateOf(initialConfig) }
-    var customDhikrInput by remember(initialConfig) { mutableStateOf(initialConfig.dhikrText) }
-    var customCityInput by remember(initialConfig) { mutableStateOf(initialConfig.customCityLabel) }
+    var activeSlot by remember { mutableStateOf(1) }
+    val slotConfigFromMap = configsMap[activeSlot] ?: if (activeSlot == 1) initialConfig else WidgetCustomConfig()
+    var config by remember(activeSlot, slotConfigFromMap) { mutableStateOf(slotConfigFromMap) }
+    var customDhikrInput by remember(activeSlot, slotConfigFromMap) { mutableStateOf(slotConfigFromMap.dhikrText) }
+    var customCityInput by remember(activeSlot, slotConfigFromMap) { mutableStateOf(slotConfigFromMap.customCityLabel) }
+    var newExtraItemInput by remember { mutableStateOf("") }
     var showPinInstructionsDialog by remember { mutableStateOf(false) }
 
     fun saveAndBroadcast(updated: WidgetCustomConfig, showToast: Boolean = false) {
         config = updated
-        onSaveFullConfig(updated)
+        if (onSaveConfigForSlot != null) {
+            onSaveConfigForSlot.invoke(activeSlot, updated)
+        } else {
+            onSaveFullConfig(updated)
+        }
         PrayerAppWidgetProvider.updateAllWidgets(context)
         if (showToast) {
-            Toast.makeText(context, "تم حفظ التعديلات وتحديث الويدجت بنجاح!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "تم حفظ وتطبيق التعديلات على ويدجت $activeSlot بنجاح!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -84,9 +94,9 @@ fun WidgetsPreviewScreen(
     val cornerDp = config.cardCornerDp.coerceIn(0, 32)
     val bgTopColor = Color(config.bgColorHex).copy(alpha = alphaFactor)
     val bgBottomColor = Color(
-        red = (Color(config.bgColorHex).red * 0.65f),
-        green = (Color(config.bgColorHex).green * 0.65f),
-        blue = (Color(config.bgColorHex).blue * 0.65f),
+        red = (Color(config.bgColorHex).red * 0.78f),
+        green = (Color(config.bgColorHex).green * 0.78f),
+        blue = (Color(config.bgColorHex).blue * 0.78f),
         alpha = alphaFactor
     )
     val cardBackgroundBrush = Brush.verticalGradient(listOf(bgTopColor, bgBottomColor))
@@ -143,11 +153,11 @@ fun WidgetsPreviewScreen(
 
     val themePresets = remember {
         listOf(
+            WidgetThemePreset("charcoal_teal", "داكن تركوازي", 0xFF0E1311, 0xFF14B8A6, 0xFFFFFFFF, 0xFFD1D5DB),
             WidgetThemePreset("forest", "طبيعة وغابات", 0xFF1A2819, 0xFFFFA040, 0xFFFFFFFF, 0xFFD1D5DB),
             WidgetThemePreset("emerald", "زمردي إسلامي", 0xFF0A231C, 0xFFE5A93C, 0xFFFFFFFF, 0xFFCBD5E1),
-            WidgetThemePreset("amoled", "أسود AMOLED", 0xFF090B0E, 0xFFE5A93C, 0xFFFFFFFF, 0xFF94A3B8),
-            WidgetThemePreset("navy", "أزرق ملكي", 0xFF0B192C, 0xFF60A5FA, 0xFFFFFFFF, 0xFFBFDBFE),
-            WidgetThemePreset("gold_dark", "ليلي ذهبي", 0xFF23180A, 0xFFFBBF24, 0xFFFEF3C7, 0xFFFDE68A)
+            WidgetThemePreset("amoled", "أسود AMOLED", 0xFF000000, 0xFFE5A93C, 0xFFFFFFFF, 0xFF94A3B8),
+            WidgetThemePreset("navy", "أزرق ملكي", 0xFF0B192C, 0xFF60A5FA, 0xFFFFFFFF, 0xFFBFDBFE)
         )
     }
 
@@ -172,15 +182,48 @@ fun WidgetsPreviewScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "استوديو تعديل الويدجت الكامل",
+                        text = "استوديو الويدجت الـ 5 المخصصة",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "تحكم شامل في الألوان والشفافية والحواف والخطوط وعناصر الويدجت",
+                        text = "اختر أي ويدجت من 1 إلى 5 وعدّل وأضف واحذف أي عنصر بحرية كاملة",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 5-Widget Selector Bar (ويدجت 1 .. ويدجت 5)
+        item {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("widget_slot_selector")
+            ) {
+                items((1..5).toList()) { slotNum ->
+                    val isSelected = activeSlot == slotNum
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { activeSlot = slotNum },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.Widgets,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "ويدجت $slotNum",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        modifier = Modifier.testTag("widget_slot_chip_$slotNum")
                     )
                 }
             }
@@ -189,7 +232,7 @@ fun WidgetsPreviewScreen(
         // Live Interactive Widget Preview Card
         item {
             Text(
-                text = "معاينة حية للويدجت (تنعكس مباشرة على ويدجت الشاشة):",
+                text = "معاينة حية لـ ويدجت $activeSlot (ينعكس مباشرة على شاشة الهاتف):",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -202,7 +245,7 @@ fun WidgetsPreviewScreen(
                     .fillMaxWidth()
                     .testTag("prayer_widget_live_preview"),
                 shape = RoundedCornerShape(cornerDp.dp),
-                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.18f)),
+                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.22f)),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
             ) {
@@ -227,12 +270,14 @@ fun WidgetsPreviewScreen(
                                         color = accentColor
                                     )
                                 }
-                                Text(
-                                    text = "حتى ${nextPrayer.arName} @ $nextPrayerFormattedTime",
-                                    fontSize = (13f * scale).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryTextColor
-                                )
+                                if (config.showNextPrayer) {
+                                    Text(
+                                        text = "حتى ${nextPrayer.arName} @ $nextPrayerFormattedTime",
+                                        fontSize = (13f * scale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = primaryTextColor
+                                    )
+                                }
                                 if (config.showLocation || config.showTemperature) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -248,7 +293,7 @@ fun WidgetsPreviewScreen(
                                         }
                                         if (config.showTemperature) {
                                             Text(
-                                                text = if (config.showLocation) "• $temperatureDisplay" else temperatureDisplay,
+                                                text = if (config.showLocation) "• $temperatureDisplay ☀️" else "$temperatureDisplay ☀️",
                                                 fontSize = (11f * scale).sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = accentColor
@@ -285,23 +330,23 @@ fun WidgetsPreviewScreen(
                             }
                         }
 
-                        if (config.showPrayersRow) {
+                        val visiblePrayers = listOfNotNull(
+                            if (config.showIsha) Triple(PrayerType.ISHA, "العشاء", prayerTimes?.let { timeFormatter.format(Date(it.isha)) } ?: "18:25") else null,
+                            if (config.showMaghrib) Triple(PrayerType.MAGHRIB, "المغرب", prayerTimes?.let { timeFormatter.format(Date(it.maghrib)) } ?: "16:48") else null,
+                            if (config.showAsr) Triple(PrayerType.ASR, "العصر", prayerTimes?.let { timeFormatter.format(Date(it.asr)) } ?: "14:30") else null,
+                            if (config.showDhuhr) Triple(PrayerType.DHUHR, "الظهر", prayerTimes?.let { timeFormatter.format(Date(it.dhuhr)) } ?: "12:11") else null,
+                            if (config.showSunrise) Triple(PrayerType.SUNRISE, "الشروق", prayerTimes?.let { timeFormatter.format(Date(it.sunrise)) } ?: "07:34") else null,
+                            if (config.showFajr) Triple(PrayerType.FAJR, "الفجر", prayerTimes?.let { timeFormatter.format(Date(it.fajr)) } ?: "05:52") else null
+                        )
+
+                        if (config.showPrayersRow && visiblePrayers.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val prayerDisplayList = listOf(
-                                    Triple(PrayerType.ISHA, "العشاء", prayerTimes?.let { timeFormatter.format(Date(it.isha)) } ?: "19:31"),
-                                    Triple(PrayerType.MAGHRIB, "المغرب", prayerTimes?.let { timeFormatter.format(Date(it.maghrib)) } ?: "18:14"),
-                                    Triple(PrayerType.ASR, "العصر", prayerTimes?.let { timeFormatter.format(Date(it.asr)) } ?: "15:47"),
-                                    Triple(PrayerType.DHUHR, "الظهر", prayerTimes?.let { timeFormatter.format(Date(it.dhuhr)) } ?: "12:51"),
-                                    Triple(PrayerType.SUNRISE, "الشروق", prayerTimes?.let { timeFormatter.format(Date(it.sunrise)) } ?: "06:22"),
-                                    Triple(PrayerType.FAJR, "الفجر", prayerTimes?.let { timeFormatter.format(Date(it.fajr)) } ?: "05:06")
-                                )
-
-                                prayerDisplayList.forEach { (type, name, timeStr) ->
+                                visiblePrayers.forEach { (type, name, timeStr) ->
                                     val isNext = type == nextPrayer
                                     val isSunrise = type == PrayerType.SUNRISE
                                     val timeColor = when {
@@ -310,7 +355,10 @@ fun WidgetsPreviewScreen(
                                         else -> primaryTextColor
                                     }
 
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Text(
                                             text = name,
                                             fontSize = (11.5f * scale).sp,
@@ -329,8 +377,20 @@ fun WidgetsPreviewScreen(
                             }
                         }
 
+                        if (config.customExtraItems.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = config.customExtraItems.joinToString(" • "),
+                                fontSize = (11.5f * scale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentColor,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         if (config.showDhikr) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = config.dhikrText.ifBlank { "سبحان الله العظيم" },
                                 fontSize = (13f * scale).sp,
@@ -345,13 +405,14 @@ fun WidgetsPreviewScreen(
             }
         }
 
-        // Action: Pin Widget to Home Screen
+        // Action: Pin Active Widget Slot to Home Screen
         item {
             Button(
                 onClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
-                        val provider = ComponentName(context, PrayerAppWidgetProvider::class.java)
+                        val providerCls = PrayerAppWidgetProvider.providerClassForSlot(activeSlot)
+                        val provider = ComponentName(context, providerCls)
                         if (appWidgetManager.isRequestPinAppWidgetSupported) {
                             saveAndBroadcast(config, showToast = true)
                             appWidgetManager.requestPinAppWidget(provider, null, null)
@@ -371,7 +432,7 @@ fun WidgetsPreviewScreen(
                 Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = Color.Black)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "تثبيت الويدجت على الشاشة الرئيسية للهاتف",
+                    text = "تثبيت (ويدجت ديني $activeSlot) على الشاشة الرئيسية",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -379,7 +440,167 @@ fun WidgetsPreviewScreen(
             }
         }
 
-        // 1. Quick Presets, Background Color, Transparency, Corner Radius & Font Scale
+        // 1. Add & Delete Custom Elements Inside Widget + Individual Element Toggles
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "إضافة أو حذف أي شيء داخل ويدجت $activeSlot:",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                        TextButton(
+                            onClick = {
+                                saveAndBroadcast(
+                                    config.copy(
+                                        showCountdown = true,
+                                        showNextPrayer = true,
+                                        showClock = true,
+                                        showHijriDate = true,
+                                        showGregorianDate = true,
+                                        showLocation = true,
+                                        showTemperature = true,
+                                        showPrayersRow = true,
+                                        showFajr = true,
+                                        showSunrise = true,
+                                        showDhuhr = true,
+                                        showAsr = true,
+                                        showMaghrib = true,
+                                        showIsha = true,
+                                        showDhikr = true
+                                    )
+                                )
+                            }
+                        ) {
+                            Text("استعادة الكل", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // Add Custom Extra Line/Item to Widget
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newExtraItemInput,
+                            onValueChange = { newExtraItemInput = it },
+                            label = { Text("إضافة نص أو تذكير مخصص للويدجت", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("widget_add_custom_item_input"),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Button(
+                            onClick = {
+                                val text = newExtraItemInput.trim()
+                                if (text.isNotEmpty()) {
+                                    saveAndBroadcast(config.copy(customExtraItems = config.customExtraItems + text))
+                                    newExtraItemInput = ""
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("widget_add_custom_item_button")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "إضافة", modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("إضافة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // List of added custom extra items with Delete button
+                    if (config.customExtraItems.isNotEmpty()) {
+                        config.customExtraItems.forEachIndexed { idx, extraText ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = extraText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            val updatedList = config.customExtraItems.toMutableList().apply { removeAt(idx) }
+                                            saveAndBroadcast(config.copy(customExtraItems = updatedList))
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "حذف العنصر", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    Text("العناصر الأساسية:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    WidgetToggleRow("العد التنازلي للصلاة القادمة", config.showCountdown) {
+                        saveAndBroadcast(config.copy(showCountdown = it))
+                    }
+                    WidgetToggleRow("سطر الصلاة القادمة (حتى الظهر @ ...)", config.showNextPrayer) {
+                        saveAndBroadcast(config.copy(showNextPrayer = it))
+                    }
+                    WidgetToggleRow("الساعة الرقمية الحية", config.showClock) {
+                        saveAndBroadcast(config.copy(showClock = it))
+                    }
+                    WidgetToggleRow("التاريخ الهجري", config.showHijriDate) {
+                        saveAndBroadcast(config.copy(showHijriDate = it))
+                    }
+                    WidgetToggleRow("التاريخ الميلادي", config.showGregorianDate) {
+                        saveAndBroadcast(config.copy(showGregorianDate = it))
+                    }
+                    WidgetToggleRow("اسم المدينة والموقع", config.showLocation) {
+                        saveAndBroadcast(config.copy(showLocation = it))
+                    }
+                    WidgetToggleRow("درجة الحرارة المباشرة ($temperatureDisplay)", config.showTemperature) {
+                        saveAndBroadcast(config.copy(showTemperature = it))
+                    }
+                    WidgetToggleRow("الذكر المبارك أسفل الويدجت", config.showDhikr) {
+                        saveAndBroadcast(config.copy(showDhikr = it))
+                    }
+                    WidgetToggleRow("شريط مواقيت الصلوات بالكامل", config.showPrayersRow) {
+                        saveAndBroadcast(config.copy(showPrayersRow = it))
+                    }
+
+                    if (config.showPrayersRow) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("إضافة أو حذف كل صلاة منفردة:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        WidgetToggleRow("صلاة الفجر", config.showFajr) { saveAndBroadcast(config.copy(showFajr = it)) }
+                        WidgetToggleRow("وقت الشروق", config.showSunrise) { saveAndBroadcast(config.copy(showSunrise = it)) }
+                        WidgetToggleRow("صلاة الظهر", config.showDhuhr) { saveAndBroadcast(config.copy(showDhuhr = it)) }
+                        WidgetToggleRow("صلاة العصر", config.showAsr) { saveAndBroadcast(config.copy(showAsr = it)) }
+                        WidgetToggleRow("صلاة المغرب", config.showMaghrib) { saveAndBroadcast(config.copy(showMaghrib = it)) }
+                        WidgetToggleRow("صلاة العشاء", config.showIsha) { saveAndBroadcast(config.copy(showIsha = it)) }
+                    }
+                }
+            }
+        }
+
+        // 2. Quick Presets, Background Color, Transparency, Corner Radius & Font Scale
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -388,7 +609,7 @@ fun WidgetsPreviewScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "المظهر والخلفية والشفافية والحجم:",
+                        text = "المظهر والخلفية والشفافية والحجم (ويدجت $activeSlot):",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -417,7 +638,7 @@ fun WidgetsPreviewScreen(
 
                     Text("لون خلفية الويدجت:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val bgSwatches = listOf(
-                        0xFF0A231C, 0xFF1A2819, 0xFF090B0E, 0xFF062B21,
+                        0xFF0E1311, 0xFF000000, 0xFF0A231C, 0xFF1A2819,
                         0xFF0B192C, 0xFF23180A, 0xFF1F1630, 0xFF281219
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -488,7 +709,7 @@ fun WidgetsPreviewScreen(
             }
         }
 
-        // 2. Accent & Text Colors
+        // 3. Accent & Text Colors
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -503,7 +724,7 @@ fun WidgetsPreviewScreen(
                     )
 
                     Text("لون التمييز والعد التنازلي:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val accentSwatches = listOf(0xFFFFA040, 0xFFE5A93C, 0xFF10B981, 0xFF14B8A6, 0xFF60A5FA, 0xFFF472B6)
+                    val accentSwatches = listOf(0xFF14B8A6, 0xFF10B981, 0xFFFFA040, 0xFFE5A93C, 0xFF60A5FA, 0xFFF472B6)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(accentSwatches) { hex ->
                             val isSelected = config.accentHex == hex
@@ -541,7 +762,7 @@ fun WidgetsPreviewScreen(
                     }
 
                     Text("لون النصوص الثانوية والتواريخ:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val secondaryTextSwatches = listOf(0xFFCBD5E1, 0xFF94A3B8, 0xFFFDE68A, 0xFFA7F3D0, 0xFFBFDBFE)
+                    val secondaryTextSwatches = listOf(0xFFD1D5DB, 0xFF94A3B8, 0xFFFDE68A, 0xFFA7F3D0, 0xFFBFDBFE)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(secondaryTextSwatches) { hex ->
                             val isSelected = config.textSecondaryHex == hex
@@ -557,49 +778,6 @@ fun WidgetsPreviewScreen(
                                 if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // 3. Elements Visibility Toggles (All 8 items)
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "إظهار وإخفاء عناصر الويدجت:",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    WidgetToggleRow("العد التنازلي للصلاة القادمة", config.showCountdown) {
-                        saveAndBroadcast(config.copy(showCountdown = it))
-                    }
-                    WidgetToggleRow("الساعة الرقمية الحية", config.showClock) {
-                        saveAndBroadcast(config.copy(showClock = it))
-                    }
-                    WidgetToggleRow("التاريخ الهجري", config.showHijriDate) {
-                        saveAndBroadcast(config.copy(showHijriDate = it))
-                    }
-                    WidgetToggleRow("التاريخ الميلادي", config.showGregorianDate) {
-                        saveAndBroadcast(config.copy(showGregorianDate = it))
-                    }
-                    WidgetToggleRow("اسم المدينة والموقع", config.showLocation) {
-                        saveAndBroadcast(config.copy(showLocation = it))
-                    }
-                    WidgetToggleRow("درجة الحرارة المباشرة ($temperatureDisplay)", config.showTemperature) {
-                        saveAndBroadcast(config.copy(showTemperature = it))
-                    }
-                    WidgetToggleRow("شريط مواقيت الصلوات الست", config.showPrayersRow) {
-                        saveAndBroadcast(config.copy(showPrayersRow = it))
-                    }
-                    WidgetToggleRow("الذكر المبارك أسفل الويدجت", config.showDhikr) {
-                        saveAndBroadcast(config.copy(showDhikr = it))
                     }
                 }
             }
@@ -747,14 +925,18 @@ fun WidgetsPreviewScreen(
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("حفظ وتطبيق على الويدجت", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("حفظ وتطبيق على ويدجت $activeSlot", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
 
                 OutlinedButton(
                     onClick = {
-                        onResetConfig()
+                        if (onResetConfigForSlot != null) {
+                            onResetConfigForSlot.invoke(activeSlot)
+                        } else {
+                            onResetConfig()
+                        }
                         PrayerAppWidgetProvider.updateAllWidgets(context)
-                        Toast.makeText(context, "تمت استعادة الإعدادات الافتراضية للويدجت", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "تمت استعادة الإعدادات الافتراضية لويدجت $activeSlot", Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -784,7 +966,7 @@ fun WidgetsPreviewScreen(
                     Text("1. اخرج إلى الشاشة الرئيسية لهاتفك (Home Screen).", fontSize = 13.sp)
                     Text("2. اضغط مطولاً على أي مساحة فارغة في الشاشة الرئيسية.", fontSize = 13.sp)
                     Text("3. اختر \"التطبيقات المصغرة\" أو \"Widgets\".", fontSize = 13.sp)
-                    Text("4. ابحث عن تطبيق \"ديني\" واختر ويدجت مواقيت الصلاة.", fontSize = 13.sp)
+                    Text("4. ابحث عن تطبيق \"ديني\" واختر (ويدجت ديني $activeSlot).", fontSize = 13.sp)
                     Text("5. اسحب الويدجت وضعه في المكان المناسب على شاشتك.", fontSize = 13.sp)
                 }
             },

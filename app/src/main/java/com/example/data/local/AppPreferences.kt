@@ -25,25 +25,33 @@ data class EditableAppTexts(
 )
 
 data class WidgetCustomConfig(
-    val theme: String = "forest",
-    val bgColorHex: Long = 0xFF0A231C,
+    val theme: String = "charcoal_teal",
+    val bgColorHex: Long = 0xFF0E1311,
     val bgAlphaPercent: Int = 95,
-    val cardCornerDp: Int = 18,
-    val accentHex: Long = 0xFFE5A93C,
+    val cardCornerDp: Int = 20,
+    val accentHex: Long = 0xFF14B8A6,
     val textPrimaryHex: Long = 0xFFFFFFFF,
-    val textSecondaryHex: Long = 0xFFCBD5E1,
+    val textSecondaryHex: Long = 0xFFD1D5DB,
     val fontScale: Float = 1.0f,
     val showCountdown: Boolean = true,
+    val showNextPrayer: Boolean = true,
     val showClock: Boolean = true,
     val showHijriDate: Boolean = true,
     val showGregorianDate: StringBooleanCompat = true,
     val showLocation: Boolean = true,
     val showTemperature: Boolean = true,
     val showPrayersRow: Boolean = true,
+    val showFajr: Boolean = true,
+    val showSunrise: Boolean = true,
+    val showDhuhr: Boolean = true,
+    val showAsr: Boolean = true,
+    val showMaghrib: Boolean = true,
+    val showIsha: Boolean = true,
     val showDhikr: Boolean = true,
     val customCityLabel: String = "",
     val dhikrText: String = "سبحان الله العظيم",
-    val clockFormatOverride: String = "auto"
+    val clockFormatOverride: String = "auto",
+    val customExtraItems: List<String> = emptyList()
 )
 
 typealias StringBooleanCompat = Boolean
@@ -112,9 +120,12 @@ class AppPreferences(private val context: Context) {
     private val _isTranslationVisible = MutableStateFlow(prefs.getBoolean("is_translation_visible", true))
     val isTranslationVisible: StateFlow<Boolean> = _isTranslationVisible.asStateFlow()
 
-    // Electronic Muadhin Offline Temperature Calibration (درجة الحرارة بدون إنترنت)
+    // Temperature Calibration & Online Toggle (درجة الحرارة بالإنترنت أو بدون إنترنت)
     private val _temperatureOffsetC = MutableStateFlow(prefs.getInt("temp_offset_c", 0))
     val temperatureOffsetC: StateFlow<Int> = _temperatureOffsetC.asStateFlow()
+
+    private val _weatherOnlineEnabled = MutableStateFlow(prefs.getBoolean("weather_online_enabled", true))
+    val weatherOnlineEnabled: StateFlow<Boolean> = _weatherOnlineEnabled.asStateFlow()
 
     private val _isDarkMode = MutableStateFlow(prefs.getBoolean("dark_mode", true))
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
@@ -138,6 +149,13 @@ class AppPreferences(private val context: Context) {
 
     private val _atAdhanSoundEnabled = MutableStateFlow(prefs.getBoolean("at_adhan_sound", true))
     val atAdhanSoundEnabled: StateFlow<Boolean> = _atAdhanSoundEnabled.asStateFlow()
+
+    // Dedicated Adhan Reminder Sound (صوت تذكير الأذان)
+    private val _adhanReminderSoundEnabled = MutableStateFlow(prefs.getBoolean("adhan_reminder_sound_enabled", true))
+    val adhanReminderSoundEnabled: StateFlow<Boolean> = _adhanReminderSoundEnabled.asStateFlow()
+
+    private val _adhanReminderSoundId = MutableStateFlow(prefs.getString("adhan_reminder_sound_id", "adhan_reminder_takbeer") ?: "adhan_reminder_takbeer")
+    val adhanReminderSoundId: StateFlow<String> = _adhanReminderSoundId.asStateFlow()
 
     private val _prePrayerBigMessage = MutableStateFlow(prefs.getBoolean("pre_prayer_big_msg", true))
     val prePrayerBigMessage: StateFlow<Boolean> = _prePrayerBigMessage.asStateFlow()
@@ -199,7 +217,7 @@ class AppPreferences(private val context: Context) {
     private val _eveningAthkarCustomText = MutableStateFlow(prefs.getString("evening_athkar_text", "أمسينا وأمسى الملك لله والحمد لله ولا إله إلا الله وحده لا شريك له") ?: "أمسينا وأمسى الملك لله والحمد لله ولا إله إلا الله وحده لا شريك له")
     val eveningAthkarCustomText: StateFlow<String> = _eveningAthkarCustomText.asStateFlow()
 
-    private val _postPrayerCustomText = MutableStateFlow(prefs.getString("post_prayer_text", "أستغفر الله (٣ مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام") ?: "أستغفر الله (٣ مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام")
+    private val _postPrayerCustomText = MutableStateFlow(prefs.getString("post_prayer_text", "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام") ?: "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام")
     val postPrayerCustomText: StateFlow<String> = _postPrayerCustomText.asStateFlow()
 
     // Reminders
@@ -370,6 +388,9 @@ class AppPreferences(private val context: Context) {
     private val _widgetConfig = MutableStateFlow(loadWidgetConfig())
     val widgetConfig: StateFlow<WidgetCustomConfig> = _widgetConfig.asStateFlow()
 
+    private val _widgetConfigsMap = MutableStateFlow(loadAllWidgetConfigs())
+    val widgetConfigsMap: StateFlow<Map<Int, WidgetCustomConfig>> = _widgetConfigsMap.asStateFlow()
+
     // App-Wide Color Palettes & Editable App Texts
     private val _activeColorPalette = MutableStateFlow(loadActiveColorPalette())
     val activeColorPalette: StateFlow<AppColorPalette> = _activeColorPalette.asStateFlow()
@@ -397,6 +418,80 @@ class AppPreferences(private val context: Context) {
     // Ongoing Notification in Notification Center
     private val _ongoingPrayerNotification = MutableStateFlow(prefs.getBoolean("ongoing_prayer_notification", true))
     val ongoingPrayerNotification: StateFlow<Boolean> = _ongoingPrayerNotification.asStateFlow()
+
+    // Adhan Notification Window Mode: "normal" or "fullscreen"
+    private val _adhanNotificationMode = MutableStateFlow(prefs.getString("adhan_notification_mode", "normal") ?: "normal")
+    val adhanNotificationMode: StateFlow<String> = _adhanNotificationMode.asStateFlow()
+
+    // Quran Reader View Option: "cards" (Option 1) or "mushaf" (Option 2)
+    private val _quranReaderMode = MutableStateFlow(prefs.getString("quran_reader_mode", "cards") ?: "cards")
+    val quranReaderMode: StateFlow<String> = _quranReaderMode.asStateFlow()
+
+    // Daily Inspiration Reminders (Ayah, Quote, Wisdom, Hadith)
+    private val _dailyAyahReminderEnabled = MutableStateFlow(prefs.getBoolean("daily_ayah_rem", true))
+    val dailyAyahReminderEnabled: StateFlow<Boolean> = _dailyAyahReminderEnabled.asStateFlow()
+
+    private val _dailyQuoteReminderEnabled = MutableStateFlow(prefs.getBoolean("daily_quote_rem", true))
+    val dailyQuoteReminderEnabled: StateFlow<Boolean> = _dailyQuoteReminderEnabled.asStateFlow()
+
+    private val _dailyWisdomReminderEnabled = MutableStateFlow(prefs.getBoolean("daily_wisdom_rem", true))
+    val dailyWisdomReminderEnabled: StateFlow<Boolean> = _dailyWisdomReminderEnabled.asStateFlow()
+
+    private val _dailyHadithReminderEnabled = MutableStateFlow(prefs.getBoolean("daily_hadith_rem", true))
+    val dailyHadithReminderEnabled: StateFlow<Boolean> = _dailyHadithReminderEnabled.asStateFlow()
+
+    private val _dailyInspirationTime = MutableStateFlow(prefs.getString("daily_inspiration_time", "08:00") ?: "08:00")
+    val dailyInspirationTime: StateFlow<String> = _dailyInspirationTime.asStateFlow()
+
+    private val _dailyAyahTime = MutableStateFlow(prefs.getString("daily_ayah_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    val dailyAyahTime: StateFlow<String> = _dailyAyahTime.asStateFlow()
+
+    private val _dailyQuoteTime = MutableStateFlow(prefs.getString("daily_quote_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    val dailyQuoteTime: StateFlow<String> = _dailyQuoteTime.asStateFlow()
+
+    private val _dailyWisdomTime = MutableStateFlow(prefs.getString("daily_wisdom_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    val dailyWisdomTime: StateFlow<String> = _dailyWisdomTime.asStateFlow()
+
+    private val _dailyHadithTime = MutableStateFlow(prefs.getString("daily_hadith_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    val dailyHadithTime: StateFlow<String> = _dailyHadithTime.asStateFlow()
+
+    // Sleep & Wake-up Athkar Reminders
+    private val _sleepAthkarReminder = MutableStateFlow(prefs.getBoolean("sleep_athkar_rem", true))
+    val sleepAthkarReminder: StateFlow<Boolean> = _sleepAthkarReminder.asStateFlow()
+
+    private val _sleepAthkarTime = MutableStateFlow(prefs.getString("sleep_athkar_time", "22:00") ?: "22:00")
+    val sleepAthkarTime: StateFlow<String> = _sleepAthkarTime.asStateFlow()
+
+    private val _wakeupAthkarReminder = MutableStateFlow(prefs.getBoolean("wakeup_athkar_rem", true))
+    val wakeupAthkarReminder: StateFlow<Boolean> = _wakeupAthkarReminder.asStateFlow()
+
+    private val _wakeupAthkarTime = MutableStateFlow(prefs.getString("wakeup_athkar_time", "05:30") ?: "05:30")
+    val wakeupAthkarTime: StateFlow<String> = _wakeupAthkarTime.asStateFlow()
+
+    // Hajj & Umrah Progress Persistence
+    private val _hajjReadSteps = MutableStateFlow(loadIntSet("hajj_read_steps"))
+    val hajjReadSteps: StateFlow<Set<Int>> = _hajjReadSteps.asStateFlow()
+
+    private val _umrahReadSteps = MutableStateFlow(loadIntSet("umrah_read_steps"))
+    val umrahReadSteps: StateFlow<Set<Int>> = _umrahReadSteps.asStateFlow()
+
+    private val _lastHajjStep = MutableStateFlow(prefs.getInt("last_hajj_step", 1))
+    val lastHajjStep: StateFlow<Int> = _lastHajjStep.asStateFlow()
+
+    private val _lastUmrahStep = MutableStateFlow(prefs.getInt("last_umrah_step", 1))
+    val lastUmrahStep: StateFlow<Int> = _lastUmrahStep.asStateFlow()
+
+    private val _lastGuideType = MutableStateFlow(prefs.getString("last_guide_type", "hajj") ?: "hajj")
+    val lastGuideType: StateFlow<String> = _lastGuideType.asStateFlow()
+
+    private val _hajjPackingChecked = MutableStateFlow(loadStringSet("hajj_packing_checked"))
+    val hajjPackingChecked: StateFlow<Set<String>> = _hajjPackingChecked.asStateFlow()
+
+    private val _tawafLapCount = MutableStateFlow(prefs.getInt("tawaf_lap_count", 0))
+    val tawafLapCount: StateFlow<Int> = _tawafLapCount.asStateFlow()
+
+    private val _saiLapCount = MutableStateFlow(prefs.getInt("sai_lap_count", 0))
+    val saiLapCount: StateFlow<Int> = _saiLapCount.asStateFlow()
 
     fun setOngoingPrayerNotification(enabled: Boolean) {
         _ongoingPrayerNotification.value = enabled
@@ -569,8 +664,22 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setTemperatureOffsetC(offset: Int) {
-        prefs.edit().putInt("temp_offset_c", offset).apply()
-        _temperatureOffsetC.value = offset
+        prefs.edit().putInt("temp_offset_c", offset.coerceIn(-10, 10)).apply()
+        _temperatureOffsetC.value = offset.coerceIn(-10, 10)
+    }
+
+    fun setWeatherOnlineEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("weather_online_enabled", enabled).apply()
+        _weatherOnlineEnabled.value = enabled
+    }
+
+    fun setAdhanReminderSettings(enabled: Boolean, soundId: String) {
+        prefs.edit()
+            .putBoolean("adhan_reminder_sound_enabled", enabled)
+            .putString("adhan_reminder_sound_id", soundId)
+            .apply()
+        _adhanReminderSoundEnabled.value = enabled
+        _adhanReminderSoundId.value = soundId
     }
 
     fun setDarkMode(isDark: Boolean) {
@@ -908,40 +1017,39 @@ class AppPreferences(private val context: Context) {
         val cleanName = name.trim()
         val cleanEmail = email.trim()
         val cleanPass = password.trim()
-        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
-            return false to "يرجى إدخال بريد إلكتروني صحيح"
+        if (cleanEmail.length < 3) {
+            return false to "يرجى إدخال بريد إلكتروني أو اسم مستخدم (3 أحرف على الأقل)"
         }
         if (cleanPass.isEmpty()) {
             return false to "يرجى إدخال كلمة المرور"
         }
-        val isMakerEmail = cleanEmail.equals("bnb40195@sat", ignoreCase = true)
-        if (isMakerEmail && cleanPass != "ديني") {
-            return false to "كلمة المرور غير صحيحة"
+        if (cleanEmail.equals("bnb40195@sat", ignoreCase = true)) {
+            return false to "هذا البريد مخصص لصانع التطبيق، يرجى إنشاء حساب ببريد أو اسم مستخدم آخر"
         }
-        val isMakerMatch = isMakerEmail && cleanPass == "ديني"
         val keyEmail = cleanEmail.lowercase()
+        val displayName = cleanName.ifEmpty { cleanEmail.substringBefore("@").ifEmpty { cleanEmail } }
         prefs.edit()
             .putString("account_pass_$keyEmail", cleanPass)
-            .putString("account_name_$keyEmail", cleanName)
-            .putString("account_user_name", cleanName.ifEmpty { cleanEmail.substringBefore("@") })
+            .putString("account_name_$keyEmail", displayName)
+            .putString("account_user_name", displayName)
             .putString("google_account_email", cleanEmail)
             .putBoolean("google_signed_in", true)
             .putBoolean("account_authenticated", true)
-            .putBoolean("dev_unlocked", isMakerMatch)
+            .putBoolean("dev_unlocked", false)
             .apply()
-        _accountUserName.value = cleanName.ifEmpty { cleanEmail.substringBefore("@") }
+        _accountUserName.value = displayName
         _googleAccountEmail.value = cleanEmail
         _isGoogleSignedIn.value = true
         _isAccountAuthenticated.value = true
-        _isDeveloperUnlocked.value = isMakerMatch
+        _isDeveloperUnlocked.value = false
         return true to null
     }
 
     fun signInUserAccount(email: String, password: String): Pair<Boolean, String?> {
         val cleanEmail = email.trim()
         val cleanPass = password.trim()
-        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
-            return false to "يرجى إدخال بريد إلكتروني صحيح"
+        if (cleanEmail.length < 3) {
+            return false to "يرجى إدخال بريد إلكتروني أو اسم مستخدم صحيح"
         }
         if (cleanPass.isEmpty()) {
             return false to "يرجى إدخال كلمة المرور"
@@ -972,7 +1080,7 @@ class AppPreferences(private val context: Context) {
             return false to "البريد الإلكتروني أو كلمة المرور غير صحيحة"
         }
         val savedName = prefs.getString("account_name_$keyEmail", "") ?: ""
-        val displayName = savedName.ifEmpty { cleanEmail.substringBefore("@") }
+        val displayName = savedName.ifEmpty { cleanEmail.substringBefore("@").ifEmpty { cleanEmail } }
         prefs.edit()
             .putString("account_pass_$keyEmail", cleanPass)
             .putString("account_user_name", displayName)
@@ -1103,41 +1211,209 @@ class AppPreferences(private val context: Context) {
         saveFullWidgetConfig(_widgetConfig.value.copy(showCountdown = show))
     }
 
+    fun defaultWidgetConfigForSlot(slot: Int): WidgetCustomConfig {
+        return when (slot) {
+            2 -> WidgetCustomConfig(
+                theme = "emerald",
+                bgColorHex = 0xFF0A231C,
+                accentHex = 0xFFE5A93C,
+                dhikrText = "أستغفر الله العظيم وأتوب إليه"
+            )
+            3 -> WidgetCustomConfig(
+                theme = "forest",
+                bgColorHex = 0xFF1A2819,
+                accentHex = 0xFFFFA040,
+                dhikrText = "لا إله إلا الله وحده لا شريك له"
+            )
+            4 -> WidgetCustomConfig(
+                theme = "navy",
+                bgColorHex = 0xFF0B192C,
+                accentHex = 0xFF38BDF8,
+                dhikrText = "اللهم صلِّ وسلم على نبينا محمد"
+            )
+            5 -> WidgetCustomConfig(
+                theme = "gold_dark",
+                bgColorHex = 0xFF23180A,
+                accentHex = 0xFFFBBF24,
+                dhikrText = "لا حول ولا قوة إلا بالله"
+            )
+            else -> WidgetCustomConfig()
+        }
+    }
+
+    private fun widgetConfigToJson(cfg: WidgetCustomConfig): JSONObject {
+        val extrasArr = JSONArray()
+        cfg.customExtraItems.forEach { extrasArr.put(it) }
+        return JSONObject().apply {
+            put("theme", cfg.theme)
+            put("bgColorHex", cfg.bgColorHex)
+            put("bgAlphaPercent", cfg.bgAlphaPercent)
+            put("cardCornerDp", cfg.cardCornerDp)
+            put("accentHex", cfg.accentHex)
+            put("textPrimaryHex", cfg.textPrimaryHex)
+            put("textSecondaryHex", cfg.textSecondaryHex)
+            put("fontScale", cfg.fontScale.toDouble())
+            put("showCountdown", cfg.showCountdown)
+            put("showNextPrayer", cfg.showNextPrayer)
+            put("showClock", cfg.showClock)
+            put("showHijriDate", cfg.showHijriDate)
+            put("showGregorianDate", cfg.showGregorianDate)
+            put("showLocation", cfg.showLocation)
+            put("showTemperature", cfg.showTemperature)
+            put("showPrayersRow", cfg.showPrayersRow)
+            put("showFajr", cfg.showFajr)
+            put("showSunrise", cfg.showSunrise)
+            put("showDhuhr", cfg.showDhuhr)
+            put("showAsr", cfg.showAsr)
+            put("showMaghrib", cfg.showMaghrib)
+            put("showIsha", cfg.showIsha)
+            put("showDhikr", cfg.showDhikr)
+            put("customCityLabel", cfg.customCityLabel)
+            put("dhikrText", cfg.dhikrText)
+            put("clockFormatOverride", cfg.clockFormatOverride)
+            put("customExtraItems", extrasArr)
+        }
+    }
+
+    private fun widgetConfigFromJson(obj: JSONObject, fallback: WidgetCustomConfig): WidgetCustomConfig {
+        val extras = mutableListOf<String>()
+        val arr = obj.optJSONArray("customExtraItems")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i, "").trim()
+                if (item.isNotEmpty()) extras.add(item)
+            }
+        }
+        return WidgetCustomConfig(
+            theme = obj.optString("theme", fallback.theme),
+            bgColorHex = obj.optLong("bgColorHex", fallback.bgColorHex),
+            bgAlphaPercent = obj.optInt("bgAlphaPercent", fallback.bgAlphaPercent).coerceIn(20, 100),
+            cardCornerDp = obj.optInt("cardCornerDp", fallback.cardCornerDp).coerceIn(0, 32),
+            accentHex = obj.optLong("accentHex", fallback.accentHex),
+            textPrimaryHex = obj.optLong("textPrimaryHex", fallback.textPrimaryHex),
+            textSecondaryHex = obj.optLong("textSecondaryHex", fallback.textSecondaryHex),
+            fontScale = obj.optDouble("fontScale", fallback.fontScale.toDouble()).toFloat().coerceIn(0.8f, 1.3f),
+            showCountdown = obj.optBoolean("showCountdown", fallback.showCountdown),
+            showNextPrayer = obj.optBoolean("showNextPrayer", fallback.showNextPrayer),
+            showClock = obj.optBoolean("showClock", fallback.showClock),
+            showHijriDate = obj.optBoolean("showHijriDate", fallback.showHijriDate),
+            showGregorianDate = obj.optBoolean("showGregorianDate", fallback.showGregorianDate),
+            showLocation = obj.optBoolean("showLocation", fallback.showLocation),
+            showTemperature = obj.optBoolean("showTemperature", fallback.showTemperature),
+            showPrayersRow = obj.optBoolean("showPrayersRow", fallback.showPrayersRow),
+            showFajr = obj.optBoolean("showFajr", fallback.showFajr),
+            showSunrise = obj.optBoolean("showSunrise", fallback.showSunrise),
+            showDhuhr = obj.optBoolean("showDhuhr", fallback.showDhuhr),
+            showAsr = obj.optBoolean("showAsr", fallback.showAsr),
+            showMaghrib = obj.optBoolean("showMaghrib", fallback.showMaghrib),
+            showIsha = obj.optBoolean("showIsha", fallback.showIsha),
+            showDhikr = obj.optBoolean("showDhikr", fallback.showDhikr),
+            customCityLabel = obj.optString("customCityLabel", fallback.customCityLabel),
+            dhikrText = obj.optString("dhikrText", fallback.dhikrText),
+            clockFormatOverride = obj.optString("clockFormatOverride", fallback.clockFormatOverride),
+            customExtraItems = extras
+        )
+    }
+
+    private fun loadAllWidgetConfigs(): Map<Int, WidgetCustomConfig> {
+        val result = mutableMapOf<Int, WidgetCustomConfig>()
+        for (slot in 1..5) {
+            val defaultCfg = if (slot == 1) loadWidgetConfig() else defaultWidgetConfigForSlot(slot)
+            val jsonRaw = prefs.getString("widget_slot_json_$slot", null)
+            result[slot] = if (jsonRaw != null) {
+                try {
+                    widgetConfigFromJson(JSONObject(jsonRaw), defaultCfg)
+                } catch (_: Exception) {
+                    defaultCfg
+                }
+            } else {
+                defaultCfg
+            }
+        }
+        return result
+    }
+
+    fun getWidgetConfigForSlot(slot: Int): WidgetCustomConfig {
+        val s = slot.coerceIn(1, 5)
+        return _widgetConfigsMap.value[s] ?: defaultWidgetConfigForSlot(s)
+    }
+
+    fun saveWidgetConfigForSlot(slot: Int, config: WidgetCustomConfig) {
+        val s = slot.coerceIn(1, 5)
+        val normalized = config.copy(
+            bgAlphaPercent = config.bgAlphaPercent.coerceIn(20, 100),
+            cardCornerDp = config.cardCornerDp.coerceIn(0, 32),
+            fontScale = config.fontScale.coerceIn(0.8f, 1.3f)
+        )
+        prefs.edit().putString("widget_slot_json_$s", widgetConfigToJson(normalized).toString()).apply()
+        val updated = _widgetConfigsMap.value.toMutableMap()
+        updated[s] = normalized
+        _widgetConfigsMap.value = updated
+        if (s == 1) {
+            saveFullWidgetConfig(normalized, skipLegacyAccent = true)
+        } else {
+            try {
+                com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun resetWidgetConfigForSlot(slot: Int) {
+        val s = slot.coerceIn(1, 5)
+        val defaultCfg = defaultWidgetConfigForSlot(s)
+        saveWidgetConfigForSlot(s, defaultCfg)
+    }
+
     private fun loadWidgetConfig(): WidgetCustomConfig {
-        val theme = prefs.getString("widget_theme", "forest") ?: "forest"
+        val slot1Json = prefs.getString("widget_slot_json_1", null)
+        if (slot1Json != null) {
+            try {
+                return widgetConfigFromJson(JSONObject(slot1Json), WidgetCustomConfig())
+            } catch (_: Exception) {}
+        }
+        val theme = prefs.getString("widget_theme", "charcoal_teal") ?: "charcoal_teal"
         val defaultBg = when (theme) {
             "kaaba" -> 0xFF14171DL
             "glass" -> 0xFF111827L
             "midnight" -> 0xFF0F172AL
             "desert" -> 0xFF2B1D12L
             "emerald" -> 0xFF064E3BL
-            else -> 0xFF0A231CL
+            "forest" -> 0xFF1A2819L
+            else -> 0xFF0E1311L
         }
         val legacyTransparent = prefs.getBoolean("widget_transparent", false)
         val defaultAlpha = if (legacyTransparent) 55 else 95
-        val accentName = prefs.getString("widget_accent", "orange") ?: "orange"
+        val accentName = prefs.getString("widget_accent", "teal") ?: "teal"
         val defaultAccent = when (accentName) {
             "emerald" -> 0xFF10B981L
             "gold" -> 0xFFD4AF37L
             "cyan" -> 0xFF38BDF8L
-            else -> 0xFFF59E0BL
+            "orange" -> 0xFFF59E0BL
+            else -> 0xFF14B8A6L
         }
         return WidgetCustomConfig(
             theme = theme,
             bgColorHex = prefs.getLong("w_bg_color_hex", defaultBg),
             bgAlphaPercent = prefs.getInt("w_bg_alpha_pct", defaultAlpha),
-            cardCornerDp = prefs.getInt("widget_corner", 18),
+            cardCornerDp = prefs.getInt("widget_corner", 20),
             accentHex = prefs.getLong("w_accent_hex", defaultAccent),
             textPrimaryHex = prefs.getLong("w_text_primary_hex", 0xFFFFFFFFL),
-            textSecondaryHex = prefs.getLong("w_text_secondary_hex", 0xFFCBD5E1L),
+            textSecondaryHex = prefs.getLong("w_text_secondary_hex", 0xFFD1D5DBL),
             fontScale = prefs.getFloat("w_font_scale", 1.0f),
             showCountdown = prefs.getBoolean("widget_countdown", true),
+            showNextPrayer = prefs.getBoolean("w_show_next_prayer", true),
             showClock = prefs.getBoolean("w_show_clock", true),
             showHijriDate = prefs.getBoolean("w_show_hijri", true),
             showGregorianDate = prefs.getBoolean("w_show_gregorian", true),
             showLocation = prefs.getBoolean("w_show_location", true),
             showTemperature = prefs.getBoolean("widget_show_temp", true),
             showPrayersRow = prefs.getBoolean("w_show_prayers_row", true),
+            showFajr = prefs.getBoolean("w_show_fajr", true),
+            showSunrise = prefs.getBoolean("w_show_sunrise", true),
+            showDhuhr = prefs.getBoolean("w_show_dhuhr", true),
+            showAsr = prefs.getBoolean("w_show_asr", true),
+            showMaghrib = prefs.getBoolean("w_show_maghrib", true),
+            showIsha = prefs.getBoolean("w_show_isha", true),
             showDhikr = prefs.getBoolean("w_show_dhikr", true),
             customCityLabel = prefs.getString("w_custom_city", "") ?: "",
             dhikrText = prefs.getString("widget_dhikr", "سبحان الله العظيم") ?: "سبحان الله العظيم",
@@ -1146,50 +1422,63 @@ class AppPreferences(private val context: Context) {
     }
 
     fun saveFullWidgetConfig(config: WidgetCustomConfig, skipLegacyAccent: Boolean = false) {
+        val normalized = config.copy(
+            bgAlphaPercent = config.bgAlphaPercent.coerceIn(20, 100),
+            cardCornerDp = config.cardCornerDp.coerceIn(0, 32),
+            fontScale = config.fontScale.coerceIn(0.8f, 1.3f)
+        )
         prefs.edit()
-            .putString("widget_theme", config.theme)
-            .putLong("w_bg_color_hex", config.bgColorHex)
-            .putInt("w_bg_alpha_pct", config.bgAlphaPercent.coerceIn(20, 100))
-            .putInt("widget_corner", config.cardCornerDp.coerceIn(0, 32))
-            .putBoolean("widget_transparent", config.bgAlphaPercent < 80)
-            .putLong("w_accent_hex", config.accentHex)
-            .putLong("w_text_primary_hex", config.textPrimaryHex)
-            .putLong("w_text_secondary_hex", config.textSecondaryHex)
-            .putFloat("w_font_scale", config.fontScale.coerceIn(0.8f, 1.3f))
-            .putBoolean("widget_countdown", config.showCountdown)
-            .putBoolean("w_show_clock", config.showClock)
-            .putBoolean("w_show_hijri", config.showHijriDate)
-            .putBoolean("w_show_gregorian", config.showGregorianDate)
-            .putBoolean("w_show_location", config.showLocation)
-            .putBoolean("widget_show_temp", config.showTemperature)
-            .putBoolean("w_show_prayers_row", config.showPrayersRow)
-            .putBoolean("w_show_dhikr", config.showDhikr)
-            .putString("w_custom_city", config.customCityLabel)
-            .putString("widget_dhikr", config.dhikrText)
-            .putString("w_clock_format", config.clockFormatOverride)
+            .putString("widget_slot_json_1", widgetConfigToJson(normalized).toString())
+            .putString("widget_theme", normalized.theme)
+            .putLong("w_bg_color_hex", normalized.bgColorHex)
+            .putInt("w_bg_alpha_pct", normalized.bgAlphaPercent)
+            .putInt("widget_corner", normalized.cardCornerDp)
+            .putBoolean("widget_transparent", normalized.bgAlphaPercent < 80)
+            .putLong("w_accent_hex", normalized.accentHex)
+            .putLong("w_text_primary_hex", normalized.textPrimaryHex)
+            .putLong("w_text_secondary_hex", normalized.textSecondaryHex)
+            .putFloat("w_font_scale", normalized.fontScale)
+            .putBoolean("widget_countdown", normalized.showCountdown)
+            .putBoolean("w_show_next_prayer", normalized.showNextPrayer)
+            .putBoolean("w_show_clock", normalized.showClock)
+            .putBoolean("w_show_hijri", normalized.showHijriDate)
+            .putBoolean("w_show_gregorian", normalized.showGregorianDate)
+            .putBoolean("w_show_location", normalized.showLocation)
+            .putBoolean("widget_show_temp", normalized.showTemperature)
+            .putBoolean("w_show_prayers_row", normalized.showPrayersRow)
+            .putBoolean("w_show_fajr", normalized.showFajr)
+            .putBoolean("w_show_sunrise", normalized.showSunrise)
+            .putBoolean("w_show_dhuhr", normalized.showDhuhr)
+            .putBoolean("w_show_asr", normalized.showAsr)
+            .putBoolean("w_show_maghrib", normalized.showMaghrib)
+            .putBoolean("w_show_isha", normalized.showIsha)
+            .putBoolean("w_show_dhikr", normalized.showDhikr)
+            .putString("w_custom_city", normalized.customCityLabel)
+            .putString("widget_dhikr", normalized.dhikrText)
+            .putString("w_clock_format", normalized.clockFormatOverride)
             .apply()
 
-        _widgetTheme.value = config.theme
-        _widgetCardCorner.value = config.cardCornerDp.coerceIn(0, 32)
-        _widgetTransparentBg.value = config.bgAlphaPercent < 80
-        _widgetShowCountdown.value = config.showCountdown
-        _widgetShowTemperature.value = config.showTemperature
-        _widgetDhikr.value = config.dhikrText
+        _widgetTheme.value = normalized.theme
+        _widgetCardCorner.value = normalized.cardCornerDp
+        _widgetTransparentBg.value = normalized.bgAlphaPercent < 80
+        _widgetShowCountdown.value = normalized.showCountdown
+        _widgetShowTemperature.value = normalized.showTemperature
+        _widgetDhikr.value = normalized.dhikrText
         if (!skipLegacyAccent) {
-            val accentKey = when (config.accentHex) {
+            val accentKey = when (normalized.accentHex) {
                 0xFF10B981L -> "emerald"
                 0xFFD4AF37L -> "gold"
                 0xFF38BDF8L -> "cyan"
+                0xFF14B8A6L -> "teal"
                 else -> "orange"
             }
             prefs.edit().putString("widget_accent", accentKey).apply()
             _widgetAccentColor.value = accentKey
         }
-        _widgetConfig.value = config.copy(
-            bgAlphaPercent = config.bgAlphaPercent.coerceIn(20, 100),
-            cardCornerDp = config.cardCornerDp.coerceIn(0, 32),
-            fontScale = config.fontScale.coerceIn(0.8f, 1.3f)
-        )
+        _widgetConfig.value = normalized
+        val mapUpdated = _widgetConfigsMap.value.toMutableMap()
+        mapUpdated[1] = normalized
+        _widgetConfigsMap.value = mapUpdated
         try {
             com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         } catch (_: Exception) {}
@@ -1197,8 +1486,8 @@ class AppPreferences(private val context: Context) {
 
     fun resetWidgetConfig() {
         val defaultConfig = WidgetCustomConfig()
-        prefs.edit().putString("widget_accent", "orange").apply()
-        _widgetAccentColor.value = "orange"
+        prefs.edit().putString("widget_accent", "teal").apply()
+        _widgetAccentColor.value = "teal"
         saveFullWidgetConfig(defaultConfig, skipLegacyAccent = true)
     }
 
@@ -1354,5 +1643,143 @@ class AppPreferences(private val context: Context) {
         try {
             com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         } catch (_: Exception) {}
+    }
+
+    fun setAdhanNotificationMode(mode: String) {
+        val normalized = if (mode == "fullscreen") "fullscreen" else "normal"
+        prefs.edit().putString("adhan_notification_mode", normalized).apply()
+        _adhanNotificationMode.value = normalized
+    }
+
+    fun setQuranReaderMode(mode: String) {
+        val normalized = if (mode == "mushaf") "mushaf" else "cards"
+        prefs.edit().putString("quran_reader_mode", normalized).apply()
+        _quranReaderMode.value = normalized
+    }
+
+    fun setDailyInspirationSettings(
+        ayahEnabled: Boolean = _dailyAyahReminderEnabled.value,
+        quoteEnabled: Boolean = _dailyQuoteReminderEnabled.value,
+        wisdomEnabled: Boolean = _dailyWisdomReminderEnabled.value,
+        hadithEnabled: Boolean = _dailyHadithReminderEnabled.value,
+        time: String = _dailyInspirationTime.value
+    ) {
+        val timeChanged = time != _dailyInspirationTime.value
+        val editor = prefs.edit()
+            .putBoolean("daily_ayah_rem", ayahEnabled)
+            .putBoolean("daily_quote_rem", quoteEnabled)
+            .putBoolean("daily_wisdom_rem", wisdomEnabled)
+            .putBoolean("daily_hadith_rem", hadithEnabled)
+            .putString("daily_inspiration_time", time)
+        if (timeChanged) {
+            editor
+                .putString("daily_ayah_time", time)
+                .putString("daily_quote_time", time)
+                .putString("daily_wisdom_time", time)
+                .putString("daily_hadith_time", time)
+        }
+        editor.apply()
+        _dailyAyahReminderEnabled.value = ayahEnabled
+        _dailyQuoteReminderEnabled.value = quoteEnabled
+        _dailyWisdomReminderEnabled.value = wisdomEnabled
+        _dailyHadithReminderEnabled.value = hadithEnabled
+        _dailyInspirationTime.value = time
+        if (timeChanged) {
+            _dailyAyahTime.value = time
+            _dailyQuoteTime.value = time
+            _dailyWisdomTime.value = time
+            _dailyHadithTime.value = time
+        }
+    }
+
+    fun setDailyInspirationTypeTime(typeId: String, time: String) {
+        val normalized = time.trim()
+        when (typeId) {
+            "ayah" -> {
+                prefs.edit().putString("daily_ayah_time", normalized).apply()
+                _dailyAyahTime.value = normalized
+            }
+            "quote" -> {
+                prefs.edit().putString("daily_quote_time", normalized).apply()
+                _dailyQuoteTime.value = normalized
+            }
+            "wisdom" -> {
+                prefs.edit().putString("daily_wisdom_time", normalized).apply()
+                _dailyWisdomTime.value = normalized
+            }
+            "hadith" -> {
+                prefs.edit().putString("daily_hadith_time", normalized).apply()
+                _dailyHadithTime.value = normalized
+            }
+        }
+    }
+
+    fun setSleepAthkarSettings(enabled: Boolean, time: String) {
+        prefs.edit()
+            .putBoolean("sleep_athkar_rem", enabled)
+            .putString("sleep_athkar_time", time)
+            .apply()
+        _sleepAthkarReminder.value = enabled
+        _sleepAthkarTime.value = time
+    }
+
+    fun setWakeupAthkarSettings(enabled: Boolean, time: String) {
+        prefs.edit()
+            .putBoolean("wakeup_athkar_rem", enabled)
+            .putString("wakeup_athkar_time", time)
+            .apply()
+        _wakeupAthkarReminder.value = enabled
+        _wakeupAthkarTime.value = time
+    }
+
+    private fun loadIntSet(key: String): Set<Int> {
+        val raw = prefs.getString(key, "") ?: ""
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+    }
+
+    private fun saveIntSet(key: String, set: Set<Int>) {
+        prefs.edit().putString(key, set.sorted().joinToString(",")).apply()
+    }
+
+    private fun loadStringSet(key: String): Set<String> {
+        return prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun markHajjStepRead(stepId: Int) {
+        val updated = _hajjReadSteps.value + stepId
+        saveIntSet("hajj_read_steps", updated)
+        _hajjReadSteps.value = updated
+        prefs.edit().putInt("last_hajj_step", stepId).putString("last_guide_type", "hajj").apply()
+        _lastHajjStep.value = stepId
+        _lastGuideType.value = "hajj"
+    }
+
+    fun markUmrahStepRead(stepId: Int) {
+        val updated = _umrahReadSteps.value + stepId
+        saveIntSet("umrah_read_steps", updated)
+        _umrahReadSteps.value = updated
+        prefs.edit().putInt("last_umrah_step", stepId).putString("last_guide_type", "umrah").apply()
+        _lastUmrahStep.value = stepId
+        _lastGuideType.value = "umrah"
+    }
+
+    fun togglePackingItem(itemId: String) {
+        val current = _hajjPackingChecked.value.toMutableSet()
+        if (itemId in current) current.remove(itemId) else current.add(itemId)
+        prefs.edit().putStringSet("hajj_packing_checked", current).apply()
+        _hajjPackingChecked.value = current.toSet()
+    }
+
+    fun setTawafLapCount(count: Int) {
+        val clamped = count.coerceIn(0, 7)
+        prefs.edit().putInt("tawaf_lap_count", clamped).apply()
+        _tawafLapCount.value = clamped
+    }
+
+    fun setSaiLapCount(count: Int) {
+        val clamped = count.coerceIn(0, 7)
+        prefs.edit().putInt("sai_lap_count", clamped).apply()
+        _saiLapCount.value = clamped
     }
 }

@@ -272,11 +272,13 @@ fun AppColorCustomizerSection(
                     0xFF6366F1L, 0xFFA78BFAL, 0xFFF59E0BL, 0xFF14B8A6L, 0xFFEC4899L, 0xFFEF4444L
                 )
                 val roleSwatchesBg = listOf(
-                    0xFF061813L, 0xFF0A231CL, 0xFF113228L, 0xFF0B0D10L,
-                    0xFF14171DL, 0xFF07111EL, 0xFF110C1DL, 0xFF17100AL, 0xFF041719L, 0xFF1E293BL
+                    0xFF061813L, 0xFF0A231CL, 0xFF113228L, 0xFF0B0D10L, 0xFF000000L,
+                    0xFF14171DL, 0xFF07111EL, 0xFF110C1DL, 0xFF17100AL, 0xFF041719L,
+                    0xFF1E293BL, 0xFFFAF6EEL, 0xFFF3F8F5L, 0xFFFFFFFFL
                 )
                 val roleSwatchesText = listOf(
-                    0xFFF0FDF4L, 0xFFFFFFFFL, 0xFFFEF3C7L, 0xFFE0F2FEL, 0xFFE2E8F0L
+                    0xFFF0FDF4L, 0xFFFFFFFFL, 0xFFFEF3C7L, 0xFFE0F2FEL, 0xFFE2E8F0L,
+                    0xFF0F172AL, 0xFF1C1917L, 0xFF1E293BL
                 )
 
                 ColorRoleSelector(

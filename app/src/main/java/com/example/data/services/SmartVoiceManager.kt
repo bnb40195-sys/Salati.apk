@@ -209,6 +209,53 @@ class SmartVoiceManager(private val context: Context) {
     }
 
     /**
+     * Play dedicated sound for Adhan Reminder (صوت تذكير الأذان)
+     */
+    fun playAdhanReminderSound(soundId: String = "adhan_reminder_takbeer") {
+        stop()
+        vibrateGentle()
+
+        when (soundId) {
+            "adhan_reminder_soft" -> {
+                playArpeggioTone(listOf(440.0, 523.25, 659.25))
+            }
+            "adhan_reminder_makkah" -> {
+                playArpeggioTone(listOf(523.25, 659.25, 783.99, 1046.50))
+            }
+            "adhan_reminder_voice" -> {
+                val msg = "تَذْكِيرُ الأَذَانِ: حَيَّ عَلَى الصَّلَاةِ، حَيَّ عَلَى الْفَلَاحِ، اقْتَرَبَ مَوْعِدُ الصَّلَاةِ."
+                if (isTtsReady && tts != null) {
+                    tts?.setPitch(0.92f)
+                    tts?.setSpeechRate(0.84f)
+                    tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "adhan_reminder_voice")
+                } else {
+                    playArpeggioTone(listOf(440.0, 554.37, 659.25, 880.0))
+                }
+            }
+            "adhan_reminder_ayah" -> {
+                val msg = "إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَوْقُوتًا، تَهَيَّأْ لِصَلَاتِكَ يَرْحَمُكَ اللَّهُ."
+                if (isTtsReady && tts != null) {
+                    tts?.setPitch(0.90f)
+                    tts?.setSpeechRate(0.82f)
+                    tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "adhan_reminder_ayah")
+                } else {
+                    playArpeggioTone(listOf(528.0, 660.0, 792.0))
+                }
+            }
+            else -> { // "adhan_reminder_takbeer"
+                val msg = "اللَّهُ أَكْبَرُ اللَّهُ أَكْبَرُ، حَانَ تَذْكِيرُ الأَذَانِ، أَقِمِ الصَّلَاةَ."
+                if (isTtsReady && tts != null) {
+                    tts?.setPitch(0.90f)
+                    tts?.setSpeechRate(0.82f)
+                    tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "adhan_reminder_takbeer")
+                } else {
+                    playArpeggioTone(listOf(587.33, 739.99, 880.0))
+                }
+            }
+        }
+    }
+
+    /**
      * Read any Dhikr out loud
      */
     fun speakDhikr(dhikrText: String) {

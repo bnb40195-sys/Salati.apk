@@ -108,7 +108,7 @@ fun ElectronicMuezzinReminderSection(
                         Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = GoldAccent)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "شاشة التذكير والتنبيه • نمط المؤذن الإلكتروني",
+                                text = "شاشة التذكير والتنبيه بالمواقيت",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface

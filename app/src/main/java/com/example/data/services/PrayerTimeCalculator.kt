@@ -125,9 +125,14 @@ object PrayerTimeCalculator {
         juristic: JuristicMethod = JuristicMethod.SHAFI_STANDARD,
         offsets: Map<PrayerType, Int> = emptyMap(),
         cityName: String = "مكة المكرمة",
-        countryName: String = "المملكة العربية السعودية"
+        countryName: String = "المملكة العربية السعودية",
+        timeZoneId: String? = null
     ): DayPrayerTimes {
-        val cal = Calendar.getInstance().apply { time = date }
+        val cal = if (!timeZoneId.isNullOrBlank()) {
+            Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply { time = date }
+        } else {
+            Calendar.getInstance().apply { time = date }
+        }
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
@@ -236,8 +241,12 @@ object PrayerTimeCalculator {
     private fun toDegrees(rad: Double) = rad * (180.0 / PI)
 
     // Accurate Hijri conversion algorithm
-    fun getHijriDate(date: Date = Date(), adjustmentDays: Int = 0): HijriDate {
-        val cal = Calendar.getInstance().apply {
+    fun getHijriDate(date: Date = Date(), adjustmentDays: Int = 0, timeZoneId: String? = null): HijriDate {
+        val cal = (if (!timeZoneId.isNullOrBlank()) {
+            Calendar.getInstance(TimeZone.getTimeZone(timeZoneId))
+        } else {
+            Calendar.getInstance()
+        }).apply {
             time = date
             add(Calendar.DAY_OF_YEAR, adjustmentDays)
         }

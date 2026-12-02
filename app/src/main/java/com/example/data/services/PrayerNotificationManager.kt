@@ -19,10 +19,12 @@ class PrayerNotificationManager(private val context: Context) {
         const val CHANNEL_ONGOING = "deeni_ongoing_prayer_channel"
         const val CHANNEL_ADHAN = "deeni_adhan_channel"
         const val CHANNEL_CENTER = "deeni_center_alerts"
+        const val CHANNEL_DAILY_INSPIRATION = "deeni_daily_inspiration"
 
         const val NOTIFICATION_ID_SALAWAT = 1001
         const val NOTIFICATION_ID_ONGOING = 1002
         const val NOTIFICATION_ID_CENTER = 1003
+        const val NOTIFICATION_ID_ADHAN_FULLSCREEN = 1005
     }
 
     init {
@@ -72,10 +74,20 @@ class PrayerNotificationManager(private val context: Context) {
                 setShowBadge(true)
             }
 
+            val dailyInspirationChannel = NotificationChannel(
+                CHANNEL_DAILY_INSPIRATION,
+                "تذكير آية ومقولة وحكمة وحديث اليوم",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات التذكير اليومي بالآية القرآنية والمقولة والحكمة والحديث الشريف"
+                enableVibration(true)
+            }
+
             notificationManager.createNotificationChannel(salawatChannel)
             notificationManager.createNotificationChannel(ongoingChannel)
             notificationManager.createNotificationChannel(adhanChannel)
             notificationManager.createNotificationChannel(centerChannel)
+            notificationManager.createNotificationChannel(dailyInspirationChannel)
         }
     }
 
@@ -220,6 +232,147 @@ class PrayerNotificationManager(private val context: Context) {
             notificationManager.notify(NOTIFICATION_ID_CENTER, builder.build())
         } catch (e: Exception) {
             // Notifications may be restricted
+        }
+    }
+
+    fun showAdhanReminderNotification(
+        title: String = "🔔 تذكير الأذان",
+        message: String = "اقترب موعد الأذان، استعد للصلاة والوضوء"
+    ) {
+        try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                3,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            notificationManager.notify(1004, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showAdhanAlertNotification(
+        prayerName: String,
+        prayerTime: String,
+        cityName: String,
+        isFullScreenMode: Boolean
+    ) {
+        try {
+            val mainIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val mainPendingIntent = PendingIntent.getActivity(
+                context,
+                40,
+                mainIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val fullScreenIntent = Intent(context, com.example.FullScreenAdhanActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("prayer_name", prayerName)
+                putExtra("prayer_time", prayerTime)
+                putExtra("city_name", cityName)
+            }
+            val fullScreenPendingIntent = PendingIntent.getActivity(
+                context,
+                41,
+                fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val title = "🕌 حان وقت $prayerName ($prayerTime)"
+            val message = "دخل وقت $prayerName في مدينة $cityName • حي على الصلاة"
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(true)
+                .setContentIntent(if (isFullScreenMode) fullScreenPendingIntent else mainPendingIntent)
+
+            if (isFullScreenMode) {
+                builder.setFullScreenIntent(fullScreenPendingIntent, true)
+            }
+
+            notificationManager.notify(NOTIFICATION_ID_ADHAN_FULLSCREEN, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showDailyInspirationNotification(
+        notificationId: Int,
+        title: String,
+        body: String
+    ) {
+        try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_DAILY_INSPIRATION)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            notificationManager.notify(notificationId, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showAthkarReminderNotification(
+        notificationId: Int,
+        title: String,
+        body: String
+    ) {
+        try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            notificationManager.notify(notificationId, builder.build())
+        } catch (_: Exception) {
         }
     }
 }

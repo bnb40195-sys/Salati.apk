@@ -36,7 +36,10 @@ fun MyApplicationTheme(
     val onPrimaryColor = if (primaryColor.luminance() > 0.5f) Color.Black else Color.White
     val onAccentColor = if (accentColor.luminance() > 0.5f) Color.Black else Color.White
 
-    val colorScheme = if (darkTheme) {
+    val isPaletteLightBg = bgColor.luminance() > 0.5f
+    val effectiveDark = darkTheme && !isPaletteLightBg
+
+    val colorScheme = if (effectiveDark) {
         darkColorScheme(
             primary = primaryColor,
             onPrimary = onPrimaryColor,
@@ -60,6 +63,10 @@ fun MyApplicationTheme(
             outline = borderColor
         )
     } else {
+        val lightBg = if (isPaletteLightBg) bgColor else EmeraldBackgroundLight
+        val lightSurface = if (isPaletteLightBg && surfaceColor.luminance() > 0.5f) surfaceColor else EmeraldSurfaceLight
+        val lightCard = if (isPaletteLightBg && cardColor.luminance() > 0.5f) cardColor else EmeraldBorderLight
+        val lightOnBg = if (isPaletteLightBg) textPrimaryColor else TextPrimaryLight
         lightColorScheme(
             primary = primaryColor,
             onPrimary = onPrimaryColor,
@@ -68,15 +75,15 @@ fun MyApplicationTheme(
             secondary = accentColor,
             onSecondary = onAccentColor,
             secondaryContainer = accentColor.copy(alpha = 0.15f),
-            onSecondaryContainer = TextPrimaryLight,
+            onSecondaryContainer = lightOnBg,
             tertiary = primaryColor,
-            background = EmeraldBackgroundLight,
-            onBackground = TextPrimaryLight,
-            surface = EmeraldSurfaceLight,
-            onSurface = TextPrimaryLight,
-            surfaceVariant = EmeraldBorderLight,
+            background = lightBg,
+            onBackground = lightOnBg,
+            surface = lightSurface,
+            onSurface = lightOnBg,
+            surfaceVariant = lightCard,
             onSurfaceVariant = TextSecondaryLight,
-            outline = EmeraldBorderLight
+            outline = primaryColor.copy(alpha = 0.35f)
         )
     }
 
@@ -88,8 +95,8 @@ fun MyApplicationTheme(
                 window.statusBarColor = colorScheme.background.toArgb()
                 window.navigationBarColor = colorScheme.background.toArgb()
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+                    isAppearanceLightStatusBars = !effectiveDark
+                    isAppearanceLightNavigationBars = !effectiveDark
                 }
             }
         }

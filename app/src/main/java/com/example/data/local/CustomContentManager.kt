@@ -38,6 +38,14 @@ class CustomContentManager(context: Context) {
     private val _islamicQAs = MutableStateFlow<List<IslamicQA>>(loadIslamicQAs())
     val islamicQAs: StateFlow<List<IslamicQA>> = _islamicQAs.asStateFlow()
 
+    // 7. Sahaba Stories
+    private val _sahabaStories = MutableStateFlow<List<IslamicStoryEntry>>(loadIslamicStoryList("custom_sahaba_v1", SahabaStoriesData.sahabaStories))
+    val sahabaStories: StateFlow<List<IslamicStoryEntry>> = _sahabaStories.asStateFlow()
+
+    // 8. Quran Stories
+    private val _quranStories = MutableStateFlow<List<IslamicStoryEntry>>(loadIslamicStoryList("custom_quran_stories_v1", QuranStoriesData.quranStories))
+    val quranStories: StateFlow<List<IslamicStoryEntry>> = _quranStories.asStateFlow()
+
     // ==========================================
     // 1. SECTIONS MANAGEMENT
     // ==========================================
@@ -46,11 +54,10 @@ class CustomContentManager(context: Context) {
         AppSectionModel("adhan_audio", "الأذان والتنبيهات الصوتية", "اختيار المؤذن، تكرار الأذان، وأذان الجمعة الأول والثاني", isEnabled = true),
         AppSectionModel("athkar_duas", "الأذكار والأدعية الشاملة", "جهة كاملة للأذكار وجهة كاملة للأدعية مع عداد الاستغفار والتسبيح المدمج", isEnabled = true),
         AppSectionModel("quran", "القرآن الكريم والتلاوات", "قراءة السور وتلاوات كبار القراء وتفسير الآيات", isEnabled = true),
-        AppSectionModel("ghazwat", "السرد الكامل لغزوات النبي ﷺ", "27 غزوة كاملة والفتوحات الإسلامية الكبرى", isEnabled = true),
         AppSectionModel("qibla", "بوصلة اتجاه القبلة", "تحديد زاوية الكعبة المشرفة بدقة بواسطة مستشعر البوصلة", isEnabled = true),
         AppSectionModel("calendar", "التقويم الهجري والميلادي", "مواقيت الشهر كاملة وأطوار القمر والمناسبات الإسلامية", isEnabled = true),
         AppSectionModel("on_this_day", "في مثل هذا اليوم إسلامياً", "أبرز الأحداث التاريخية والمعارك في تاريخ اليوم", isEnabled = true),
-        AppSectionModel("widgets", "استوديو الويدجت الـ 5", "ويدجت الصلاة والتقويم والسبحة والحديث الشريف", isEnabled = true)
+        AppSectionModel("widgets", "الويدجت الـ 5 المخصصة", "5 ويدجت قابلة للإضافة والحذف والتعديل الكامل", isEnabled = true)
     )
 
     private fun loadSections(): List<AppSectionModel> {
@@ -61,8 +68,8 @@ class CustomContentManager(context: Context) {
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 val id = obj.getString("id")
-                // Exclude removed sections (knowledge and standalone tasbih)
-                if (id == "knowledge" || id == "tasbih") continue
+                // Exclude removed sections (knowledge, standalone tasbih, ghazwat)
+                if (id == "knowledge" || id == "tasbih" || id == "ghazwat") continue
                 list.add(
                     AppSectionModel(
                         id = id,
@@ -602,5 +609,164 @@ class CustomContentManager(context: Context) {
 
     fun resetQAs() {
         saveIslamicQAs(QuestionsDataset.religiousQuestions)
+    }
+
+    // ==========================================
+    // 7 & 8. SAHABA & QURAN STORIES MANAGEMENT
+    // ==========================================
+    private fun loadIslamicStoryList(prefKey: String, defaults: List<IslamicStoryEntry>): List<IslamicStoryEntry> {
+        val jsonStr = prefs.getString(prefKey, null) ?: return defaults
+        return try {
+            val array = JSONArray(jsonStr)
+            val list = mutableListOf<IslamicStoryEntry>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    IslamicStoryEntry(
+                        id = obj.getString("id"),
+                        titleAr = obj.getString("titleAr"),
+                        categoryTagAr = obj.optString("categoryTagAr", ""),
+                        summaryAr = obj.optString("summaryAr", ""),
+                        fullStoryAr = obj.getString("fullStoryAr"),
+                        lessonsAr = obj.optString("lessonsAr", ""),
+                        sourceAr = obj.optString("sourceAr", "")
+                    )
+                )
+            }
+            if (list.isEmpty()) defaults else list
+        } catch (e: Exception) {
+            defaults
+        }
+    }
+
+    private fun saveIslamicStoryList(
+        prefKey: String,
+        flow: MutableStateFlow<List<IslamicStoryEntry>>,
+        list: List<IslamicStoryEntry>
+    ) {
+        val array = JSONArray()
+        list.forEach { item ->
+            val obj = JSONObject()
+            obj.put("id", item.id)
+            obj.put("titleAr", item.titleAr)
+            obj.put("categoryTagAr", item.categoryTagAr)
+            obj.put("summaryAr", item.summaryAr)
+            obj.put("fullStoryAr", item.fullStoryAr)
+            obj.put("lessonsAr", item.lessonsAr)
+            obj.put("sourceAr", item.sourceAr)
+            array.put(obj)
+        }
+        prefs.edit().putString(prefKey, array.toString()).apply()
+        flow.value = list
+    }
+
+    fun addCustomSahabaStory(
+        titleAr: String,
+        categoryTagAr: String,
+        summaryAr: String,
+        fullStoryAr: String,
+        lessonsAr: String,
+        sourceAr: String
+    ) {
+        val cleanStory = fullStoryAr.trim()
+        val entry = IslamicStoryEntry(
+            id = "custom_sahaba_" + UUID.randomUUID().toString().take(8),
+            titleAr = titleAr.trim(),
+            categoryTagAr = categoryTagAr.trim().ifEmpty { "صحابي جليل" },
+            summaryAr = summaryAr.trim().ifEmpty { cleanStory.take(120) },
+            fullStoryAr = cleanStory,
+            lessonsAr = lessonsAr.trim(),
+            sourceAr = sourceAr.trim().ifEmpty { "سير أعلام النبلاء" }
+        )
+        saveIslamicStoryList("custom_sahaba_v1", _sahabaStories, listOf(entry) + _sahabaStories.value)
+    }
+
+    fun updateSahabaStory(
+        id: String,
+        titleAr: String,
+        categoryTagAr: String,
+        summaryAr: String,
+        fullStoryAr: String,
+        lessonsAr: String,
+        sourceAr: String
+    ) {
+        val cleanStory = fullStoryAr.trim()
+        val updated = _sahabaStories.value.map {
+            if (it.id == id) {
+                it.copy(
+                    titleAr = titleAr.trim(),
+                    categoryTagAr = categoryTagAr.trim(),
+                    summaryAr = summaryAr.trim().ifEmpty { cleanStory.take(120) },
+                    fullStoryAr = cleanStory,
+                    lessonsAr = lessonsAr.trim(),
+                    sourceAr = sourceAr.trim()
+                )
+            } else it
+        }
+        saveIslamicStoryList("custom_sahaba_v1", _sahabaStories, updated)
+    }
+
+    fun deleteSahabaStory(id: String) {
+        val updated = _sahabaStories.value.filter { it.id != id }
+        saveIslamicStoryList("custom_sahaba_v1", _sahabaStories, updated)
+    }
+
+    fun resetSahabaStories() {
+        saveIslamicStoryList("custom_sahaba_v1", _sahabaStories, SahabaStoriesData.sahabaStories)
+    }
+
+    fun addCustomQuranStory(
+        titleAr: String,
+        categoryTagAr: String,
+        summaryAr: String,
+        fullStoryAr: String,
+        lessonsAr: String,
+        sourceAr: String
+    ) {
+        val cleanStory = fullStoryAr.trim()
+        val entry = IslamicStoryEntry(
+            id = "custom_quran_" + UUID.randomUUID().toString().take(8),
+            titleAr = titleAr.trim(),
+            categoryTagAr = categoryTagAr.trim().ifEmpty { "قصص القرآن الكريم" },
+            summaryAr = summaryAr.trim().ifEmpty { cleanStory.take(120) },
+            fullStoryAr = cleanStory,
+            lessonsAr = lessonsAr.trim(),
+            sourceAr = sourceAr.trim().ifEmpty { "القرآن الكريم" }
+        )
+        saveIslamicStoryList("custom_quran_stories_v1", _quranStories, listOf(entry) + _quranStories.value)
+    }
+
+    fun updateQuranStory(
+        id: String,
+        titleAr: String,
+        categoryTagAr: String,
+        summaryAr: String,
+        fullStoryAr: String,
+        lessonsAr: String,
+        sourceAr: String
+    ) {
+        val cleanStory = fullStoryAr.trim()
+        val updated = _quranStories.value.map {
+            if (it.id == id) {
+                it.copy(
+                    titleAr = titleAr.trim(),
+                    categoryTagAr = categoryTagAr.trim(),
+                    summaryAr = summaryAr.trim().ifEmpty { cleanStory.take(120) },
+                    fullStoryAr = cleanStory,
+                    lessonsAr = lessonsAr.trim(),
+                    sourceAr = sourceAr.trim()
+                )
+            } else it
+        }
+        saveIslamicStoryList("custom_quran_stories_v1", _quranStories, updated)
+    }
+
+    fun deleteQuranStory(id: String) {
+        val updated = _quranStories.value.filter { it.id != id }
+        saveIslamicStoryList("custom_quran_stories_v1", _quranStories, updated)
+    }
+
+    fun resetQuranStories() {
+        saveIslamicStoryList("custom_quran_stories_v1", _quranStories, QuranStoriesData.quranStories)
     }
 }

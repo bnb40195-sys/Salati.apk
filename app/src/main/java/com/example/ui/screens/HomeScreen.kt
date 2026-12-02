@@ -56,6 +56,8 @@ fun HomeScreen(
     selectedCity: CityLocation,
     weatherInfo: WeatherInfo = WeatherInfo(),
     showWeatherOnHome: Boolean = true,
+    weatherOnlineEnabled: Boolean = true,
+    onToggleWeatherOnline: (Boolean) -> Unit = {},
     salawatAlertVisible: Boolean = false,
     prePrayerMessageVisible: Boolean = false,
     postPrayerReminderVisible: Boolean = false,
@@ -67,7 +69,6 @@ fun HomeScreen(
     onOpenMonthlyCalendar: () -> Unit,
     onOpenOnThisDay: () -> Unit,
     onOpenSunnah: () -> Unit = {},
-    onOpenGhazwat: () -> Unit,
     onOpenAdvancedSettings: () -> Unit,
     onOpenWidgetsStudio: () -> Unit = {},
     onRefreshWeather: () -> Unit = {},
@@ -85,6 +86,10 @@ fun HomeScreen(
     onOpenUnifiedQuranSunnah: () -> Unit = {},
     onOpenCreatorStudio: () -> Unit = {},
     onOpenAlertsAndReminders: () -> Unit = {},
+    onOpenDailyInspiration: () -> Unit = {},
+    onOpenHajjUmrah: () -> Unit = {},
+    onOpenWorldPrayerTimes: () -> Unit = {},
+    onOpenPillarsAndPrayers: (Int) -> Unit = {},
     timeFormat: String = "12h",
     digitType: String = "western",
     onDetectLocationGps: () -> Unit = {},
@@ -95,7 +100,6 @@ fun HomeScreen(
     salawatCustomText: String = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
     modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     var selectedCustomSection by remember { mutableStateOf<AppSectionModel?>(null) }
 
     // Current time ticking state
@@ -474,7 +478,7 @@ fun HomeScreen(
             }
         }
 
-        // Electronic Muezzin Style Temperature & Weather Widget
+        // Temperature & Weather Card (Online/Offline support)
         val showWeatherSection = sections.find { it.id == "weather" }?.isEnabled ?: true
         if (showWeatherSection && showWeatherOnHome) {
             item {
@@ -482,7 +486,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .testTag("muezzin_weather_card"),
+                        .testTag("home_weather_card"),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
@@ -490,7 +494,8 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -542,15 +547,12 @@ fun HomeScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = "${selectedCity.nameAr} • ",
-                                            fontSize = 11.sp,
+                                            text = com.example.data.services.DigitFormatter.format(
+                                                "${selectedCity.nameAr} • رطوبة ${weatherInfo.humidityPercent}% • رياح ${weatherInfo.windSpeedKmh} كم/س",
+                                                digitType
+                                            ),
+                                            fontSize = 10.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = if (weatherInfo.isOnline) "🌐 مباشر (إنترنت)" else "📡 محلي فلكي",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (weatherInfo.isOnline) Color(0xFF10B981) else GoldAccent
                                         )
                                     }
                                 }
@@ -566,17 +568,16 @@ fun HomeScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Refresh,
-                                        contentDescription = "تحديث الطقس",
+                                        contentDescription = "تحديث درجة الحرارة",
                                         tint = GoldAccent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
 
-                                // Temperature Badge
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = GoldAccent.copy(alpha = 0.15f),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f))
+                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -592,6 +593,38 @@ fun HomeScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = com.example.data.services.DigitFormatter.format(
+                                    if (weatherInfo.isOnline) "🌐 مباشر عبر الإنترنت (${weatherInfo.lastUpdated})" else "📡 حساب فلكي محلي بدون إنترنت",
+                                    digitType
+                                ),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (weatherInfo.isOnline) Color(0xFF10B981) else GoldAccent
+                            )
+
+                            Surface(
+                                onClick = { onToggleWeatherOnline(!weatherOnlineEnabled) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                                modifier = Modifier.testTag("home_weather_online_toggle")
+                            ) {
+                                Text(
+                                    text = if (weatherOnlineEnabled) "بالإنترنت: مفعّل" else "بدون نت",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (weatherOnlineEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
                         }
                     }
@@ -730,71 +763,7 @@ fun HomeScreen(
     }
 
 
-        // Post-Prayer Athkar Reminder on Screen Banner (مثل 5 دقائق بعد الصلاة)
-        if (postPrayerReminderVisible) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .testTag("home_post_prayer_reminder_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = EmeraldLight.copy(alpha = 0.15f)),
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, EmeraldLight)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = EmeraldLight.copy(alpha = 0.2f),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = EmeraldLight)
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "تذكير: أذكار ما بعد الصلاة",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldLight
-                                )
-                                Text(
-                                    text = "الموعد: بعد 5 دقائق من الصلاة ($postPrayerAthkarTime) • ألا بذكر الله تطمئن القلوب",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Button(
-                                onClick = onOpenAlertsAndReminders,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldLight),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("رسالة الأذكار كاملة", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            IconButton(onClick = onDismissPostPrayerReminder) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         // Periodic Salawat on Prophet Alert Banner
         if (salawatAlertVisible) {
@@ -845,106 +814,6 @@ fun HomeScreen(
             }
         }
 
-        // Dynamic Application Sections (controlled from Creator Studio)
-        val homeSections = sections.filter {
-            it.isEnabled && it.id != "main_prayer" && it.id != "weather"
-        }
-        if (homeSections.isNotEmpty()) {
-            item {
-                Text(
-                    text = "أقسام التطبيق",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-            items(homeSections, key = { it.id }) { sec ->
-                val targetRoute = sec.routeKey.ifEmpty { sec.id }
-                val secIcon = when (targetRoute) {
-                    "quran" -> Icons.Filled.MenuBook
-                    "qibla" -> Icons.Filled.Explore
-                    "adhan_audio" -> Icons.Filled.NotificationsActive
-                    "athkar_duas" -> Icons.Filled.AutoAwesome
-                    "calendar" -> Icons.Filled.CalendarMonth
-                    "ghazwat" -> Icons.Filled.HistoryEdu
-                    "widgets" -> Icons.Filled.Widgets
-                    "alerts" -> Icons.Filled.Alarm
-                    "prophets" -> Icons.Filled.AutoStories
-                    "questions" -> Icons.Filled.HelpOutline
-                    else -> Icons.Filled.Apps
-                }
-                Card(
-                    onClick = {
-                        when (targetRoute) {
-                            "quran" -> onOpenUnifiedQuranSunnah()
-                            "qibla" -> onNavigateTab(AppTab.QIBLA)
-                            "adhan_audio" -> onOpenUnifiedAdhanReminder()
-                            "athkar_duas" -> onOpenAthkarDuas("post_prayer")
-                            "calendar" -> onOpenMonthlyCalendar()
-                            "ghazwat" -> onOpenGhazwat()
-                            "widgets" -> onOpenWidgetsStudio()
-                            "alerts" -> onOpenAlertsAndReminders()
-                            "prophets" -> onOpenUnifiedProphetsTawbah(0)
-                            "questions" -> onOpenUnifiedQuestions(0)
-                            "on_this_day" -> onOpenMonthlyCalendar()
-                            else -> selectedCustomSection = sec
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("home_section_card_${sec.id}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(secIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-                            }
-                            Column {
-                                Text(
-                                    text = sec.titleAr,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (sec.subtitleAr.isNotBlank()) {
-                                    Text(
-                                        text = sec.subtitleAr,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -961,5 +830,62 @@ fun HomeScreen(
             }
         )
     }
+}
+
+@Composable
+private fun HomeFeatureShortcutTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 9.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

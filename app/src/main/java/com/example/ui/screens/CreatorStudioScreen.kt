@@ -32,12 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import com.example.data.local.EditableAppTexts
+import com.example.data.local.IslamicStoryEntry
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.AppSectionModel
 import com.example.data.models.ProphetStory
 import com.example.data.models.TawbahStory
 import com.example.data.models.WallpaperModel
-import com.example.ui.components.AppColorCustomizerSection
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -54,6 +54,8 @@ fun CreatorStudioScreen(
     customStories: List<TawbahStory> = emptyList(),
     prophetsList: List<ProphetStory> = emptyList(),
     tawbahStoriesList: List<TawbahStory> = emptyList(),
+    sahabaStoriesList: List<IslamicStoryEntry> = emptyList(),
+    quranStoriesList: List<IslamicStoryEntry> = emptyList(),
     adhanAudiosList: List<AdhanAudioModel> = emptyList(),
     sectionsList: List<AppSectionModel> = emptyList(),
     wallpapersList: List<WallpaperModel> = emptyList(),
@@ -65,6 +67,12 @@ fun CreatorStudioScreen(
     onAddProphetStory: ((String, String, String, String, String, String) -> Unit)? = null,
     onUpdateProphetStory: ((String, String, String, String, String, String, String) -> Unit)? = null,
     onDeleteProphetStory: ((String) -> Unit)? = null,
+    onAddSahabaStory: ((String, String, String, String, String, String) -> Unit)? = null,
+    onUpdateSahabaStory: ((String, String, String, String, String, String, String) -> Unit)? = null,
+    onDeleteSahabaStory: ((String) -> Unit)? = null,
+    onAddQuranStory: ((String, String, String, String, String, String) -> Unit)? = null,
+    onUpdateQuranStory: ((String, String, String, String, String, String, String) -> Unit)? = null,
+    onDeleteQuranStory: ((String) -> Unit)? = null,
     onAddSound: ((String, String, String, String) -> Unit)? = null,
     onUpdateSound: ((String, String, String, String, String) -> Unit)? = null,
     onDeleteSound: ((String) -> Unit)? = null,
@@ -114,8 +122,6 @@ fun CreatorStudioScreen(
 
     var selectedAdminTab by remember { mutableStateOf(0) }
     val adminTabs = listOf(
-        "نصوص التطبيق",
-        "ألوان التطبيق",
         "الأقسام وإدارتها",
         "المحتوى والقصص",
         "أصوات الأذان والتنبيهات",
@@ -124,7 +130,7 @@ fun CreatorStudioScreen(
         "بيانات المطور"
     )
 
-    // Sub-tab for stories: 0 -> Tawbah, 1 -> Prophets
+    // Sub-tab for stories: 0 -> Tawbah, 1 -> Prophets, 2 -> Sahaba, 3 -> Quran
     var storiesSubTab by remember { mutableStateOf(0) }
 
     // Add Tawbah Story Dialog
@@ -165,6 +171,25 @@ fun CreatorStudioScreen(
 
     // Delete Prophet Story Dialog
     var prophetToDelete by remember { mutableStateOf<ProphetStory?>(null) }
+
+    // Add / Edit / Delete IslamicStoryEntry (Sahaba or Quran)
+    var showAddIslamicStoryKind by remember { mutableStateOf<String?>(null) } // "sahaba" or "quran"
+    var newIslamicTitle by remember { mutableStateOf("") }
+    var newIslamicCategory by remember { mutableStateOf("") }
+    var newIslamicSummary by remember { mutableStateOf("") }
+    var newIslamicFullStory by remember { mutableStateOf("") }
+    var newIslamicLessons by remember { mutableStateOf("") }
+    var newIslamicSource by remember { mutableStateOf("") }
+
+    var islamicStoryToEdit by remember { mutableStateOf<Pair<String, IslamicStoryEntry>?>(null) }
+    var editIslamicTitle by remember { mutableStateOf("") }
+    var editIslamicCategory by remember { mutableStateOf("") }
+    var editIslamicSummary by remember { mutableStateOf("") }
+    var editIslamicFullStory by remember { mutableStateOf("") }
+    var editIslamicLessons by remember { mutableStateOf("") }
+    var editIslamicSource by remember { mutableStateOf("") }
+
+    var islamicStoryToDelete by remember { mutableStateOf<Pair<String, IslamicStoryEntry>?>(null) }
 
     // Delete Sound Dialog
     var soundToDelete by remember { mutableStateOf<AdhanAudioModel?>(null) }
@@ -401,142 +426,6 @@ fun CreatorStudioScreen(
 
                 when (selectedAdminTab) {
                     0 -> {
-                        // App Texts Editor Tab
-                        var txtAppName by remember(editableAppTexts) { mutableStateOf(editableAppTexts.appNameTitle) }
-                        var txtNextPrayer by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homeNextPrayerLabel) }
-                        var txtPrayersTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homePrayersTitle) }
-                        var txtGreeting by remember(editableAppTexts) { mutableStateOf(editableAppTexts.homeGreetingText) }
-                        var txtQiblaTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.qiblaTitleText) }
-                        var txtAdhanTitle by remember(editableAppTexts) { mutableStateOf(editableAppTexts.adhanHeaderTitle) }
-                        var txtSalawat by remember(salawatText) { mutableStateOf(salawatText) }
-                        var txtPrePrayerDua by remember(prePrayerDuaText) { mutableStateOf(prePrayerDuaText) }
-                        var txtMorning by remember(morningAthkarText) { mutableStateOf(morningAthkarText) }
-                        var txtEvening by remember(eveningAthkarText) { mutableStateOf(eveningAthkarText) }
-                        var txtPostPrayer by remember(postPrayerText) { mutableStateOf(postPrayerText) }
-
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentPadding = PaddingValues(bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item {
-                                Text(
-                                    text = "تعديل نصوص وعبارات التطبيق بالكامل",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "عدّل اسم التطبيق الظاهر في الشاشات، عناوين الأقسام، ونصوص التذكير والأذكار فوراً",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("نصوص الشاشات الرئيسية", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                        OutlinedTextField(value = txtAppName, onValueChange = { txtAppName = it }, label = { Text("اسم التطبيق في الشريط والقائمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtGreeting, onValueChange = { txtGreeting = it }, label = { Text("عبارة الترحيب والذكر بالرئيسية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtNextPrayer, onValueChange = { txtNextPrayer = it }, label = { Text("تسمية بطاقة الصلاة القادمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtPrayersTitle, onValueChange = { txtPrayersTitle = it }, label = { Text("عنوان جدول مواقيت اليوم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtQiblaTitle, onValueChange = { txtQiblaTitle = it }, label = { Text("عنوان شاشة القبلة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtAdhanTitle, onValueChange = { txtAdhanTitle = it }, label = { Text("عنوان شاشة الأذان والتنبيهات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    }
-                                }
-                            }
-
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("نصوص التذكير والأذكار", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                        OutlinedTextField(value = txtSalawat, onValueChange = { txtSalawat = it }, label = { Text("نص تذكير الصلاة على النبي ﷺ") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtPrePrayerDua, onValueChange = { txtPrePrayerDua = it }, label = { Text("دعاء ما قبل الصلاة") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtMorning, onValueChange = { txtMorning = it }, label = { Text("نص أذكار الصباح") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtEvening, onValueChange = { txtEvening = it }, label = { Text("نص أذكار المساء") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                                        OutlinedTextField(value = txtPostPrayer, onValueChange = { txtPostPrayer = it }, label = { Text("نص أذكار ما بعد الصلاة") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                                    }
-                                }
-                            }
-
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = {
-                                            onUpdateEditableTexts(
-                                                EditableAppTexts(
-                                                    appNameTitle = txtAppName,
-                                                    homeNextPrayerLabel = txtNextPrayer,
-                                                    homePrayersTitle = txtPrayersTitle,
-                                                    homeGreetingText = txtGreeting,
-                                                    qiblaTitleText = txtQiblaTitle,
-                                                    adhanHeaderTitle = txtAdhanTitle
-                                                )
-                                            )
-                                            onSaveSalawatText(txtSalawat)
-                                            onSavePrePrayerDuaText(txtPrePrayerDua)
-                                            if (txtMorning.isNotBlank()) onSaveMorningAthkarText(txtMorning)
-                                            if (txtEvening.isNotBlank()) onSaveEveningAthkarText(txtEvening)
-                                            if (txtPostPrayer.isNotBlank()) onSavePostPrayerText(txtPostPrayer)
-                                            Toast.makeText(context, "تم حفظ وتطبيق جميع نصوص التطبيق", Toast.LENGTH_SHORT).show()
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).testTag("creator_save_texts_button")
-                                    ) {
-                                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("حفظ وتطبيق النصوص", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            onResetEditableTexts()
-                                            Toast.makeText(context, "تمت استعادة النصوص الافتراضية", Toast.LENGTH_SHORT).show()
-                                        },
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("افتراضي", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    1 -> {
-                        // App-Wide Colors Tab
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentPadding = PaddingValues(bottom = 80.dp)
-                        ) {
-                            item {
-                                AppColorCustomizerSection(
-                                    activePalette = activeColorPalette,
-                                    savedPalettes = savedColorPalettes,
-                                    onApplyPalette = onApplyColorPalette,
-                                    onSaveCustomPalette = onSaveCustomColorPalette,
-                                    onDeleteCustomPalette = onDeleteCustomColorPalette,
-                                    onResetPalettes = onResetColorPalettes
-                                )
-                            }
-                        }
-                    }
-
-                    2 -> {
                         // Full Sections Management (Add, Edit Title/Subtitle/RouteKey, Move Up/Down, Toggle, Delete, Reset)
                         LazyColumn(
                             modifier = Modifier
@@ -668,8 +557,8 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    3 -> {
-                        // Content & Stories Management (Tawbah & Prophets with Editing & Deletion)
+                    1 -> {
+                        // Content & Stories Management (Tawbah, Prophets, Sahaba & Quran with Editing & Deletion)
                         val displayedTawbah = remember(tawbahStoriesList, customStories) {
                             if (tawbahStoriesList.isNotEmpty()) tawbahStoriesList else customStories
                         }
@@ -680,7 +569,6 @@ fun CreatorStudioScreen(
                             contentPadding = PaddingValues(bottom = 80.dp)
                         ) {
                             item {
-                                // Content summary stats
                                 Text(
                                     text = "إدارة وتعديل المحتوى والقصص",
                                     fontSize = 16.sp,
@@ -694,35 +582,61 @@ fun CreatorStudioScreen(
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Card(
-                                        modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Text("قصص التوبة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("${displayedTawbah.size} قصة", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                                        Card(
+                                            modifier = Modifier.weight(1f),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("قصص التوبة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${displayedTawbah.size} قصة", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                                            }
+                                        }
+                                        Card(
+                                            modifier = Modifier.weight(1f),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("قصص الأنبياء", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${prophetsList.size} نبياً", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                            }
                                         }
                                     }
-                                    Card(
-                                        modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Text("قصص الأنبياء", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("${prophetsList.size} نبياً", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                        Card(
+                                            modifier = Modifier.weight(1f),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("قصص الصحابة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${sahabaStoriesList.size} قصة", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF5FA8F5))
+                                            }
+                                        }
+                                        Card(
+                                            modifier = Modifier.weight(1f),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text("قصص القرآن", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("${quranStoriesList.size} قصة", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                                            }
                                         }
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Sub Tabs for Stories
-                                TabRow(
+                                // Sub Tabs for all 4 Story Categories
+                                ScrollableTabRow(
                                     selectedTabIndex = storiesSubTab,
+                                    edgePadding = 6.dp,
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                     contentColor = GoldAccent,
                                     modifier = Modifier
@@ -741,6 +655,18 @@ fun CreatorStudioScreen(
                                         text = { Text("قصص الأنبياء (${prophetsList.size})", fontSize = 12.sp, fontWeight = if (storiesSubTab == 1) FontWeight.Bold else FontWeight.Normal) },
                                         icon = { Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     )
+                                    Tab(
+                                        selected = storiesSubTab == 2,
+                                        onClick = { storiesSubTab = 2 },
+                                        text = { Text("قصص الصحابة (${sahabaStoriesList.size})", fontSize = 12.sp, fontWeight = if (storiesSubTab == 2) FontWeight.Bold else FontWeight.Normal) },
+                                        icon = { Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    )
+                                    Tab(
+                                        selected = storiesSubTab == 3,
+                                        onClick = { storiesSubTab = 3 },
+                                        text = { Text("قصص القرآن (${quranStoriesList.size})", fontSize = 12.sp, fontWeight = if (storiesSubTab == 3) FontWeight.Bold else FontWeight.Normal) },
+                                        icon = { Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -751,125 +677,246 @@ fun CreatorStudioScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (storiesSubTab == 0) "قائمة قصص التوبة وسير التائبين" else "قائمة قصص وسير الأنبياء",
+                                        text = when (storiesSubTab) {
+                                            0 -> "قائمة قصص التوبة وسير التائبين"
+                                            1 -> "قائمة قصص وسير الأنبياء"
+                                            2 -> "قائمة قصص الصحابة رضي الله عنهم"
+                                            else -> "قائمة قصص القرآن الكريم"
+                                        },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = GoldAccent
+                                        color = GoldAccent,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Button(
                                         onClick = {
-                                            if (storiesSubTab == 0) showAddStoryDialog = true
-                                            else showAddProphetDialog = true
+                                            when (storiesSubTab) {
+                                                0 -> showAddStoryDialog = true
+                                                1 -> showAddProphetDialog = true
+                                                2 -> showAddIslamicStoryKind = "sahaba"
+                                                else -> showAddIslamicStoryKind = "quran"
+                                            }
                                         },
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
                                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (storiesSubTab == 0) "إضافة قصة توبة" else "إضافة قصة نبي", fontSize = 11.sp)
+                                        Text(
+                                            when (storiesSubTab) {
+                                                0 -> "إضافة قصة توبة"
+                                                1 -> "إضافة قصة نبي"
+                                                2 -> "إضافة قصة صحابي"
+                                                else -> "إضافة قصة قرآنية"
+                                            },
+                                            fontSize = 11.sp
+                                        )
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                             }
 
-                            if (storiesSubTab == 0) {
-                                // Tawbah Stories List
-                                items(displayedTawbah, key = { it.id }) { story ->
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                    ) {
-                                        Column(modifier = Modifier.padding(14.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(text = story.titleAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                                                    Text(text = "صاحب القصة: ${story.personAr}", fontSize = 11.sp, color = GoldAccent)
-                                                }
+                            when (storiesSubTab) {
+                                0 -> {
+                                    items(displayedTawbah, key = { it.id }) { story ->
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(text = story.titleAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                        Text(text = "صاحب القصة: ${story.personAr}", fontSize = 11.sp, color = GoldAccent)
+                                                    }
 
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    // Edit button
-                                                    IconButton(
-                                                        onClick = {
-                                                            storyToEdit = story
-                                                            editStoryTitle = story.titleAr
-                                                            editStoryPerson = story.personAr
-                                                            editStoryDetails = story.detailsAr
-                                                            editStorySource = story.sourceAr
-                                                            editStoryMoral = story.moralLesson
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                storyToEdit = story
+                                                                editStoryTitle = story.titleAr
+                                                                editStoryPerson = story.personAr
+                                                                editStoryDetails = story.detailsAr
+                                                                editStorySource = story.sourceAr
+                                                                editStoryMoral = story.moralLesson
+                                                            }
+                                                        ) {
+                                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل القصة", tint = EmeraldLight, modifier = Modifier.size(20.dp))
                                                         }
-                                                    ) {
-                                                        Icon(Icons.Filled.Edit, contentDescription = "تعديل القصة", tint = EmeraldLight, modifier = Modifier.size(20.dp))
-                                                    }
 
-                                                    // Delete button
-                                                    IconButton(onClick = { storyToDelete = story }) {
-                                                        Icon(Icons.Filled.Delete, contentDescription = "حذف القصة", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        IconButton(onClick = { storyToDelete = story }) {
+                                                            Icon(Icons.Filled.Delete, contentDescription = "حذف القصة", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        }
                                                     }
                                                 }
-                                            }
 
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(text = story.detailsAr, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-
-                                            if (story.moralLesson.isNotBlank()) {
                                                 Spacer(modifier = Modifier.height(4.dp))
-                                                Text(text = "العبرة: ${story.moralLesson}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                                Text(text = story.detailsAr, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+
+                                                if (story.moralLesson.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(text = "العبرة: ${story.moralLesson}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            } else {
-                                // Prophet Stories List
-                                items(prophetsList, key = { it.id }) { prophet ->
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                    ) {
-                                        Column(modifier = Modifier.padding(14.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(text = prophet.nameAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GoldAccent)
-                                                    Text(text = prophet.titleAr, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                                }
+                                1 -> {
+                                    items(prophetsList, key = { it.id }) { prophet ->
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(text = prophet.nameAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GoldAccent)
+                                                        Text(text = prophet.titleAr, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                    }
 
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    // Edit button
-                                                    IconButton(
-                                                        onClick = {
-                                                            prophetToEdit = prophet
-                                                            editProphetName = prophet.nameAr
-                                                            editProphetTitle = prophet.titleAr
-                                                            editProphetSummary = prophet.summaryAr
-                                                            editProphetFullStory = prophet.fullStoryAr
-                                                            editProphetMiracles = prophet.miraclesAr
-                                                            editProphetLessons = prophet.keyLessons
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                prophetToEdit = prophet
+                                                                editProphetName = prophet.nameAr
+                                                                editProphetTitle = prophet.titleAr
+                                                                editProphetSummary = prophet.summaryAr
+                                                                editProphetFullStory = prophet.fullStoryAr
+                                                                editProphetMiracles = prophet.miraclesAr
+                                                                editProphetLessons = prophet.keyLessons
+                                                            }
+                                                        ) {
+                                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل القصة", tint = EmeraldLight, modifier = Modifier.size(20.dp))
                                                         }
-                                                    ) {
-                                                        Icon(Icons.Filled.Edit, contentDescription = "تعديل القصة", tint = EmeraldLight, modifier = Modifier.size(20.dp))
-                                                    }
 
-                                                    // Delete button
-                                                    IconButton(onClick = { prophetToDelete = prophet }) {
-                                                        Icon(Icons.Filled.Delete, contentDescription = "حذف القصة", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        IconButton(onClick = { prophetToDelete = prophet }) {
+                                                            Icon(Icons.Filled.Delete, contentDescription = "حذف القصة", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        }
                                                     }
                                                 }
-                                            }
 
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(text = prophet.summaryAr.ifEmpty { prophet.fullStoryAr.take(120) + "..." }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(text = prophet.summaryAr.ifEmpty { prophet.fullStoryAr.take(120) + "..." }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            }
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    items(sahabaStoriesList, key = { it.id }) { entry ->
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(text = entry.titleAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                        if (entry.categoryTagAr.isNotBlank()) {
+                                                            Text(text = entry.categoryTagAr, fontSize = 11.sp, color = Color(0xFF5FA8F5))
+                                                        }
+                                                    }
+
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                islamicStoryToEdit = "sahaba" to entry
+                                                                editIslamicTitle = entry.titleAr
+                                                                editIslamicCategory = entry.categoryTagAr
+                                                                editIslamicSummary = entry.summaryAr
+                                                                editIslamicFullStory = entry.fullStoryAr
+                                                                editIslamicLessons = entry.lessonsAr
+                                                                editIslamicSource = entry.sourceAr
+                                                            },
+                                                            modifier = Modifier.testTag("edit_sahaba_${entry.id}")
+                                                        ) {
+                                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل قصة الصحابي", tint = EmeraldLight, modifier = Modifier.size(20.dp))
+                                                        }
+
+                                                        IconButton(
+                                                            onClick = { islamicStoryToDelete = "sahaba" to entry },
+                                                            modifier = Modifier.testTag("delete_sahaba_${entry.id}")
+                                                        ) {
+                                                            Icon(Icons.Filled.Delete, contentDescription = "حذف قصة الصحابي", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        }
+                                                    }
+                                                }
+
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(text = entry.summaryAr.ifBlank { entry.fullStoryAr }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            }
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    items(quranStoriesList, key = { it.id }) { entry ->
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(text = entry.titleAr, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                        if (entry.categoryTagAr.isNotBlank()) {
+                                                            Text(text = entry.categoryTagAr, fontSize = 11.sp, color = GoldAccent)
+                                                        }
+                                                    }
+
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                islamicStoryToEdit = "quran" to entry
+                                                                editIslamicTitle = entry.titleAr
+                                                                editIslamicCategory = entry.categoryTagAr
+                                                                editIslamicSummary = entry.summaryAr
+                                                                editIslamicFullStory = entry.fullStoryAr
+                                                                editIslamicLessons = entry.lessonsAr
+                                                                editIslamicSource = entry.sourceAr
+                                                            },
+                                                            modifier = Modifier.testTag("edit_quran_${entry.id}")
+                                                        ) {
+                                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل القصة القرآنية", tint = EmeraldLight, modifier = Modifier.size(20.dp))
+                                                        }
+
+                                                        IconButton(
+                                                            onClick = { islamicStoryToDelete = "quran" to entry },
+                                                            modifier = Modifier.testTag("delete_quran_${entry.id}")
+                                                        ) {
+                                                            Icon(Icons.Filled.Delete, contentDescription = "حذف القصة القرآنية", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                        }
+                                                    }
+                                                }
+
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(text = entry.summaryAr.ifBlank { entry.fullStoryAr }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            }
                                         }
                                     }
                                 }
@@ -877,7 +924,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    4 -> {
+                    2 -> {
                         // Adhan & Reminder Sounds Management with Full Deletion and Custom Addition
                         LazyColumn(
                             modifier = Modifier
@@ -1006,7 +1053,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    5 -> {
+                    3 -> {
                         // Wallpapers Management with Deletion support
                         LazyColumn(
                             modifier = Modifier
@@ -1109,7 +1156,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    6 -> {
+                    4 -> {
                         // Full Widget Studio & 5 Widgets Management
                         LazyColumn(
                             modifier = Modifier
@@ -1215,7 +1262,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    7 -> {
+                    5 -> {
                         // Developer Account & Preferences
                         LazyColumn(
                             modifier = Modifier
@@ -1812,7 +1859,6 @@ fun CreatorStudioScreen(
         "adhan_audio" to "الأذان والتنبيهات",
         "athkar_duas" to "الأذكار والأدعية",
         "calendar" to "التقويم الهجري",
-        "ghazwat" to "غزوات النبي ﷺ",
         "widgets" to "استوديو الويدجت",
         "alerts" to "مركز التنبيهات",
         "prophets" to "قصص الأنبياء والتوبة",
@@ -1953,6 +1999,223 @@ fun CreatorStudioScreen(
             },
             dismissButton = {
                 TextButton(onClick = { sectionToDelete = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    // Add Sahaba / Quran Story Dialog
+    if (showAddIslamicStoryKind != null) {
+        val isSahaba = showAddIslamicStoryKind == "sahaba"
+        AlertDialog(
+            onDismissRequest = { showAddIslamicStoryKind = null },
+            title = {
+                Text(
+                    text = if (isSahaba) "إضافة قصة صحابي جديدة" else "إضافة قصة قرآنية جديدة",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = GoldAccent
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newIslamicTitle,
+                        onValueChange = { newIslamicTitle = it },
+                        label = { Text("عنوان القصة") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newIslamicCategory,
+                        onValueChange = { newIslamicCategory = it },
+                        label = { Text(if (isSahaba) "الصفة أو اللقب" else "السورة أو الآيات") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newIslamicSummary,
+                        onValueChange = { newIslamicSummary = it },
+                        label = { Text("ملخص مختصر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newIslamicFullStory,
+                        onValueChange = { newIslamicFullStory = it },
+                        label = { Text("تفاصيل القصة كاملة") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6
+                    )
+                    OutlinedTextField(
+                        value = newIslamicLessons,
+                        onValueChange = { newIslamicLessons = it },
+                        label = { Text("الدروس والعبر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newIslamicSource,
+                        onValueChange = { newIslamicSource = it },
+                        label = { Text("المصدر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newIslamicTitle.isNotBlank() && newIslamicFullStory.isNotBlank()) {
+                            if (isSahaba) {
+                                onAddSahabaStory?.invoke(
+                                    newIslamicTitle,
+                                    newIslamicCategory,
+                                    newIslamicSummary,
+                                    newIslamicFullStory,
+                                    newIslamicLessons,
+                                    newIslamicSource
+                                )
+                            } else {
+                                onAddQuranStory?.invoke(
+                                    newIslamicTitle,
+                                    newIslamicCategory,
+                                    newIslamicSummary,
+                                    newIslamicFullStory,
+                                    newIslamicLessons,
+                                    newIslamicSource
+                                )
+                            }
+                            newIslamicTitle = ""
+                            newIslamicCategory = ""
+                            newIslamicSummary = ""
+                            newIslamicFullStory = ""
+                            newIslamicLessons = ""
+                            newIslamicSource = ""
+                            showAddIslamicStoryKind = null
+                        }
+                    }
+                ) {
+                    Text("إضافة")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddIslamicStoryKind = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    // Edit Sahaba / Quran Story Dialog
+    if (islamicStoryToEdit != null) {
+        val (kind, entry) = islamicStoryToEdit!!
+        val isSahaba = kind == "sahaba"
+        AlertDialog(
+            onDismissRequest = { islamicStoryToEdit = null },
+            title = {
+                Text(
+                    text = if (isSahaba) "تعديل قصة الصحابي" else "تعديل القصة القرآنية",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = EmeraldLight
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editIslamicTitle,
+                        onValueChange = { editIslamicTitle = it },
+                        label = { Text("عنوان القصة") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editIslamicCategory,
+                        onValueChange = { editIslamicCategory = it },
+                        label = { Text(if (isSahaba) "الصفة أو اللقب" else "السورة أو الآيات") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editIslamicSummary,
+                        onValueChange = { editIslamicSummary = it },
+                        label = { Text("ملخص مختصر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editIslamicFullStory,
+                        onValueChange = { editIslamicFullStory = it },
+                        label = { Text("تفاصيل القصة كاملة") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6
+                    )
+                    OutlinedTextField(
+                        value = editIslamicLessons,
+                        onValueChange = { editIslamicLessons = it },
+                        label = { Text("الدروس والعبر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editIslamicSource,
+                        onValueChange = { editIslamicSource = it },
+                        label = { Text("المصدر") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editIslamicTitle.isNotBlank() && editIslamicFullStory.isNotBlank()) {
+                            if (isSahaba) {
+                                onUpdateSahabaStory?.invoke(
+                                    entry.id,
+                                    editIslamicTitle,
+                                    editIslamicCategory,
+                                    editIslamicSummary,
+                                    editIslamicFullStory,
+                                    editIslamicLessons,
+                                    editIslamicSource
+                                )
+                            } else {
+                                onUpdateQuranStory?.invoke(
+                                    entry.id,
+                                    editIslamicTitle,
+                                    editIslamicCategory,
+                                    editIslamicSummary,
+                                    editIslamicFullStory,
+                                    editIslamicLessons,
+                                    editIslamicSource
+                                )
+                            }
+                            islamicStoryToEdit = null
+                        }
+                    }
+                ) {
+                    Text("حفظ التعديلات")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { islamicStoryToEdit = null }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    // Confirm Delete Sahaba / Quran Story Dialog
+    if (islamicStoryToDelete != null) {
+        val (kind, entry) = islamicStoryToDelete!!
+        val isSahaba = kind == "sahaba"
+        AlertDialog(
+            onDismissRequest = { islamicStoryToDelete = null },
+            title = { Text("تأكيد حذف القصة", fontWeight = FontWeight.Bold) },
+            text = { Text("هل أنت متأكد من حذف \"${entry.titleAr}\" نهائياً؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (isSahaba) onDeleteSahabaStory?.invoke(entry.id)
+                        else onDeleteQuranStory?.invoke(entry.id)
+                        islamicStoryToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("حذف")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { islamicStoryToDelete = null }) { Text("إلغاء") }
             }
         )
     }
