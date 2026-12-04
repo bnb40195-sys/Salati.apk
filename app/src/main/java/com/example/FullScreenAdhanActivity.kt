@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.AppPreferences
 import com.example.data.local.CustomContentManager
+import com.example.data.models.PrayerType
 import com.example.data.services.AudioPlayerManager
 import com.example.data.services.DigitFormatter
 import com.example.ui.theme.GoldAccent
@@ -70,8 +71,18 @@ class FullScreenAdhanActivity : ComponentActivity() {
         val digitType = appPreferences.digitType.value
         val activePalette = appPreferences.activeColorPalette.value
 
+        val prayerTypeExtra = intent.getStringExtra("prayer_type")
+        val resolvedPrayerType = PrayerType.values().firstOrNull { it.name == prayerTypeExtra }
+            ?: PrayerType.values().firstOrNull { prayerName.contains(it.arName) }
         val selectedMuadhinId = appPreferences.selectedMuadhin.value
-        val adhanAudio = customContentManager.adhanAudios.value.find { it.id == selectedMuadhinId }
+        val perPrayerSoundId = resolvedPrayerType?.let { appPreferences.getPrayerAdhanSound(it) }
+        val effectiveSoundId = if (perPrayerSoundId.isNullOrBlank() || perPrayerSoundId == "default") {
+            selectedMuadhinId
+        } else {
+            perPrayerSoundId
+        }
+        val adhanAudio = customContentManager.adhanAudios.value.find { it.id == effectiveSoundId }
+            ?: customContentManager.adhanAudios.value.find { it.id == selectedMuadhinId }
             ?: customContentManager.adhanAudios.value.firstOrNull()
 
         setContent {

@@ -37,6 +37,7 @@ object IslamicDataset {
 
     val qaris = listOf(
         Qari("alafasy", "مشاري راشد العفاسي", "Mishary Rashid Alafasy", "https://server8.mp3quran.net/afs/"),
+        Qari("abdelaziz_suhaim", "عبد العزيز سحيم", "Abdulaziz Suhaim", "https://server16.mp3quran.net/a_sihim/Rewayat-Warsh-A-n-Nafi/", "warsh"),
         Qari("sudais", "عبد الرحمن السديس", "Abdurrahman As-Sudais", "https://server11.mp3quran.net/sds/"),
         Qari("yasser_dossari", "ياسر الدوسري", "Yasser Al-Dossari", "https://server11.mp3quran.net/yasser/"),
         Qari("maher", "ماهر المعيقلي", "Maher Al-Muaiqly", "https://server12.mp3quran.net/maher/"),

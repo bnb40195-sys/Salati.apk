@@ -41,6 +41,10 @@
             android:theme="@style/Theme.MyApplication" />
 
         <receiver
+            android:name="com.example.data.services.AdhanReminderStopReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="com.example.widget.PrayerAppWidgetProvider"
             android:exported="true"
             android:label="ويدجت مواقيت الصلاة (ديني)">

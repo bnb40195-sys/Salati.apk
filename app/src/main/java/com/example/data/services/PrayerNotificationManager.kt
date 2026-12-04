@@ -24,7 +24,9 @@ class PrayerNotificationManager(private val context: Context) {
         const val NOTIFICATION_ID_SALAWAT = 1001
         const val NOTIFICATION_ID_ONGOING = 1002
         const val NOTIFICATION_ID_CENTER = 1003
+        const val NOTIFICATION_ID_ADHAN_REMINDER = 1004
         const val NOTIFICATION_ID_ADHAN_FULLSCREEN = 1005
+        const val ACTION_STOP_ADHAN_REMINDER = "com.example.ACTION_STOP_ADHAN_REMINDER"
     }
 
     init {
@@ -250,6 +252,16 @@ class PrayerNotificationManager(private val context: Context) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val stopIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
+                action = ACTION_STOP_ADHAN_REMINDER
+            }
+            val stopPendingIntent = PendingIntent.getBroadcast(
+                context,
+                NOTIFICATION_ID_ADHAN_REMINDER,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
             val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
@@ -258,8 +270,16 @@ class PrayerNotificationManager(private val context: Context) {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
+                .addAction(android.R.drawable.ic_media_pause, "إيقاف تذكير الأذان", stopPendingIntent)
 
-            notificationManager.notify(1004, builder.build())
+            notificationManager.notify(NOTIFICATION_ID_ADHAN_REMINDER, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun cancelAdhanReminderNotification() {
+        try {
+            notificationManager.cancel(NOTIFICATION_ID_ADHAN_REMINDER)
         } catch (_: Exception) {
         }
     }

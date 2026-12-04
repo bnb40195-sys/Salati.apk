@@ -79,8 +79,7 @@ fun AppNavigationDrawer(
             DrawerItemDef(DrawerDestination.HOME, "الرئيسية", Icons.Filled.Home),
             DrawerItemDef(DrawerDestination.ADHAN_AND_REMINDER, "قسم الأذان والمواقيت", Icons.Filled.NotificationsActive, "النداء"),
             DrawerItemDef(DrawerDestination.PRAYER_REMINDER, "قسم تنبيه وتذكير", Icons.Filled.Alarm, "منبهات وتذكير"),
-            DrawerItemDef(DrawerDestination.ATHKAR_DUAS, "الأذكار والأدعية الشاملة (جهتان وعداد)", Icons.Filled.AutoAwesome, "شامل"),
-            DrawerItemDef(DrawerDestination.HAJJ_UMRAH, "دليل الحج والعمرة", Icons.Filled.Mosque, "مناسك"),
+            DrawerItemDef(DrawerDestination.ATHKAR_DUAS, "الأذكار والأدعية والحج والعمرة", Icons.Filled.AutoAwesome, "شامل"),
             DrawerItemDef(
                 DrawerDestination.WORLD_PRAYER_TIMES,
                 "أوقات الصلاة العالمية",
@@ -108,9 +107,9 @@ fun AppNavigationDrawer(
             ),
             DrawerItemDef(
                 DrawerDestination.PILLARS_AND_PRAYERS,
-                "تعريف الصلوات وأركان الإسلام",
+                "قسم معلومات إسلامي",
                 Icons.Filled.MenuBook,
-                "فقه"
+                "معلومات"
             ),
             DrawerItemDef(
                 DrawerDestination.QUESTIONS_RELIGIOUS_AND_GENERAL,

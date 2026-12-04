@@ -244,6 +244,12 @@ fun SubScreenDispatcher(
             val postPrayerCustomText by appPreferences.postPrayerCustomText.collectAsStateWithLifecycle()
             val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
             val savedColorPalettes by appPreferences.savedColorPalettes.collectAsStateWithLifecycle()
+            val adhkarItemsList by customContentManager.adhkarItems.collectAsStateWithLifecycle()
+            val prayerDefinitionsList by customContentManager.prayerDefinitions.collectAsStateWithLifecycle()
+            val islamPillarsList by customContentManager.islamPillars.collectAsStateWithLifecycle()
+            val imanPillarsList by customContentManager.imanPillars.collectAsStateWithLifecycle()
+            val ruqyahItemsList by customContentManager.ruqyahItems.collectAsStateWithLifecycle()
+            val qarisList by customContentManager.qaris.collectAsStateWithLifecycle()
 
             CreatorStudioScreen(
                 developerEmail = developerEmail,
@@ -364,6 +370,23 @@ fun SubScreenDispatcher(
                     customContentManager.moveSection(id, moveUp)
                 },
                 onOpenWidgetsStudio = { onNavigateSubScreen(SubScreen.WIDGETS_STUDIO) },
+                customContentManager = customContentManager,
+                adhkarItemsList = adhkarItemsList,
+                prayerDefinitionsList = prayerDefinitionsList,
+                islamPillarsList = islamPillarsList,
+                imanPillarsList = imanPillarsList,
+                ruqyahItemsList = ruqyahItemsList,
+                qarisList = qarisList,
+                onPlayQariSample = { qari ->
+                    if (playbackState.isPlaying) {
+                        audioPlayerManager.stopAudio()
+                    } else {
+                        scope.launch {
+                            val url = repository.resolveQariSurahAudioUrl(qari, 1)
+                            audioPlayerManager.playAudio(url, "سورة الفاتحة", qari.nameAr)
+                        }
+                    }
+                },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -420,8 +443,12 @@ fun SubScreenDispatcher(
             val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
             val sleepAthkarReminder by appPreferences.sleepAthkarReminder.collectAsStateWithLifecycle()
             val sleepAthkarTime by appPreferences.sleepAthkarTime.collectAsStateWithLifecycle()
+            val sleepAthkarCustomText by appPreferences.sleepAthkarCustomText.collectAsStateWithLifecycle()
             val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
             val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
+            val wakeupAthkarCustomText by appPreferences.wakeupAthkarCustomText.collectAsStateWithLifecycle()
+            val isAdhanReminderPlaying by smartVoiceManager.isAdhanReminderPlaying.collectAsStateWithLifecycle()
+            val activeAdhanReminderSoundId by smartVoiceManager.activeAdhanReminderSoundId.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -541,9 +568,20 @@ fun SubScreenDispatcher(
                 adhanReminderSoundId = adhanReminderSoundId,
                 onUpdateAdhanReminder = { enabled, soundId ->
                     appPreferences.setAdhanReminderSettings(enabled, soundId)
+                    if (!enabled) {
+                        smartVoiceManager.stopAdhanReminderSound()
+                        managers.prayerNotificationManager.cancelAdhanReminderNotification()
+                    }
                 },
                 onPlayAdhanReminderTest = { soundId ->
                     smartVoiceManager.playAdhanReminderSound(soundId)
+                },
+                isAdhanReminderPlaying = isAdhanReminderPlaying,
+                activeAdhanReminderSoundId = activeAdhanReminderSoundId,
+                onStopAdhanReminder = {
+                    smartVoiceManager.stopAdhanReminderSound()
+                    audioPlayerManager.stopAudio()
+                    managers.prayerNotificationManager.cancelAdhanReminderNotification()
                 },
                 digitType = digitType,
                 adhanNotificationMode = adhanNotificationMode,
@@ -552,9 +590,13 @@ fun SubScreenDispatcher(
                 sleepAthkarReminder = sleepAthkarReminder,
                 sleepAthkarTime = sleepAthkarTime,
                 onUpdateSleepAthkar = { en, time -> appPreferences.setSleepAthkarSettings(en, time) },
+                sleepAthkarCustomText = sleepAthkarCustomText,
+                onUpdateSleepAthkarCustomText = { appPreferences.setSleepAthkarCustomText(it) },
                 wakeupAthkarReminder = wakeupAthkarReminder,
                 wakeupAthkarTime = wakeupAthkarTime,
                 onUpdateWakeupAthkar = { en, time -> appPreferences.setWakeupAthkarSettings(en, time) },
+                wakeupAthkarCustomText = wakeupAthkarCustomText,
+                onUpdateWakeupAthkarCustomText = { appPreferences.setWakeupAthkarCustomText(it) },
                 headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
@@ -577,31 +619,38 @@ fun SubScreenDispatcher(
             val isSmartSpeaking by smartVoiceManager.isSpeaking.collectAsStateWithLifecycle()
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             val quranReaderMode by appPreferences.quranReaderMode.collectAsStateWithLifecycle()
+            val managedQaris by customContentManager.qaris.collectAsStateWithLifecycle()
 
-            val allQaris = remember(selectedRiwayahId) {
-                repository.getQarisForRiwayah(selectedRiwayahId).ifEmpty {
-                    repository.getQaris()
+            val activeRiwayahQaris = remember(selectedRiwayahId, managedQaris) {
+                val filtered = managedQaris.filter { q ->
+                    q.riwayahId.equals(selectedRiwayahId, ignoreCase = true) ||
+                        q.riwayahId.equals("all", ignoreCase = true) ||
+                        (selectedRiwayahId.equals("hafs", ignoreCase = true) && q.id == "abdelaziz_suhaim")
                 }
+                filtered.ifEmpty { managedQaris.ifEmpty { repository.getQaris() } }
             }
-            val currentQari = remember(allQaris, selectedQariId) {
-                allQaris.find { it.id == selectedQariId } ?: allQaris.first()
+            val currentQari = remember(managedQaris, activeRiwayahQaris, selectedQariId) {
+                managedQaris.find { it.id == selectedQariId }
+                    ?: activeRiwayahQaris.firstOrNull()
+                    ?: repository.getQaris().first()
             }
 
             UnifiedQuranSunnahScreen(
                 surahs = repository.getSurahs(),
-                qaris = allQaris,
+                qaris = activeRiwayahQaris,
                 selectedQari = currentQari,
                 playbackState = playbackState,
                 lastReadSurahNumber = lastReadSurah,
                 onSelectQari = { qari -> appPreferences.setSelectedQariId(qari.id) },
                 onPlaySurah = { surah, qari ->
-                    val formattedNum = String.format(Locale.US, "%03d", surah.number)
-                    val audioUrl = "${qari.serverUrl}$formattedNum.mp3"
-                    audioPlayerManager.playAudio(
-                        url = audioUrl,
-                        title = "سورة ${surah.nameAr}",
-                        subtitle = qari.nameAr
-                    )
+                    scope.launch {
+                        val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
+                        audioPlayerManager.playAudio(
+                            url = audioUrl,
+                            title = "سورة ${surah.nameAr}",
+                            subtitle = qari.nameAr
+                        )
+                    }
                 },
                 onTogglePlayPause = { audioPlayerManager.togglePlayPause() },
                 onStopAudio = { audioPlayerManager.stopAudio() },
@@ -619,7 +668,9 @@ fun SubScreenDispatcher(
                 selectedRiwayahId = selectedRiwayahId,
                 onSelectRiwayah = { riwayahId ->
                     appPreferences.setSelectedRiwayahId(riwayahId)
-                    val qarisForRiwayah = repository.getQarisForRiwayah(riwayahId)
+                    val qarisForRiwayah = managedQaris.filter {
+                        it.riwayahId.equals(riwayahId, ignoreCase = true) || it.riwayahId.equals("all", ignoreCase = true)
+                    }
                     if (qarisForRiwayah.isNotEmpty()) {
                         appPreferences.setSelectedQariId(qarisForRiwayah.first().id)
                     }
@@ -638,6 +689,18 @@ fun SubScreenDispatcher(
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
                 onPlayAudio = { url, title, sub -> audioPlayerManager.playAudio(url, title, sub) },
+                allQaris = managedQaris,
+                onPlaySmartQariAudio = { surah, ayah, qari ->
+                    scope.launch {
+                        val audioUrl = repository.resolveSmartRecitationAudioUrl(qari, surah.number, ayah.numberInSurah)
+                        audioPlayerManager.playAudio(
+                            url = audioUrl,
+                            title = "سورة ${surah.nameAr} - آية ${ayah.numberInSurah}",
+                            subtitle = "بصوت ${qari.nameAr}",
+                            onFallback = { smartVoiceManager.speakDhikr(ayah.textAr) }
+                        )
+                    }
+                },
                 onOpenDrawer = onOpenDrawer,
                 onBack = { onNavigateSubScreen(null) },
                 onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },
@@ -744,10 +807,23 @@ fun SubScreenDispatcher(
 
         SubScreen.ATHKAR_DUAS -> {
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val hajjReadSteps by appPreferences.hajjReadSteps.collectAsStateWithLifecycle()
+            val umrahReadSteps by appPreferences.umrahReadSteps.collectAsStateWithLifecycle()
+            val lastHajjStep by appPreferences.lastHajjStep.collectAsStateWithLifecycle()
+            val lastUmrahStep by appPreferences.lastUmrahStep.collectAsStateWithLifecycle()
+            val lastGuideType by appPreferences.lastGuideType.collectAsStateWithLifecycle()
+            val adhkarList by customContentManager.adhkarItems.collectAsStateWithLifecycle()
             AthkarDuasScreen(
-                adhkarList = repository.getAdhkar(),
+                adhkarList = adhkarList,
                 initialCategory = initialAthkarCat,
                 digitType = digitType,
+                hajjReadSteps = hajjReadSteps,
+                umrahReadSteps = umrahReadSteps,
+                lastHajjStep = lastHajjStep,
+                lastUmrahStep = lastUmrahStep,
+                lastGuideType = lastGuideType,
+                onMarkHajjStepRead = { appPreferences.markHajjStepRead(it) },
+                onMarkUmrahStepRead = { appPreferences.markUmrahStepRead(it) },
                 onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateSubScreen(null) },
@@ -813,6 +889,36 @@ fun SubScreenDispatcher(
             val quoteTime by appPreferences.dailyQuoteTime.collectAsStateWithLifecycle()
             val wisdomTime by appPreferences.dailyWisdomTime.collectAsStateWithLifecycle()
             val hadithTime by appPreferences.dailyHadithTime.collectAsStateWithLifecycle()
+            val specialOccasions by appPreferences.specialOccasions.collectAsStateWithLifecycle()
+            val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
+
+            val playAlertSound: (String) -> Unit = { soundId ->
+                when {
+                    soundId.startsWith("adhan_reminder_") -> smartVoiceManager.playAdhanReminderSound(soundId)
+                    soundId in setOf(
+                        "tts_calm",
+                        "tts_reverent",
+                        "voice_haram_makkah",
+                        "voice_madinah_nabawi",
+                        "chime_gentle",
+                        "chime_madinah"
+                    ) -> smartVoiceManager.playSalawatReminder(soundId)
+                    else -> {
+                        val customAudio = adhanAudiosList.find { it.id == soundId }
+                        if (customAudio != null && customAudio.audioUrl.isNotBlank()) {
+                            audioPlayerManager.playAudio(
+                                url = customAudio.audioUrl,
+                                title = customAudio.nameAr,
+                                subtitle = "تنبيه صوتي"
+                            ) {
+                                smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
+                            }
+                        } else {
+                            smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
+                        }
+                    }
+                }
+            }
 
             AlertsAndRemindersScreen(
                 onBack = { onNavigateSubScreen(null) },
@@ -820,11 +926,9 @@ fun SubScreenDispatcher(
                 postPrayerDelayMinutes = postPrayerDelayMinutes,
                 onUpdatePostPrayerDelay = { appPreferences.setPostPrayerDelayMinutes(it) },
                 onSendCenterNotification = triggerCenterNotification,
-                onPlayTestSound = { _ ->
-                    audioPlayerManager.playAudio("https://server8.mp3quran.net/afs/001.mp3", "تنبيه صوتي", "تجربة")
-                },
+                onPlayTestSound = playAlertSound,
                 digitType = digitType,
-                initialTab = if (currentSubScreen == SubScreen.DAILY_INSPIRATION) 2 else initialAlertsTab,
+                initialTab = if (currentSubScreen == SubScreen.DAILY_INSPIRATION) 1 else initialAlertsTab,
                 ayahEnabled = ayahEnabled,
                 quoteEnabled = quoteEnabled,
                 wisdomEnabled = wisdomEnabled,
@@ -865,6 +969,11 @@ fun SubScreenDispatcher(
                 },
                 onSpeakDailyText = { smartVoiceManager.speakDhikr(it) },
                 onStopDailySpeaking = { smartVoiceManager.stop() },
+                specialOccasions = specialOccasions,
+                adhanAudiosList = adhanAudiosList,
+                onUpsertSpecialOccasion = { appPreferences.alertsStore.upsertSpecialOccasion(it) },
+                onDeleteSpecialOccasion = { appPreferences.alertsStore.deleteSpecialOccasion(it) },
+                onResetSpecialOccasions = { appPreferences.alertsStore.resetSpecialOccasions() },
                 modifier = modifier
             )
         }
@@ -885,26 +994,20 @@ fun SubScreenDispatcher(
             val lastHajjStep by appPreferences.lastHajjStep.collectAsStateWithLifecycle()
             val lastUmrahStep by appPreferences.lastUmrahStep.collectAsStateWithLifecycle()
             val lastGuideType by appPreferences.lastGuideType.collectAsStateWithLifecycle()
-            val packingChecked by appPreferences.hajjPackingChecked.collectAsStateWithLifecycle()
-            val tawafLapCount by appPreferences.tawafLapCount.collectAsStateWithLifecycle()
-            val saiLapCount by appPreferences.saiLapCount.collectAsStateWithLifecycle()
+            val adhkarList by customContentManager.adhkarItems.collectAsStateWithLifecycle()
 
-            HajjUmrahScreen(
+            AthkarDuasScreen(
+                adhkarList = adhkarList,
+                initialCategory = "hajj_umrah",
                 digitType = digitType,
                 hajjReadSteps = hajjReadSteps,
                 umrahReadSteps = umrahReadSteps,
                 lastHajjStep = lastHajjStep,
                 lastUmrahStep = lastUmrahStep,
                 lastGuideType = lastGuideType,
-                packingCheckedIds = packingChecked,
-                tawafLapCount = tawafLapCount,
-                saiLapCount = saiLapCount,
                 onMarkHajjStepRead = { appPreferences.markHajjStepRead(it) },
                 onMarkUmrahStepRead = { appPreferences.markUmrahStepRead(it) },
-                onTogglePackingItem = { appPreferences.togglePackingItem(it) },
-                onUpdateTawafLapCount = { appPreferences.setTawafLapCount(it) },
-                onUpdateSaiLapCount = { appPreferences.setSaiLapCount(it) },
-                onSpeakText = { smartVoiceManager.speakDhikr(it) },
+                onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
@@ -920,12 +1023,7 @@ fun SubScreenDispatcher(
                 timeFormat = timeFormat,
                 digitType = digitType,
                 weatherService = managers.weatherService,
-                onSelectCountryAsCity = { country ->
-                    appPreferences.setAutoRegionCalcMethod(true)
-                    appPreferences.setCity(country.toCityLocation())
-                    appPreferences.setCalculationMethod(country.calcMethod)
-                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
-                },
+                onSelectCountryAsCity = {},
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
             )
@@ -933,10 +1031,18 @@ fun SubScreenDispatcher(
 
         SubScreen.PILLARS_AND_PRAYERS -> {
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val islamPillarsList by customContentManager.islamPillars.collectAsStateWithLifecycle()
+            val imanPillarsList by customContentManager.imanPillars.collectAsStateWithLifecycle()
+            val prayerDefinitionsList by customContentManager.prayerDefinitions.collectAsStateWithLifecycle()
+            val ruqyahItemsList by customContentManager.ruqyahItems.collectAsStateWithLifecycle()
 
             PillarsAndPrayersScreen(
                 initialTab = initialPillarsTab,
                 digitType = digitType,
+                islamPillars = islamPillarsList,
+                imanPillars = imanPillarsList,
+                prayerDefinitions = prayerDefinitionsList,
+                ruqyahItems = ruqyahItemsList,
                 onSpeakText = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onOpenDrawer = onOpenDrawer,

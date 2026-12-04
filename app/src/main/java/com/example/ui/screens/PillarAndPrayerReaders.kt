@@ -229,7 +229,39 @@ fun PillarIllustrationIcon(
                 )
             }
 
-            else -> {
+            "iman_allah" -> {
+                drawCircle(color = Color(0xFF43A047).copy(alpha = 0.25f), radius = w * 0.44f, center = Offset(cx, cy))
+                drawCircle(color = Color(0xFFFFD54F), radius = w * 0.36f, center = Offset(cx, cy), style = Stroke(width = w * 0.06f))
+                drawCircle(color = Color(0xFFFFCA28), radius = w * 0.14f, center = Offset(cx, cy))
+            }
+            "iman_angels" -> {
+                drawCircle(color = Color(0xFFE1F5FE), radius = w * 0.34f, center = Offset(cx, cy), style = Stroke(width = w * 0.05f))
+                drawRoundRect(color = Color(0xFF81D4FA), topLeft = Offset(cx - w * 0.34f, cy - h * 0.08f), size = Size(w * 0.26f, h * 0.16f), cornerRadius = CornerRadius(w * 0.08f, w * 0.08f))
+                drawRoundRect(color = Color(0xFF81D4FA), topLeft = Offset(cx + w * 0.08f, cy - h * 0.08f), size = Size(w * 0.26f, h * 0.16f), cornerRadius = CornerRadius(w * 0.08f, w * 0.08f))
+                drawCircle(color = Color(0xFFFFF59D), radius = w * 0.12f, center = Offset(cx, cy))
+            }
+            "iman_books" -> {
+                drawRoundRect(color = Color(0xFF2E7D32), topLeft = Offset(w * 0.16f, h * 0.22f), size = Size(w * 0.68f, h * 0.56f), cornerRadius = CornerRadius(w * 0.06f, w * 0.06f))
+                drawRoundRect(color = Color(0xFFFFF8E1), topLeft = Offset(w * 0.22f, h * 0.28f), size = Size(w * 0.26f, h * 0.44f), cornerRadius = CornerRadius(w * 0.03f, w * 0.03f))
+                drawRoundRect(color = Color(0xFFFFF8E1), topLeft = Offset(w * 0.52f, h * 0.28f), size = Size(w * 0.26f, h * 0.44f), cornerRadius = CornerRadius(w * 0.03f, w * 0.03f))
+                drawRect(color = Color(0xFFFFCA28), topLeft = Offset(w * 0.48f, h * 0.24f), size = Size(w * 0.04f, h * 0.52f))
+            }
+            "iman_messengers" -> {
+                drawCircle(color = Color(0xFF26A69A), radius = w * 0.34f, center = Offset(cx, cy))
+                drawRoundRect(color = Color(0xFFFFE082), topLeft = Offset(cx - w * 0.14f, h * 0.26f), size = Size(w * 0.28f, h * 0.48f), cornerRadius = CornerRadius(w * 0.14f, w * 0.14f))
+                drawCircle(color = Color.White, radius = w * 0.08f, center = Offset(cx, h * 0.40f))
+            }
+            "iman_last_day" -> {
+                drawCircle(color = Color(0xFFFFB300), radius = w * 0.24f, center = Offset(cx, cy))
+                drawCircle(color = Color(0xFF3949AB), radius = w * 0.38f, center = Offset(cx, cy), style = Stroke(width = w * 0.06f))
+            }
+            "iman_qadar" -> {
+                drawRoundRect(color = Color(0xFF5E35B1), topLeft = Offset(w * 0.20f, h * 0.18f), size = Size(w * 0.60f, h * 0.64f), cornerRadius = CornerRadius(w * 0.08f, w * 0.08f))
+                drawLine(color = Color(0xFFFFD54F), start = Offset(w * 0.30f, h * 0.36f), end = Offset(w * 0.70f, h * 0.36f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+                drawLine(color = Color(0xFFFFD54F), start = Offset(w * 0.30f, h * 0.52f), end = Offset(w * 0.70f, h * 0.52f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+                drawLine(color = Color(0xFFFFD54F), start = Offset(w * 0.30f, h * 0.68f), end = Offset(w * 0.56f, h * 0.68f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+            }
+            "pillar_hajj" -> {
                 // pillar_hajj — Stylized flat Kaaba
                 drawRoundRect(
                     color = Color(0xFFB0BEC5),
@@ -270,6 +302,24 @@ fun PillarIllustrationIcon(
                     size = Size(w * 0.22f, h * 0.36f)
                 )
             }
+            else -> {
+                val sqSize = w * 0.56f
+                val sqTopLeft = Offset(cx - sqSize / 2f, cy - sqSize / 2f)
+                drawRoundRect(
+                    color = Color(0xFFFFCA28),
+                    topLeft = sqTopLeft,
+                    size = Size(sqSize, sqSize),
+                    cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                )
+                rotate(45f, pivot = Offset(cx, cy)) {
+                    drawRoundRect(
+                        color = Color(0xFF26A69A),
+                        topLeft = sqTopLeft,
+                        size = Size(sqSize, sqSize),
+                        cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                    )
+                }
+            }
         }
     }
 }
@@ -280,6 +330,8 @@ fun PillarDetailReaderView(
     index: Int,
     totalCount: Int,
     digitType: String = "western",
+    sectionTitle: String = "أركان الإسلام",
+    heroColor: Color = Color(0xFF0277BD),
     onSpeakText: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onPrevious: (() -> Unit)? = null,
@@ -312,7 +364,7 @@ fun PillarDetailReaderView(
         onDispose { onStopSpeaking() }
     }
 
-    val accentBlue = Color(0xFF0277BD)
+    val accentBlue = heroColor
     val bodyTextSize = (15 + fontSizeDelta).sp
     val bodyLineHeight = (25 + fontSizeDelta * 2).sp
 
@@ -323,7 +375,7 @@ fun PillarDetailReaderView(
             .testTag("pillar_detail_reader_view")
     ) {
         ReaderTopHeader(
-            sectionTitle = "أركان الإسلام",
+            sectionTitle = sectionTitle,
             counterLabel = DigitFormatter.format("الركن ${index + 1} من $totalCount", digitType),
             accentColor = Color(0xFF5FA8F5),
             onDecreaseFont = { if (fontSizeDelta > -3) fontSizeDelta-- },

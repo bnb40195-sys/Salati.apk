@@ -36,7 +36,6 @@ fun AuthCountryCitySelectorSection(
     onSelectCity: (CityLocation) -> Unit
 ) {
     var showCountryDialog by remember { mutableStateOf(false) }
-    var showCityDialog by remember { mutableStateOf(false) }
     var countryFilterMode by remember { mutableStateOf<Boolean?>(null) } // null = All, true = Islamic54, false = Foreign
 
     Surface(
@@ -57,7 +56,7 @@ fun AuthCountryCitySelectorSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "اختيار الدولة والمدينة",
+                    text = "اختيار الدولة",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = GoldAccent
@@ -116,7 +115,7 @@ fun AuthCountryCitySelectorSection(
                 )
             }
 
-            // Country selector button
+            // Country selector button (Country-only selection before login)
             OutlinedButton(
                 onClick = { showCountryDialog = true },
                 shape = RoundedCornerShape(12.dp),
@@ -140,9 +139,9 @@ fun AuthCountryCitySelectorSection(
                         )
                         if (selectedCountry != null) {
                             val badge = if (selectedCountry.isIslamic) {
-                                "دولة إسلامية • كل المدن (${selectedCountry.cities.size})"
+                                "دولة إسلامية • ${selectedCountry.continent.nameAr}"
                             } else {
-                                "دولة أجنبية • ${selectedCountry.cities.size} مدن فقط"
+                                "دولة أجنبية • ${selectedCountry.continent.nameAr}"
                             }
                             Text(
                                 text = DigitFormatter.format(badge, digitType),
@@ -158,55 +157,6 @@ fun AuthCountryCitySelectorSection(
                     )
                 }
             }
-
-            // City selector button (enabled once a country is picked)
-            OutlinedButton(
-                onClick = { if (selectedCountry != null) showCityDialog = true },
-                enabled = selectedCountry != null,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (selectedCountry != null) EmeraldLight.copy(alpha = 0.55f) else Color.Gray.copy(alpha = 0.3f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("auth_city_selector")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.Start) {
-                        Text(
-                            text = selectedCity?.nameAr ?: if (selectedCountry == null) "اختر الدولة أولاً لعرض المدن" else "اختر المدينة",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selectedCountry != null) Color.White else Color(0xFF9E9E9E)
-                        )
-                        if (selectedCountry != null) {
-                            Text(
-                                text = DigitFormatter.format(
-                                    if (selectedCountry.isIslamic) {
-                                        "يعرض جميع مدن ${selectedCountry.nameAr} (${selectedCountry.cities.size} مدينة)"
-                                    } else {
-                                        "يعرض ${selectedCountry.cities.size} مدن رئيسية فقط لـ ${selectedCountry.nameAr}"
-                                    },
-                                    digitType
-                                ),
-                                fontSize = 10.sp,
-                                color = Color(0xFFB7D1C6)
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.LocationCity,
-                        contentDescription = "فتح قائمة المدن",
-                        tint = if (selectedCountry != null) EmeraldLight else Color.Gray
-                    )
-                }
-            }
         }
     }
 
@@ -217,23 +167,10 @@ fun AuthCountryCitySelectorSection(
             digitType = digitType,
             onSelectCountry = { country ->
                 onSelectCountry(country)
+                country.cities.firstOrNull()?.let { onSelectCity(it) }
                 showCountryDialog = false
-                showCityDialog = true
             },
             onDismiss = { showCountryDialog = false }
-        )
-    }
-
-    if (showCityDialog && selectedCountry != null) {
-        CityPickerForCountryDialog(
-            country = selectedCountry,
-            selectedCity = selectedCity,
-            digitType = digitType,
-            onSelectCity = { city ->
-                onSelectCity(city)
-                showCityDialog = false
-            },
-            onDismiss = { showCityDialog = false }
         )
     }
 }
@@ -365,147 +302,11 @@ private fun CountryPickerDialog(
                                     color = if (country.isIslamic) EmeraldLight.copy(alpha = 0.18f) else Color(0xFF5FA8F5).copy(alpha = 0.16f)
                                 ) {
                                     Text(
-                                        text = DigitFormatter.format(
-                                            if (country.isIslamic) "إسلامية • ${country.cities.size} مدينة"
-                                            else "أجنبية • ${country.cities.size} مدن",
-                                            digitType
-                                        ),
+                                        text = if (country.isIslamic) "دولة إسلامية" else "دولة أجنبية",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (country.isIslamic) EmeraldLight else Color(0xFF5FA8F5),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CityPickerForCountryDialog(
-    country: AccountCountryOption,
-    selectedCity: CityLocation?,
-    digitType: String,
-    onSelectCity: (CityLocation) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var search by remember { mutableStateOf("") }
-    val cities = remember(country.id, search) {
-        val all = CountryCitiesCatalog.getCitiesForCountry(country.id)
-        if (search.isBlank()) all
-        else all.filter {
-            it.nameAr.contains(search, ignoreCase = true) ||
-                it.nameEn.contains(search, ignoreCase = true)
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .testTag("auth_city_dialog"),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = EmeraldCardDark)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "مدن ${country.nameAr}",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = GoldAccent
-                        )
-                        Text(
-                            text = DigitFormatter.format(
-                                if (country.isIslamic) "دولة إسلامية — عرض جميع المدن (${country.cities.size})"
-                                else "دولة أجنبية — عرض ${country.cities.size} مدن رئيسية فقط",
-                                digitType
-                            ),
-                            fontSize = 11.sp,
-                            color = if (country.isIslamic) EmeraldLight else Color(0xFF5FA8F5),
-                            textAlign = TextAlign.Start
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = Color.White)
-                    }
-                }
-
-                if (country.isIslamic && country.cities.size > 6) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        placeholder = { Text("ابحث عن مدينتك...", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = GoldAccent) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_city_search")
-                    )
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(cities, key = { "${it.countryEn}_${it.nameEn}" }) { city ->
-                        val isSelected = selectedCity?.nameEn == city.nameEn && selectedCity.countryEn == city.countryEn
-                        Surface(
-                            onClick = { onSelectCity(city) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) EmeraldLight.copy(alpha = 0.22f) else EmeraldDeepDark.copy(alpha = 0.7f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) EmeraldLight else Color.White.copy(alpha = 0.08f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_city_item_${city.nameEn}")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = city.nameAr,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = city.nameEn,
-                                        fontSize = 11.sp,
-                                        color = Color(0xFFB7D1C6)
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "محددة",
-                                        tint = EmeraldLight
                                     )
                                 }
                             }

@@ -142,6 +142,7 @@ object QuranRiwayahsDataset {
             Qari("ajamy", "أحمد بن علي العجمي", "Ahmed Al-Ajamy", "https://server10.mp3quran.net/ajm/", "hafs")
         ),
         "warsh" to listOf(
+            Qari("abdelaziz_suhaim", "عبد العزيز سحيم", "Abdulaziz Suhaim", "https://server16.mp3quran.net/a_sihim/Rewayat-Warsh-A-n-Nafi/", "warsh"),
             Qari("koshi_warsh", "العيون الكوشي (ورش عن نافع)", "El-Ayoun El-Kouchi (Warsh)", "https://server10.mp3quran.net/koshi/", "warsh"),
             Qari("jaza_warsh", "ياسين الجزائري (ورش عن نافع)", "Yassen Al-Jazairi (Warsh)", "https://server11.mp3quran.net/jaza/", "warsh"),
             Qari("husary_warsh", "محمود خليل الحصري (ورش عن نافع)", "Al-Husary (Warsh)", "https://server13.mp3quran.net/husr/warsh/", "warsh"),
@@ -167,6 +168,35 @@ object QuranRiwayahsDataset {
 
     fun getRecitersForRiwayah(riwayahId: String): List<Qari> {
         return riwayahReciters[riwayahId.lowercase()] ?: riwayahReciters["hafs"]!!
+    }
+
+    fun getAllDefaultQaris(): List<Qari> {
+        val seen = LinkedHashSet<String>()
+        val result = mutableListOf<Qari>()
+        // Place Abdulaziz Suhaim prominently right after default Hafs leader or in curated order
+        val orderedGroups = listOf("hafs", "warsh", "qalun", "duri", "susi", "shubah")
+        for (group in orderedGroups) {
+            riwayahReciters[group].orEmpty().forEach { qari ->
+                if (seen.add(qari.id)) {
+                    result.add(qari)
+                }
+            }
+        }
+        return result
+    }
+
+    fun getEveryAyahBaseUrl(qariId: String): String? = when (qariId) {
+        "alafasy" -> "https://everyayah.com/data/Alafasy_128kbps/"
+        "sudais" -> "https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/"
+        "yasser_dossari" -> "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/"
+        "maher" -> "https://everyayah.com/data/MaherAlMuaiqly128kbps/"
+        "minshawi" -> "https://everyayah.com/data/Minshawy_Murattal_128kbps/"
+        "husary" -> "https://everyayah.com/data/Husary_128kbps/"
+        "basit" -> "https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/"
+        "ajamy" -> "https://everyayah.com/data/Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net/"
+        "husary_warsh" -> "https://everyayah.com/data/warsh/warsh_husary_64kbps/"
+        "jaza_warsh" -> "https://everyayah.com/data/warsh/warsh_yassin_al_jazaery_64kbps/"
+        else -> null
     }
 
     /**

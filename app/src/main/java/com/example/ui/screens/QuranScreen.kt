@@ -114,8 +114,12 @@ fun QuranScreen(
     }
 
     val availableQarisForRiwayah = remember(selectedRiwayahId, qaris) {
-        val specific = QuranRiwayahsDataset.getRecitersForRiwayah(selectedRiwayahId)
-        if (specific.isNotEmpty()) specific else qaris
+        val specific = qaris.filter { q ->
+            q.riwayahId.equals(selectedRiwayahId, ignoreCase = true) ||
+                q.riwayahId.equals("all", ignoreCase = true) ||
+                (selectedRiwayahId.equals("hafs", ignoreCase = true) && q.id == "abdelaziz_suhaim")
+        }
+        specific.ifEmpty { qaris }
     }
 
     val filteredSurahs = remember(surahs, searchQuery) {

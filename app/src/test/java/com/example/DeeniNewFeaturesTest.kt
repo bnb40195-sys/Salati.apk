@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.local.AsmaulHusnaData
 import com.example.data.local.CountryCitiesCatalog
 import com.example.data.local.DailyInspirationDataset
 import com.example.data.local.DailyInspirationType
@@ -9,6 +10,7 @@ import com.example.data.local.IslamicKnowledgeData
 import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.ProphetMiraclesData
 import com.example.data.local.QuranStoriesData
+import com.example.data.local.RuqyahData
 import com.example.data.local.SahabaStoriesData
 import com.example.data.local.WorldContinent
 import com.example.data.local.WorldCountriesDataset
@@ -262,5 +264,100 @@ class DeeniNewFeaturesTest {
             )
             assertTrue(times.fajr < times.sunrise && times.sunrise < times.dhuhr && times.dhuhr < times.maghrib)
         }
+    }
+
+    @Test
+    fun asmaulHusnaData_containsAll99UniqueNamesWithExplanations() {
+        val names = AsmaulHusnaData.names
+        assertEquals(99, names.size)
+        assertEquals(99, names.map { it.id }.toSet().size)
+        assertEquals(99, names.map { it.nameAr }.toSet().size)
+        assertEquals((1..99).toList(), names.map { it.orderNumber })
+        assertTrue(names.all {
+            it.nameAr.isNotBlank() &&
+                it.meaningAr.isNotBlank() &&
+                it.explanationAr.isNotBlank() &&
+                it.evidenceAr.isNotBlank() &&
+                it.invocationBenefitAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun ruqyahData_containsValidCategorizedEntries() {
+        val items = RuqyahData.items
+        assertTrue(items.size >= 10)
+        assertEquals(items.size, items.map { it.id }.toSet().size)
+        assertTrue(items.all {
+            it.titleAr.isNotBlank() &&
+                it.categoryAr in RuqyahData.categories &&
+                it.textAr.isNotBlank() &&
+                it.repeatCount >= 1 &&
+                it.explanationAndBenefitAr.isNotBlank() &&
+                it.sourceAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun imanPillars_containsAll6UniqueValidPillars() {
+        val imanPillars = PillarsAndPrayersData.imanPillars
+        assertEquals(6, imanPillars.size)
+        assertEquals(6, imanPillars.map { it.id }.toSet().size)
+        assertEquals("الإيمان بالله تعالى", imanPillars.first().titleAr)
+        assertEquals("الإيمان بالقدر خيره وشره", imanPillars.last().titleAr)
+        assertTrue(imanPillars.all {
+            it.titleAr.isNotBlank() &&
+                it.subtitleAr.isNotBlank() &&
+                it.definitionAr.isNotBlank() &&
+                it.evidenceAr.isNotBlank() &&
+                it.conditionsAndPillarsAr.isNotBlank() &&
+                it.practicalGuidanceAr.isNotBlank()
+        })
+    }
+
+    @Test
+    fun alertSoundsCatalog_hasSpecialOccasionsAndFastingAlarms() {
+        val occasions = com.example.data.local.AlertSoundsCatalog.getDefaultSpecialOccasions()
+        assertEquals(7, occasions.size)
+        assertEquals(7, occasions.map { it.id }.toSet().size)
+        assertTrue(occasions.all {
+            it.titleAr.isNotBlank() &&
+                it.dateDescAr.isNotBlank() &&
+                it.soundId.isNotBlank()
+        })
+
+        val fasting = com.example.data.local.AlertSoundsCatalog.getDefaultFastingAlarms()
+        assertTrue(fasting.size >= 10)
+        assertEquals(fasting.size, fasting.map { it.id }.toSet().size)
+        assertTrue(com.example.data.local.AlertSoundsCatalog.builtInAlertSounds.size >= 10)
+    }
+
+    @Test
+    fun abdelazizSuhaim_presentInDatasetsAndAllDefaultQaris() {
+        val warshQaris = com.example.data.local.QuranRiwayahsDataset.getRecitersForRiwayah("warsh")
+        val suhaimWarsh = warshQaris.find { it.id == "abdelaziz_suhaim" }
+        assertNotNull("Abdulaziz Suhaim must be present in Warsh reciters", suhaimWarsh)
+        assertEquals("عبد العزيز سحيم", suhaimWarsh?.nameAr)
+        assertTrue(suhaimWarsh?.serverUrl?.startsWith("https://") == true)
+
+        val allDefault = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+        assertTrue("All default qaris must include Abdulaziz Suhaim", allDefault.any { it.id == "abdelaziz_suhaim" })
+        assertEquals(allDefault.size, allDefault.map { it.id }.toSet().size)
+
+        val islamicQaris = com.example.data.local.IslamicDataset.qaris
+        assertTrue("IslamicDataset.qaris must include Abdulaziz Suhaim", islamicQaris.any { it.id == "abdelaziz_suhaim" })
+    }
+
+    @Test
+    fun adhanReminderStopConstants_areValidAndCallbackClearable() {
+        assertEquals(1004, com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_ADHAN_REMINDER)
+        assertEquals(
+            "com.example.ACTION_STOP_ADHAN_REMINDER",
+            com.example.data.services.PrayerNotificationManager.ACTION_STOP_ADHAN_REMINDER
+        )
+        var stopped = false
+        com.example.data.services.AdhanReminderStopReceiver.onStopRequested = { stopped = true }
+        com.example.data.services.AdhanReminderStopReceiver.onStopRequested?.invoke()
+        assertTrue(stopped)
+        com.example.data.services.AdhanReminderStopReceiver.onStopRequested = null
     }
 }

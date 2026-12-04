@@ -58,6 +58,8 @@ fun UnifiedQuranSunnahScreen(
     isSpeaking: Boolean,
     // Audio Player for Recitation Corrector
     onPlayAudio: (url: String, title: String, subtitle: String) -> Unit,
+    allQaris: List<Qari> = qaris,
+    onPlaySmartQariAudio: ((Surah, Ayah, Qari) -> Unit)? = null,
     // Navigation & drawer
     onOpenDrawer: () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -161,7 +163,7 @@ fun UnifiedQuranSunnahScreen(
                 QuranHubSection.RECITATION -> {
                     QuranRecitationView(
                         surahs = surahs,
-                        qaris = qaris,
+                        qaris = allQaris,
                         selectedQari = selectedQari,
                         selectedRiwayahId = selectedRiwayahId,
                         playbackState = playbackState,
@@ -225,6 +227,9 @@ fun UnifiedQuranSunnahScreen(
                         onPlayAudio = onPlayAudio,
                         onStopAudio = onStopAudio,
                         onLoadAyahs = onLoadAyahs,
+                        qaris = allQaris,
+                        onSelectQari = onSelectQari,
+                        onPlayQariAudio = onPlaySmartQariAudio,
                         onBack = { activeSection = QuranHubSection.HUB },
                         modifier = Modifier.fillMaxSize()
                     )

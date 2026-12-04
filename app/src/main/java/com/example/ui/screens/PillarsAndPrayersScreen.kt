@@ -5,9 +5,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -28,9 +33,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AsmaulHusnaData
+import com.example.data.local.AsmaulHusnaEntry
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.PrayerDefinitionEntry
+import com.example.data.local.RuqyahData
+import com.example.data.local.RuqyahEntry
 import com.example.data.services.DigitFormatter
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -39,19 +48,30 @@ import com.example.ui.theme.GoldAccent
 fun PillarsAndPrayersScreen(
     initialTab: Int = 0,
     digitType: String = "western",
+    islamPillars: List<IslamPillarEntry> = PillarsAndPrayersData.islamPillars,
+    imanPillars: List<IslamPillarEntry> = PillarsAndPrayersData.imanPillars,
+    prayerDefinitions: List<PrayerDefinitionEntry> = PillarsAndPrayersData.prayerDefinitions,
+    ruqyahItems: List<RuqyahEntry> = RuqyahData.items,
     onSpeakText: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 1)) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 4)) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedRuqyahCategory by remember { mutableStateOf(RuqyahData.categories.first()) }
     var selectedPillar by remember { mutableStateOf<IslamPillarEntry?>(null) }
+    var selectedImanPillar by remember { mutableStateOf<IslamPillarEntry?>(null) }
     var selectedPrayer by remember { mutableStateOf<PrayerDefinitionEntry?>(null) }
+    var selectedAsma by remember { mutableStateOf<AsmaulHusnaEntry?>(null) }
+    var selectedRuqyah by remember { mutableStateOf<RuqyahEntry?>(null) }
 
-    val pillars = PillarsAndPrayersData.islamPillars
-    val prayers = PillarsAndPrayersData.prayerDefinitions
+    val pillars = islamPillars
+    val imanList = imanPillars
+    val prayers = prayerDefinitions
+    val asmaList = AsmaulHusnaData.names
+    val ruqyahList = ruqyahItems
 
     val filteredPrayers = remember(prayers, searchQuery) {
         if (searchQuery.isBlank()) prayers
@@ -63,15 +83,47 @@ fun PillarsAndPrayersScreen(
         }
     }
 
+    val filteredAsma = remember(asmaList, searchQuery) {
+        if (searchQuery.isBlank()) asmaList
+        else asmaList.filter {
+            it.nameAr.contains(searchQuery, ignoreCase = true) ||
+                it.meaningAr.contains(searchQuery, ignoreCase = true) ||
+                it.explanationAr.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val filteredRuqyah = remember(ruqyahList, selectedRuqyahCategory, searchQuery) {
+        ruqyahList.filter { item ->
+            val catOk = selectedRuqyahCategory == "الكل" || item.categoryAr == selectedRuqyahCategory
+            val qOk = searchQuery.isBlank() ||
+                item.titleAr.contains(searchQuery, ignoreCase = true) ||
+                item.textAr.contains(searchQuery, ignoreCase = true) ||
+                item.explanationAndBenefitAr.contains(searchQuery, ignoreCase = true)
+            catOk && qOk
+        }
+    }
+
     BackHandler {
         when {
             selectedPillar != null -> {
                 onStopSpeaking()
                 selectedPillar = null
             }
+            selectedImanPillar != null -> {
+                onStopSpeaking()
+                selectedImanPillar = null
+            }
             selectedPrayer != null -> {
                 onStopSpeaking()
                 selectedPrayer = null
+            }
+            selectedAsma != null -> {
+                onStopSpeaking()
+                selectedAsma = null
+            }
+            selectedRuqyah != null -> {
+                onStopSpeaking()
+                selectedRuqyah = null
             }
             else -> onBack()
         }
@@ -85,11 +137,32 @@ fun PillarsAndPrayersScreen(
             index = idx,
             totalCount = pillars.size,
             digitType = digitType,
+            sectionTitle = "أركان الإسلام",
             onSpeakText = onSpeakText,
             onStopSpeaking = onStopSpeaking,
             onPrevious = if (idx > 0) ({ selectedPillar = pillars[idx - 1] }) else null,
             onNext = if (idx < pillars.lastIndex) ({ selectedPillar = pillars[idx + 1] }) else null,
             onBackToList = { selectedPillar = null },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (selectedImanPillar != null) {
+        val current = selectedImanPillar!!
+        val idx = imanList.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        PillarDetailReaderView(
+            pillar = current,
+            index = idx,
+            totalCount = imanList.size,
+            digitType = digitType,
+            sectionTitle = "أركان الإيمان",
+            heroColor = Color(0xFF0A4D3C),
+            onSpeakText = onSpeakText,
+            onStopSpeaking = onStopSpeaking,
+            onPrevious = if (idx > 0) ({ selectedImanPillar = imanList[idx - 1] }) else null,
+            onNext = if (idx < imanList.lastIndex) ({ selectedImanPillar = imanList[idx + 1] }) else null,
+            onBackToList = { selectedImanPillar = null },
             modifier = modifier
         )
         return
@@ -114,13 +187,67 @@ fun PillarsAndPrayersScreen(
         return
     }
 
+    if (selectedAsma != null) {
+        val current = selectedAsma!!
+        val activeList = filteredAsma.ifEmpty { asmaList }
+        val idx = activeList.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        AsmaulHusnaDetailReaderView(
+            entry = current,
+            index = idx,
+            totalCount = asmaList.size,
+            digitType = digitType,
+            onSpeakText = onSpeakText,
+            onStopSpeaking = onStopSpeaking,
+            onPrevious = if (idx > 0) ({ selectedAsma = activeList[idx - 1] }) else null,
+            onNext = if (idx < activeList.lastIndex) ({ selectedAsma = activeList[idx + 1] }) else null,
+            onBackToList = { selectedAsma = null },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (selectedRuqyah != null) {
+        val current = selectedRuqyah!!
+        val activeList = filteredRuqyah.ifEmpty { ruqyahList }
+        val idx = activeList.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        RuqyahDetailReaderView(
+            entry = current,
+            index = idx,
+            totalCount = activeList.size,
+            digitType = digitType,
+            onSpeakText = onSpeakText,
+            onStopSpeaking = onStopSpeaking,
+            onPrevious = if (idx > 0) ({ selectedRuqyah = activeList[idx - 1] }) else null,
+            onNext = if (idx < activeList.lastIndex) ({ selectedRuqyah = activeList[idx + 1] }) else null,
+            onBackToList = { selectedRuqyah = null },
+            modifier = modifier
+        )
+        return
+    }
+
+    val tabSubtitle = when (selectedTab) {
+        0 -> "${pillars.size} أركان مع الأدلة والشروط"
+        1 -> "${imanList.size} أركان للإيمان مع الأدلة والتفصيل"
+        2 -> "${prayers.size} صلاة مفروضة ومسنونة بالتفصيل"
+        3 -> "${asmaList.size} اسماً من أسماء الله الحسنى مع الشرح والأدلة"
+        else -> "${ruqyahList.size} آية ودعاء للرقية والتحصين الشرعي"
+    }
+
+    val tabBadge = when (selectedTab) {
+        0 -> "أركان الإسلام"
+        1 -> "أركان الإيمان"
+        2 -> "تعريف الصلوات"
+        3 -> "الأسماء الحسنى"
+        else -> "الرقية والتحصين"
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .testTag("pillars_and_prayers_screen")
     ) {
-        // Redesigned Emerald-Gold Islamic Hero Header
+        // Unified Emerald-Gold Header: قسم معلومات إسلامي
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,7 +310,7 @@ fun PillarsAndPrayersScreen(
                             border = BorderStroke(0.6.dp, GoldAccent.copy(alpha = 0.4f))
                         ) {
                             Text(
-                                text = if (selectedTab == 0) "أساسيات الدين الحنيف" else "فقه العبادات والصلوات",
+                                text = tabBadge,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = GoldAccent,
@@ -192,18 +319,14 @@ fun PillarsAndPrayersScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (selectedTab == 0) "أركان الإسلام الخمسة" else "تعريف الصلوات وأحكامها",
+                            text = "قسم معلومات إسلامي",
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.End
                         )
                         Text(
-                            text = DigitFormatter.format(
-                                if (selectedTab == 0) "${pillars.size} أركان مع الأدلة والشروط"
-                                else "${prayers.size} صلاة مفروضة ومسنونة بالتفصيل",
-                                digitType
-                            ),
+                            text = DigitFormatter.format(tabSubtitle, digitType),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.End
@@ -213,7 +336,7 @@ fun PillarsAndPrayersScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Segmented Pill Tab Switcher
+                // 4-Section Horizontal Segmented Pill Bar
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -223,36 +346,59 @@ fun PillarsAndPrayersScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(5.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PillSegmentTab(
+                        InfoSegmentPill(
                             title = DigitFormatter.format("أركان الإسلام (${pillars.size})", digitType),
                             icon = Icons.Filled.Mosque,
                             isSelected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tab_pillars_of_islam")
+                            onClick = { selectedTab = 0; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_pillars_of_islam")
                         )
-                        PillSegmentTab(
+                        InfoSegmentPill(
+                            title = DigitFormatter.format("أركان الإيمان (${imanList.size})", digitType),
+                            icon = Icons.Filled.Verified,
+                            isSelected = selectedTab == 1,
+                            onClick = { selectedTab = 1; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_pillars_of_iman")
+                        )
+                        InfoSegmentPill(
                             title = DigitFormatter.format("الصلوات (${prayers.size})", digitType),
                             icon = Icons.Filled.MenuBook,
-                            isSelected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tab_prayer_definitions")
+                            isSelected = selectedTab == 2,
+                            onClick = { selectedTab = 2; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_prayer_definitions")
+                        )
+                        InfoSegmentPill(
+                            title = DigitFormatter.format("أسماء الله الحسنى (${asmaList.size})", digitType),
+                            icon = Icons.Filled.AutoAwesome,
+                            isSelected = selectedTab == 3,
+                            onClick = { selectedTab = 3; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_asmaul_husna")
+                        )
+                        InfoSegmentPill(
+                            title = "الرقية الشرعية",
+                            icon = Icons.Filled.HealthAndSafety,
+                            isSelected = selectedTab == 4,
+                            onClick = { selectedTab = 4; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_ruqyah_shariah")
                         )
                     }
                 }
 
-                if (selectedTab == 1) {
+                if (selectedTab >= 2) {
                     Spacer(modifier = Modifier.height(10.dp))
+                    val searchHint = when (selectedTab) {
+                        2 -> "ابحث عن صلاة، حكمها، أو عدد ركعاتها..."
+                        3 -> "ابحث في أسماء الله الحسنى ومعانيها..."
+                        else -> "ابحث في آيات وأدعية الرقية الشرعية..."
+                    }
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("ابحث عن صلاة، حكمها، أو عدد ركعاتها...", fontSize = 12.sp) },
+                        placeholder = { Text(searchHint, fontSize = 12.sp) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = GoldAccent) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
@@ -264,7 +410,7 @@ fun PillarsAndPrayersScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
-                            .testTag("prayers_def_search_field"),
+                            .testTag("islamic_info_search_field"),
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true
                     )
@@ -274,78 +420,237 @@ fun PillarsAndPrayersScreen(
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f), thickness = 1.dp)
 
-        if (selectedTab == 0) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "حديث جبريل وبنيان الإسلام",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GoldAccent
-                            )
-                            Text(
-                                text = "«بُنِيَ الإِسْلَامُ عَلَى خَمْسٍ: شَهَادَةِ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَأَنَّ مُحَمَّدًا رَسُولُ اللَّهِ، وَإِقَامِ الصَّلَاةِ، وَإِيتَاءِ الزَّكَاةِ، وَالحَجِّ، وَصَوْمِ رَمَضَانَ»",
-                                fontSize = 13.sp,
-                                lineHeight = 21.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.End
-                            )
-                        }
-                    }
-                }
-
-                itemsIndexed(pillars, key = { _, p -> p.id }) { _, pillar ->
-                    PillarJewelCard(
-                        pillar = pillar,
-                        digitType = digitType,
-                        onClick = { selectedPillar = pillar }
-                    )
-                }
-            }
-        } else {
-            if (filteredPrayers.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "لا توجد صلوات مطابقة للبحث",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
+        when (selectedTab) {
+            0 -> {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    itemsIndexed(filteredPrayers, key = { _, pr -> pr.id }) { index, prayer ->
-                        PrayerArchCard(
-                            orderIndex = index + 1,
-                            prayer = prayer,
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "حديث جبريل وبنيان الإسلام",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldAccent
+                                )
+                                Text(
+                                    text = "«بُنِيَ الإِسْلَامُ عَلَى خَمْسٍ: شَهَادَةِ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَأَنَّ مُحَمَّدًا رَسُولُ اللَّهِ، وَإِقَامِ الصَّلَاةِ، وَإِيتَاءِ الزَّكَاةِ، وَالحَجِّ، وَصَوْمِ رَمَضَانَ»",
+                                    fontSize = 13.sp,
+                                    lineHeight = 21.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+
+                    itemsIndexed(pillars, key = { _, p -> p.id }) { _, pillar ->
+                        PillarJewelCard(
+                            pillar = pillar,
                             digitType = digitType,
-                            testTag = "prayer_def_card_${prayer.id}",
-                            onClick = { selectedPrayer = prayer }
+                            onClick = { selectedPillar = pillar }
                         )
+                    }
+                }
+            }
+
+            1 -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "أركان الإيمان الستة في حديث جبريل",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldAccent
+                                )
+                                Text(
+                                    text = "«الإِيمَانُ أَنْ تُؤْمِنَ بِاللَّهِ، وَمَلَائِكَتِهِ، وَكُتُبِهِ، وَرُسُلِهِ، وَالْيَوْمِ الآخِرِ، وَتُؤْمِنَ بِالْقَدَرِ خَيْرِهِ وَشَرِّهِ»",
+                                    fontSize = 13.sp,
+                                    lineHeight = 21.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+
+                    itemsIndexed(imanList, key = { _, p -> p.id }) { _, pillar ->
+                        PillarJewelCard(
+                            pillar = pillar,
+                            digitType = digitType,
+                            onClick = { selectedImanPillar = pillar }
+                        )
+                    }
+                }
+            }
+
+            2 -> {
+                if (filteredPrayers.isEmpty()) {
+                    EmptyIslamicSearchBox("لا توجد صلوات مطابقة للبحث")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(filteredPrayers, key = { _, pr -> pr.id }) { index, prayer ->
+                            PrayerArchCard(
+                                orderIndex = index + 1,
+                                prayer = prayer,
+                                digitType = digitType,
+                                testTag = "prayer_def_card_${prayer.id}",
+                                onClick = { selectedPrayer = prayer }
+                            )
+                        }
+                    }
+                }
+            }
+
+            3 -> {
+                if (filteredAsma.isEmpty()) {
+                    EmptyIslamicSearchBox("لا توجد أسماء مطابقة للبحث")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "فضل إحصاء أسماء الله الحسنى",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoldAccent
+                                    )
+                                    Text(
+                                        text = DigitFormatter.format(
+                                            "قال رسول الله ﷺ: «إِنَّ لِلَّهِ تِسْعَةً وَتِسْعِينَ اسْمًا مِائَةً إِلَّا وَاحِدًا، مَنْ أَحْصَاهَا دَخَلَ الْجَنَّةَ» — متفق عليه.",
+                                            digitType
+                                        ),
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 20.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End
+                                    )
+                                }
+                            }
+                        }
+
+                        items(filteredAsma, key = { it.id }) { asma ->
+                            AsmaNameCard(
+                                entry = asma,
+                                digitType = digitType,
+                                onClick = { selectedAsma = asma }
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(RuqyahData.categories) { cat ->
+                            val isSelected = selectedRuqyahCategory == cat
+                            Surface(
+                                onClick = { selectedRuqyahCategory = cat },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (isSelected) GoldAccent else Color.Transparent),
+                                modifier = Modifier.heightIn(min = 40.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = cat,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredRuqyah.isEmpty()) {
+                        EmptyIslamicSearchBox("لا توجد نتائج مطابقة في الرقية الشرعية")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filteredRuqyah, key = { it.id }) { ruqyah ->
+                                RuqyahItemCard(
+                                    entry = ruqyah,
+                                    digitType = digitType,
+                                    onSpeak = { onSpeakText(ruqyah.textAr) },
+                                    onClick = { selectedRuqyah = ruqyah }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -354,9 +659,20 @@ fun PillarsAndPrayersScreen(
 }
 
 @Composable
-private fun PillSegmentTab(
+private fun EmptyIslamicSearchBox(message: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = message,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun InfoSegmentPill(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -369,9 +685,7 @@ private fun PillSegmentTab(
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -379,17 +693,218 @@ private fun PillSegmentTab(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isSelected) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = title,
                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun AsmaNameCard(
+    entry: AsmaulHusnaEntry,
+    digitType: String,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("asma_card_${entry.id}")
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .defaultMinSize(minHeight = 82.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(GoldAccent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "فتح شرح ${entry.nameAr}",
+                        tint = GoldAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = entry.nameAr,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.End
+                    )
+                    Text(
+                        text = entry.meaningAr,
+                        color = GoldAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End
+                    )
+                    Text(
+                        text = entry.explanationAr,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                        .border(1.dp, GoldAccent.copy(alpha = 0.4f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = DigitFormatter.format(entry.orderNumber, digitType),
+                        color = GoldAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(GoldAccent, EmeraldLight)))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuqyahItemCard(
+    entry: RuqyahEntry,
+    digitType: String,
+    onSpeak: () -> Unit,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ruqyah_card_${entry.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSpeak, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.VolumeUp, contentDescription = "استماع للرقية", tint = GoldAccent, modifier = Modifier.size(18.dp))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = GoldAccent.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = DigitFormatter.format("×${entry.repeatCount}", digitType),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GoldAccent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = EmeraldLight.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = entry.categoryAr,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldLight,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = entry.titleAr,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = entry.textAr,
+                fontSize = 13.sp,
+                lineHeight = 22.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(14.dp))
+                    Text("قراءة كاملة وتفصيل", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                }
+                Text(
+                    text = entry.sourceAr,
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -401,11 +916,7 @@ private fun PillarJewelCard(
     onClick: () -> Unit
 ) {
     val gradient = Brush.horizontalGradient(
-        colors = listOf(
-            Color(0xFF0A332A),
-            Color(0xFF0E4D3E),
-            Color(0xFF13644F)
-        )
+        colors = listOf(Color(0xFF0A332A), Color(0xFF0E4D3E), Color(0xFF13644F))
     )
 
     Card(
@@ -428,7 +939,6 @@ private fun PillarJewelCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left Action Medallion
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = GoldAccent.copy(alpha = 0.18f),
@@ -445,18 +955,12 @@ private fun PillarJewelCard(
                             tint = GoldAccent,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
-                            text = "التفاصيل",
-                            color = GoldAccent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text(text = "التفاصيل", color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Title & Subtitle
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.End,
@@ -466,17 +970,8 @@ private fun PillarJewelCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = pillar.titleAr,
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = GoldAccent,
-                            contentColor = Color(0xFF0A261E)
-                        ) {
+                        Text(text = pillar.titleAr, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent, contentColor = Color(0xFF0A261E)) {
                             Text(
                                 text = DigitFormatter.format("الركن ${pillar.orderNumber}", digitType),
                                 fontSize = 10.sp,
@@ -499,7 +994,6 @@ private fun PillarJewelCard(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                // Right Emblem Medallion
                 Box(
                     modifier = Modifier
                         .size(64.dp)
@@ -508,10 +1002,7 @@ private fun PillarJewelCard(
                         .border(1.5.dp, GoldAccent.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    PillarIllustrationIcon(
-                        pillarId = pillar.id,
-                        modifier = Modifier.size(46.dp)
-                    )
+                    PillarIllustrationIcon(pillarId = pillar.id, modifier = Modifier.size(46.dp))
                 }
             }
         }
@@ -551,16 +1042,12 @@ private fun PrayerArchCard(
                     .defaultMinSize(minHeight = 82.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left Open-Reader Circular Button
                 Box(
                     modifier = Modifier
                         .padding(start = 12.dp)
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (isFard) GoldAccent.copy(alpha = 0.15f)
-                            else EmeraldLight.copy(alpha = 0.15f)
-                        ),
+                        .background(if (isFard) GoldAccent.copy(alpha = 0.15f) else EmeraldLight.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -571,7 +1058,6 @@ private fun PrayerArchCard(
                     )
                 }
 
-                // Main Content
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -587,14 +1073,8 @@ private fun PrayerArchCard(
                         textAlign = TextAlign.End
                     )
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Text(
                                 text = DigitFormatter.format(shortRakaat, digitType),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -630,16 +1110,12 @@ private fun PrayerArchCard(
                     )
                 }
 
-                // Right Numbered Badge
                 Box(
                     modifier = Modifier
                         .padding(end = 10.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (isFard) GoldAccent.copy(alpha = 0.14f)
-                            else EmeraldLight.copy(alpha = 0.14f)
-                        ),
+                        .background(if (isFard) GoldAccent.copy(alpha = 0.14f) else EmeraldLight.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -650,7 +1126,6 @@ private fun PrayerArchCard(
                     )
                 }
 
-                // Right Accent Bar
                 Box(
                     modifier = Modifier
                         .width(6.dp)

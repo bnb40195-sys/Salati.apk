@@ -46,6 +46,18 @@ class CustomContentManager(context: Context) {
     private val _quranStories = MutableStateFlow<List<IslamicStoryEntry>>(loadIslamicStoryList("custom_quran_stories_v1", QuranStoriesData.quranStories))
     val quranStories: StateFlow<List<IslamicStoryEntry>> = _quranStories.asStateFlow()
 
+    // 9. Islamic Content Collections Store (Athkar/Duas, Prayer Defs, Islam Pillars, Iman Pillars, Ruqyah)
+    val islamicStore = CustomIslamicContentStore(prefs)
+    val adhkarItems: StateFlow<List<DhikrItem>> = islamicStore.adhkarItems
+    val prayerDefinitions: StateFlow<List<PrayerDefinitionEntry>> = islamicStore.prayerDefinitions
+    val islamPillars: StateFlow<List<IslamPillarEntry>> = islamicStore.islamPillars
+    val imanPillars: StateFlow<List<IslamPillarEntry>> = islamicStore.imanPillars
+    val ruqyahItems: StateFlow<List<RuqyahEntry>> = islamicStore.ruqyahItems
+
+    // 10. Quran & Smart Recitation Qaris
+    private val _qaris = MutableStateFlow<List<Qari>>(loadQaris())
+    val qaris: StateFlow<List<Qari>> = _qaris.asStateFlow()
+
     // ==========================================
     // 1. SECTIONS MANAGEMENT
     // ==========================================
@@ -768,5 +780,140 @@ class CustomContentManager(context: Context) {
 
     fun resetQuranStories() {
         saveIslamicStoryList("custom_quran_stories_v1", _quranStories, QuranStoriesData.quranStories)
+    }
+
+    // 9. Delegated Islamic Collections CRUD
+    fun addDhikr(category: String, textAr: String, benefitAr: String, targetCount: Int, sourceAr: String) =
+        islamicStore.addDhikr(category, textAr, benefitAr, targetCount, sourceAr)
+    fun updateDhikr(id: String, category: String, textAr: String, benefitAr: String, targetCount: Int, sourceAr: String) =
+        islamicStore.updateDhikr(id, category, textAr, benefitAr, targetCount, sourceAr)
+    fun deleteDhikr(id: String) = islamicStore.deleteDhikr(id)
+    fun resetAdhkar() = islamicStore.resetAdhkar()
+
+    fun addPrayerDefinition(titleAr: String, rulingAr: String, rakaatAr: String, timeAr: String, definitionAndVirtueAr: String, howToPerformAr: String, specialSupplicationAr: String, sourceAr: String) =
+        islamicStore.addPrayerDefinition(titleAr, rulingAr, rakaatAr, timeAr, definitionAndVirtueAr, howToPerformAr, specialSupplicationAr, sourceAr)
+    fun updatePrayerDefinition(id: String, titleAr: String, rulingAr: String, rakaatAr: String, timeAr: String, definitionAndVirtueAr: String, howToPerformAr: String, specialSupplicationAr: String, sourceAr: String) =
+        islamicStore.updatePrayerDefinition(id, titleAr, rulingAr, rakaatAr, timeAr, definitionAndVirtueAr, howToPerformAr, specialSupplicationAr, sourceAr)
+    fun deletePrayerDefinition(id: String) = islamicStore.deletePrayerDefinition(id)
+    fun resetPrayerDefinitions() = islamicStore.resetPrayerDefinitions()
+
+    fun addIslamPillar(titleAr: String, subtitleAr: String, definitionAr: String, evidenceAr: String, conditionsAndPillarsAr: String, practicalGuidanceAr: String) =
+        islamicStore.addIslamPillar(titleAr, subtitleAr, definitionAr, evidenceAr, conditionsAndPillarsAr, practicalGuidanceAr)
+    fun updateIslamPillar(id: String, titleAr: String, subtitleAr: String, definitionAr: String, evidenceAr: String, conditionsAndPillarsAr: String, practicalGuidanceAr: String) =
+        islamicStore.updateIslamPillar(id, titleAr, subtitleAr, definitionAr, evidenceAr, conditionsAndPillarsAr, practicalGuidanceAr)
+    fun deleteIslamPillar(id: String) = islamicStore.deleteIslamPillar(id)
+    fun resetIslamPillars() = islamicStore.resetIslamPillars()
+
+    fun addImanPillar(titleAr: String, subtitleAr: String, definitionAr: String, evidenceAr: String, conditionsAndPillarsAr: String, practicalGuidanceAr: String) =
+        islamicStore.addImanPillar(titleAr, subtitleAr, definitionAr, evidenceAr, conditionsAndPillarsAr, practicalGuidanceAr)
+    fun updateImanPillar(id: String, titleAr: String, subtitleAr: String, definitionAr: String, evidenceAr: String, conditionsAndPillarsAr: String, practicalGuidanceAr: String) =
+        islamicStore.updateImanPillar(id, titleAr, subtitleAr, definitionAr, evidenceAr, conditionsAndPillarsAr, practicalGuidanceAr)
+    fun deleteImanPillar(id: String) = islamicStore.deleteImanPillar(id)
+    fun resetImanPillars() = islamicStore.resetImanPillars()
+
+    fun addRuqyah(titleAr: String, categoryAr: String, textAr: String, repeatCount: Int, explanationAndBenefitAr: String, sourceAr: String) =
+        islamicStore.addRuqyah(titleAr, categoryAr, textAr, repeatCount, explanationAndBenefitAr, sourceAr)
+    fun updateRuqyah(id: String, titleAr: String, categoryAr: String, textAr: String, repeatCount: Int, explanationAndBenefitAr: String, sourceAr: String) =
+        islamicStore.updateRuqyah(id, titleAr, categoryAr, textAr, repeatCount, explanationAndBenefitAr, sourceAr)
+    fun deleteRuqyah(id: String) = islamicStore.deleteRuqyah(id)
+    fun resetRuqyah() = islamicStore.resetRuqyah()
+
+    // ==========================================
+    // 10. QURAN & SMART RECITATION QARIS MANAGEMENT
+    // ==========================================
+    private fun loadQaris(): List<Qari> {
+        val jsonStr = prefs.getString("custom_qaris_v1", null)
+            ?: return QuranRiwayahsDataset.getAllDefaultQaris()
+        return try {
+            val array = JSONArray(jsonStr)
+            val list = mutableListOf<Qari>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    Qari(
+                        id = obj.getString("id"),
+                        nameAr = obj.getString("nameAr"),
+                        nameEn = obj.optString("nameEn", ""),
+                        serverUrl = obj.getString("serverUrl"),
+                        riwayahId = obj.optString("riwayahId", "hafs")
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            QuranRiwayahsDataset.getAllDefaultQaris()
+        }
+    }
+
+    private fun saveQaris(list: List<Qari>) {
+        val array = JSONArray()
+        list.forEach { qari ->
+            val obj = JSONObject()
+            obj.put("id", qari.id)
+            obj.put("nameAr", qari.nameAr)
+            obj.put("nameEn", qari.nameEn)
+            obj.put("serverUrl", qari.serverUrl)
+            obj.put("riwayahId", qari.riwayahId)
+            array.put(obj)
+        }
+        prefs.edit().putString("custom_qaris_v1", array.toString()).apply()
+        _qaris.value = list
+    }
+
+    fun addCustomQari(
+        nameAr: String,
+        nameEn: String,
+        serverUrl: String,
+        riwayahId: String = "all"
+    ) {
+        val cleanAr = nameAr.trim()
+        if (cleanAr.isEmpty()) return
+        val cleanUrl = serverUrl.trim().let { url ->
+            if (url.isEmpty()) "https://server8.mp3quran.net/afs/"
+            else if (url.endsWith(".mp3", ignoreCase = true) || url.endsWith("/")) url
+            else "$url/"
+        }
+        val entry = Qari(
+            id = "custom_qari_" + UUID.randomUUID().toString().take(8),
+            nameAr = cleanAr,
+            nameEn = nameEn.trim().ifEmpty { cleanAr },
+            serverUrl = cleanUrl,
+            riwayahId = riwayahId.trim().ifEmpty { "all" }
+        )
+        saveQaris(listOf(entry) + _qaris.value)
+    }
+
+    fun updateQari(
+        id: String,
+        nameAr: String,
+        nameEn: String,
+        serverUrl: String,
+        riwayahId: String
+    ) {
+        val cleanUrl = serverUrl.trim().let { url ->
+            if (url.isEmpty()) "https://server8.mp3quran.net/afs/"
+            else if (url.endsWith(".mp3", ignoreCase = true) || url.endsWith("/")) url
+            else "$url/"
+        }
+        val updated = _qaris.value.map { qari ->
+            if (qari.id == id) {
+                qari.copy(
+                    nameAr = nameAr.trim().ifEmpty { qari.nameAr },
+                    nameEn = nameEn.trim().ifEmpty { qari.nameEn },
+                    serverUrl = cleanUrl,
+                    riwayahId = riwayahId.trim().ifEmpty { qari.riwayahId }
+                )
+            } else qari
+        }
+        saveQaris(updated)
+    }
+
+    fun deleteQari(id: String) {
+        val updated = _qaris.value.filter { it.id != id }
+        saveQaris(updated)
+    }
+
+    fun resetQaris() {
+        saveQaris(QuranRiwayahsDataset.getAllDefaultQaris())
     }
 }

@@ -169,6 +169,34 @@ fun SmartRecitationCorrectionScreen(
                 }
             }
 
+            // Qari Selector
+            item {
+                val displayedQaris = remember(qaris) {
+                    if (qaris.isNotEmpty()) qaris
+                    else com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+                }
+                Text(
+                    text = "اختر القارئ:",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(displayedQaris, key = { it.id }) { qari ->
+                        val isSel = qari.id == selectedQari.id
+                        FilterChip(
+                            selected = isSel,
+                            onClick = { onSelectQari(qari) },
+                            label = { Text(qari.nameAr, fontSize = 12.sp) }
+                        )
+                    }
+                }
+            }
+
             // Quick Surah Selector
             item {
                 Text(
@@ -334,8 +362,19 @@ fun SmartRecitationCorrectionScreen(
                             // Listen to Reciter Button
                             FilledTonalButton(
                                 onClick = {
-                                    val formattedNum = String.format(Locale.US, "%03d%03d", selectedSurah.number, currentAyah.numberInSurah)
-                                    val audioUrl = "https://everyayah.com/data/Alafasy_128kbps/$formattedNum.mp3"
+                                    val everyAyahBase = com.example.data.local.QuranRiwayahsDataset.getEveryAyahBaseUrl(selectedQari.id)
+                                    val audioUrl = if (everyAyahBase != null) {
+                                        val formattedNum = String.format(Locale.US, "%03d%03d", selectedSurah.number, currentAyah.numberInSurah)
+                                        "$everyAyahBase$formattedNum.mp3"
+                                    } else {
+                                        val raw = selectedQari.serverUrl.trim()
+                                        if (raw.endsWith(".mp3", ignoreCase = true)) raw
+                                        else {
+                                            val surah3 = String.format(Locale.US, "%03d", selectedSurah.number)
+                                            val base = if (raw.endsWith("/")) raw else "$raw/"
+                                            "$base$surah3.mp3"
+                                        }
+                                    }
                                     onPlayAyahAudio(audioUrl, "تلاوة بصوت ${selectedQari.nameAr}")
                                 },
                                 shape = RoundedCornerShape(12.dp)

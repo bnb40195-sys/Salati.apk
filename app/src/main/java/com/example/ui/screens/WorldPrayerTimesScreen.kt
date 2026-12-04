@@ -53,7 +53,6 @@ fun WorldPrayerTimesScreen(
 
     var selectedContinent by remember { mutableStateOf(WorldContinent.ALL) }
     var searchQuery by remember { mutableStateOf("") }
-    var appliedBanner by remember { mutableStateOf<String?>(null) }
 
     val filteredCountries = remember(selectedContinent, searchQuery) {
         val base = WorldCountriesDataset.getCountriesForContinent(selectedContinent)
@@ -184,19 +183,22 @@ fun WorldPrayerTimesScreen(
                 }
             }
 
-            if (appliedBanner != null) {
+            var previewNotice by remember { mutableStateOf<String?>(null) }
+
+            if (previewNotice != null) {
                 Surface(
-                    color = greenAccent.copy(alpha = 0.16f),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = appliedBanner ?: "",
+                        text = previewNotice ?: "",
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(10.dp)
                     )
@@ -219,8 +221,7 @@ fun WorldPrayerTimesScreen(
                         weatherService = weatherService,
                         isActiveAppCity = selectedCity.countryAr == country.nameAr || selectedCity.nameAr == country.capitalAr,
                         onSelect = {
-                            onSelectCountryAsCity(country)
-                            appliedBanner = "تم تطبيق مواقيت ${country.nameAr} (${country.capitalAr}) على التطبيق"
+                            previewNotice = "مواقيت ${country.nameAr} (${country.capitalAr}) للعرض فقط ولن تُطبَّق على الواجهة الرئيسية"
                         }
                     )
                 }

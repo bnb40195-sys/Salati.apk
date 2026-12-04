@@ -31,11 +31,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
+import com.example.data.local.CustomContentManager
 import com.example.data.local.EditableAppTexts
+import com.example.data.local.IslamPillarEntry
 import com.example.data.local.IslamicStoryEntry
+import com.example.data.local.PrayerDefinitionEntry
+import com.example.data.local.RuqyahEntry
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.AppSectionModel
+import com.example.data.models.DhikrItem
 import com.example.data.models.ProphetStory
+import com.example.data.models.Qari
 import com.example.data.models.TawbahStory
 import com.example.data.models.WallpaperModel
 import com.example.ui.theme.AppColorPalette
@@ -109,6 +115,14 @@ fun CreatorStudioScreen(
     onUpdateSectionFull: ((String, String, String, String) -> Unit)? = null,
     onMoveSection: ((String, Boolean) -> Unit)? = null,
     onOpenWidgetsStudio: (() -> Unit)? = null,
+    customContentManager: CustomContentManager? = null,
+    adhkarItemsList: List<DhikrItem> = emptyList(),
+    prayerDefinitionsList: List<PrayerDefinitionEntry> = emptyList(),
+    islamPillarsList: List<IslamPillarEntry> = emptyList(),
+    imanPillarsList: List<IslamPillarEntry> = emptyList(),
+    ruqyahItemsList: List<RuqyahEntry> = emptyList(),
+    qarisList: List<Qari> = emptyList(),
+    onPlayQariSample: ((Qari) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -124,6 +138,8 @@ fun CreatorStudioScreen(
     val adminTabs = listOf(
         "الأقسام وإدارتها",
         "المحتوى والقصص",
+        "الأذكار والمعلومات",
+        "القراء والتلاوة",
         "أصوات الأذان والتنبيهات",
         "الخلفيات والتصاميم",
         "الويدجت الكامل",
@@ -925,6 +941,29 @@ fun CreatorStudioScreen(
                     }
 
                     2 -> {
+                        if (customContentManager != null) {
+                            CreatorIslamicContentManager(
+                                adhkarItems = adhkarItemsList,
+                                prayerDefinitions = prayerDefinitionsList,
+                                islamPillars = islamPillarsList,
+                                imanPillars = imanPillarsList,
+                                ruqyahItems = ruqyahItemsList,
+                                contentManager = customContentManager
+                            )
+                        }
+                    }
+
+                    3 -> {
+                        if (customContentManager != null) {
+                            CreatorQarisManager(
+                                qarisList = qarisList,
+                                contentManager = customContentManager,
+                                onPlayQariSample = onPlayQariSample
+                            )
+                        }
+                    }
+
+                    4 -> {
                         // Adhan & Reminder Sounds Management with Full Deletion and Custom Addition
                         LazyColumn(
                             modifier = Modifier
@@ -1053,7 +1092,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    3 -> {
+                    5 -> {
                         // Wallpapers Management with Deletion support
                         LazyColumn(
                             modifier = Modifier
@@ -1156,7 +1195,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    4 -> {
+                    6 -> {
                         // Full Widget Studio & 5 Widgets Management
                         LazyColumn(
                             modifier = Modifier
@@ -1262,7 +1301,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    5 -> {
+                    7 -> {
                         // Developer Account & Preferences
                         LazyColumn(
                             modifier = Modifier

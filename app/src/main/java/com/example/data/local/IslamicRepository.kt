@@ -25,6 +25,9 @@ class IslamicRepository(private val context: Context? = null) {
         @Volatile
         private var cachedFullQuran: Map<Int, List<Ayah>>? = null
         private val cacheLock = Any()
+
+        @Volatile
+        private var cachedSuhaimServer: String? = null
     }
 
     fun getPresetCities(): List<CityLocation> = IslamicDataset.cities
@@ -36,6 +39,77 @@ class IslamicRepository(private val context: Context? = null) {
     fun getRiwayahs(): List<QuranRiwayah> = QuranRiwayahsDataset.riwayahs
 
     fun getQarisForRiwayah(riwayahId: String): List<Qari> = QuranRiwayahsDataset.getRecitersForRiwayah(riwayahId)
+
+    suspend fun resolveQariSurahAudioUrl(qari: Qari, surahNumber: Int): String = withContext(Dispatchers.IO) {
+        val rawUrl = qari.serverUrl.trim()
+        if (rawUrl.endsWith(".mp3", ignoreCase = true)) {
+            return@withContext rawUrl
+        }
+        val formattedNum = String.format(java.util.Locale.US, "%03d", surahNumber)
+        val isSuhaim = qari.id == "abdelaziz_suhaim" ||
+            qari.nameAr.contains("سحيم") ||
+            qari.nameEn.contains("suhaim", ignoreCase = true) ||
+            qari.nameEn.contains("sheim", ignoreCase = true)
+
+        val baseServer = if (isSuhaim) {
+            resolveLiveSuhaimServer() ?: rawUrl
+        } else {
+            rawUrl
+        }
+        val normalizedBase = if (baseServer.endsWith("/")) baseServer else "$baseServer/"
+        "${normalizedBase}$formattedNum.mp3"
+    }
+
+    suspend fun resolveSmartRecitationAudioUrl(
+        qari: Qari,
+        surahNumber: Int,
+        ayahNumber: Int
+    ): String {
+        val rawUrl = qari.serverUrl.trim()
+        if (rawUrl.endsWith(".mp3", ignoreCase = true)) {
+            return rawUrl
+        }
+        val surah3 = String.format(java.util.Locale.US, "%03d", surahNumber)
+        val ayah3 = String.format(java.util.Locale.US, "%03d", ayahNumber)
+        if (rawUrl.contains("everyayah.com", ignoreCase = true)) {
+            val base = if (rawUrl.endsWith("/")) rawUrl else "$rawUrl/"
+            return "$base$surah3$ayah3.mp3"
+        }
+        val everyAyahBase = QuranRiwayahsDataset.getEveryAyahBaseUrl(qari.id)
+        if (everyAyahBase != null) {
+            return "$everyAyahBase$surah3$ayah3.mp3"
+        }
+        return resolveQariSurahAudioUrl(qari, surahNumber)
+    }
+
+    private fun resolveLiveSuhaimServer(): String? {
+        cachedSuhaimServer?.let { return it }
+        return try {
+            val request = Request.Builder()
+                .url("https://www.mp3quran.net/api/v3/reciters?language=ar")
+                .build()
+            val response = httpClient.newCall(request).execute()
+            if (!response.isSuccessful) return null
+            val body = response.body?.string() ?: return null
+            val reciters = JSONObject(body).optJSONArray("reciters") ?: return null
+            for (i in 0 until reciters.length()) {
+                val reciter = reciters.optJSONObject(i) ?: continue
+                val name = reciter.optString("name", "")
+                if (name.contains("سحيم")) {
+                    val moshaf = reciter.optJSONArray("moshaf")?.optJSONObject(0) ?: continue
+                    val server = moshaf.optString("server", "").trim()
+                    if (server.isNotBlank()) {
+                        val normalized = if (server.endsWith("/")) server else "$server/"
+                        cachedSuhaimServer = normalized
+                        return normalized
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun getTranslationEditions(): List<QuranTranslationEdition> = QuranTranslationsDataset.editions
 

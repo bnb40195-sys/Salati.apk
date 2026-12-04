@@ -58,7 +58,11 @@ class AudioPlayerManager(private val context: Context) {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
-                setDataSource(url)
+                if (url.startsWith("content://") || url.startsWith("file://")) {
+                    setDataSource(context, android.net.Uri.parse(url))
+                } else {
+                    setDataSource(url)
+                }
                 setOnPreparedListener { mp ->
                     isPrepared = true
                     try {

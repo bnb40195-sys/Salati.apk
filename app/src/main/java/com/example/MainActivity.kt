@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity() {
         smartVoiceManager = SmartVoiceManager(applicationContext)
         prayerNotificationManager = PrayerNotificationManager(applicationContext)
         salawatReminderManager = SalawatReminderManager(applicationContext, audioPlayerManager, smartVoiceManager, prayerNotificationManager)
+        AdhanReminderStopReceiver.onStopRequested = {
+            smartVoiceManager.stopAdhanReminderSound()
+            audioPlayerManager.stopAudio()
+            prayerNotificationManager.cancelAdhanReminderNotification()
+        }
 
         val managers = AppManagers(
             appPreferences = appPreferences,
@@ -111,10 +116,7 @@ class MainActivity : ComponentActivity() {
             val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
             val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
             val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
-            val dailyAyahReminderEnabled by appPreferences.dailyAyahReminderEnabled.collectAsStateWithLifecycle()
-            val dailyQuoteReminderEnabled by appPreferences.dailyQuoteReminderEnabled.collectAsStateWithLifecycle()
-            val dailyWisdomReminderEnabled by appPreferences.dailyWisdomReminderEnabled.collectAsStateWithLifecycle()
-            val dailyHadithReminderEnabled by appPreferences.dailyHadithReminderEnabled.collectAsStateWithLifecycle()
+            val dailyInspirationTime by appPreferences.dailyInspirationTime.collectAsStateWithLifecycle()
             val dailyAyahTime by appPreferences.dailyAyahTime.collectAsStateWithLifecycle()
             val dailyQuoteTime by appPreferences.dailyQuoteTime.collectAsStateWithLifecycle()
             val dailyWisdomTime by appPreferences.dailyWisdomTime.collectAsStateWithLifecycle()
@@ -127,8 +129,14 @@ class MainActivity : ComponentActivity() {
             val eveningAthkarCustomText by appPreferences.eveningAthkarCustomText.collectAsStateWithLifecycle()
             val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
             val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
+            val wakeupAthkarCustomText by appPreferences.wakeupAthkarCustomText.collectAsStateWithLifecycle()
             val sleepAthkarReminder by appPreferences.sleepAthkarReminder.collectAsStateWithLifecycle()
             val sleepAthkarTime by appPreferences.sleepAthkarTime.collectAsStateWithLifecycle()
+            val sleepAthkarCustomText by appPreferences.sleepAthkarCustomText.collectAsStateWithLifecycle()
+            val specialOccasions by appPreferences.specialOccasions.collectAsStateWithLifecycle()
+            val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
+            val adhanReminderSoundEnabled by appPreferences.adhanReminderSoundEnabled.collectAsStateWithLifecycle()
+            val adhanReminderSoundId by appPreferences.adhanReminderSoundId.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -149,112 +157,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Scheduled notifications check for Ayah, Quote, Wisdom, Hadith & Morning/Evening/Wakeup/Sleep Athkar
-            LaunchedEffect(
-                isAccountAuthenticated,
-                dailyAyahReminderEnabled, dailyAyahTime,
-                dailyQuoteReminderEnabled, dailyQuoteTime,
-                dailyWisdomReminderEnabled, dailyWisdomTime,
-                dailyHadithReminderEnabled, dailyHadithTime,
-                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText,
-                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText,
-                wakeupAthkarReminder, wakeupAthkarTime,
-                sleepAthkarReminder, sleepAthkarTime,
-                digitType
-            ) {
-                if (!isAccountAuthenticated) return@LaunchedEffect
-                val guardPrefs = applicationContext.getSharedPreferences("deeni_notif_guard", android.content.Context.MODE_PRIVATE)
-                val dayFmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                fun parseMins(hhmm: String): Int? {
-                    val parts = DigitFormatter.format(hhmm, "western").split(":")
-                    val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
-                    val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
-                    if (h !in 0..23 || m !in 0..59) return null
-                    return h * 60 + m
+            LaunchedEffect(adhanReminderSoundEnabled) {
+                if (!adhanReminderSoundEnabled) {
+                    smartVoiceManager.stopAdhanReminderSound()
+                    prayerNotificationManager.cancelAdhanReminderNotification()
                 }
-                while (true) {
-                    val cal = Calendar.getInstance()
-                    val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-                    val todayKey = dayFmt.format(cal.time)
-
-                    val dailySchedules = listOf(
-                        Triple(com.example.data.local.DailyInspirationType.AYAH, dailyAyahReminderEnabled, dailyAyahTime),
-                        Triple(com.example.data.local.DailyInspirationType.QUOTE, dailyQuoteReminderEnabled, dailyQuoteTime),
-                        Triple(com.example.data.local.DailyInspirationType.WISDOM, dailyWisdomReminderEnabled, dailyWisdomTime),
-                        Triple(com.example.data.local.DailyInspirationType.HADITH, dailyHadithReminderEnabled, dailyHadithTime)
-                    )
-                    dailySchedules.forEach { (type, enabled, targetTime) ->
-                        val targetMins = parseMins(targetTime)
-                        val guardKey = "sched_daily_${type.id}_${targetTime}_$todayKey"
-                        if (enabled && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
-                            val item = com.example.data.local.DailyInspirationDataset.getTodayItem(type)
-                            prayerNotificationManager.showDailyInspirationNotification(
-                                notificationId = 2000 + type.ordinal,
-                                title = "${type.titleAr}: ${item.titleAr}",
-                                body = DigitFormatter.format("${item.textAr}\n— ${item.referenceAr}", digitType)
-                            )
-                            guardPrefs.edit().putBoolean(guardKey, true).apply()
-                        }
-                    }
-
-                    val athkarSchedules = listOf(
-                        listOf("morning", morningAthkarReminder.toString(), morningAthkarTime, "تذكير أذكار الصباح ☀️", morningAthkarCustomText, "2101"),
-                        listOf("evening", eveningAthkarReminder.toString(), eveningAthkarTime, "تذكير أذكار المساء 🌙", eveningAthkarCustomText, "2102"),
-                        listOf("wakeup", wakeupAthkarReminder.toString(), wakeupAthkarTime, "تذكير أذكار الاستيقاظ 🌅", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور", "2103"),
-                        listOf("sleep", sleepAthkarReminder.toString(), sleepAthkarTime, "تذكير أذكار النوم 🌌", "باسمك ربي وضعت جنبي وبك أرفعه، اللهم قني عذابك يوم تبعث عبادك", "2104")
-                    )
-                    athkarSchedules.forEach { row ->
-                        val id = row[0]
-                        val enabled = row[1].toBoolean()
-                        val targetTime = row[2]
-                        val title = row[3]
-                        val body = row[4]
-                        val notifId = row[5].toInt()
-                        val targetMins = parseMins(targetTime)
-                        val guardKey = "sched_athkar_${id}_${targetTime}_$todayKey"
-                        if (enabled && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
-                            prayerNotificationManager.showAthkarReminderNotification(
-                                notificationId = notifId,
-                                title = title,
-                                body = DigitFormatter.format(body, digitType)
-                            )
-                            guardPrefs.edit().putBoolean(guardKey, true).apply()
-                        }
-                    }
-
-                    kotlinx.coroutines.delay(30_000L)
-                }
-            }
-
-            val currentDrawerDestination = remember(currentTab, currentSubScreen) {
-                when (currentSubScreen) {
-                    SubScreen.UNIFIED_QURAN_SUNNAH, SubScreen.SUNNAH_HADITH -> DrawerDestination.QURAN_AND_SUNNAH
-                    SubScreen.UNIFIED_ADHAN_REMINDER, SubScreen.PRAYER_ADJUSTMENT -> DrawerDestination.ADHAN_AND_REMINDER
-                    SubScreen.ALERTS_AND_REMINDERS, SubScreen.DAILY_INSPIRATION -> DrawerDestination.PRAYER_REMINDER
-                    SubScreen.CREATOR_STUDIO -> DrawerDestination.CREATOR_STUDIO
-                    SubScreen.MONTHLY_CALENDAR -> DrawerDestination.CALENDAR
-                    SubScreen.ATHKAR_DUAS -> DrawerDestination.ATHKAR_DUAS
-                    SubScreen.HAJJ_UMRAH -> DrawerDestination.HAJJ_UMRAH
-                    SubScreen.WORLD_PRAYER_TIMES -> DrawerDestination.WORLD_PRAYER_TIMES
-                    SubScreen.UNIFIED_INVENTIONS_BATTLES -> DrawerDestination.INVENTIONS_AND_BATTLES
-                    SubScreen.UNIFIED_PROPHETS_TAWBAH -> DrawerDestination.PROPHETS_AND_TAWBAH
-                    SubScreen.PILLARS_AND_PRAYERS -> DrawerDestination.PILLARS_AND_PRAYERS
-                    SubScreen.UNIFIED_QUESTIONS -> DrawerDestination.QUESTIONS_RELIGIOUS_AND_GENERAL
-                    SubScreen.ADVANCED_SETTINGS, SubScreen.WIDGETS_STUDIO -> DrawerDestination.SETTINGS
-                    null -> when (currentTab) {
-                        AppTab.HOME -> DrawerDestination.HOME
-                        AppTab.ADHAN -> DrawerDestination.ADHAN_AND_REMINDER
-                        AppTab.ATHKAR_DUAS -> DrawerDestination.ATHKAR_DUAS
-                        AppTab.QIBLA -> DrawerDestination.QIBLA
-                        AppTab.QURAN -> DrawerDestination.QURAN_AND_SUNNAH
-                        AppTab.SETTINGS -> DrawerDestination.SETTINGS
-                    }
-                }
-            }
-
-            // Start salawat timer based on preference
-            LaunchedEffect(salawatInterval, salawatSoundType) {
-                salawatReminderManager.startSalawatTimer(salawatInterval, salawatSoundType)
             }
 
             // 100% offline mathematical calculation by region
@@ -285,6 +192,198 @@ class MainActivity : ComponentActivity() {
                     offsets = prayerOffsets
                 )
                 weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+            }
+
+            // Scheduled notifications check for Automatic Daily Inspiration, Morning/Evening/Wakeup/Sleep Athkar, Special Occasions & Adhan Reminder
+            LaunchedEffect(
+                isAccountAuthenticated,
+                dailyInspirationTime,
+                dailyAyahTime, dailyQuoteTime, dailyWisdomTime, dailyHadithTime,
+                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText,
+                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText,
+                wakeupAthkarReminder, wakeupAthkarTime, wakeupAthkarCustomText,
+                sleepAthkarReminder, sleepAthkarTime, sleepAthkarCustomText,
+                specialOccasions, hijriAdjustment, digitType, timeFormat,
+                prayerTimes, selectedCity, adhanReminderSoundEnabled, adhanReminderSoundId, prePrayerMinsBefore
+            ) {
+                if (!isAccountAuthenticated) return@LaunchedEffect
+                val guardPrefs = applicationContext.getSharedPreferences("deeni_notif_guard", android.content.Context.MODE_PRIVATE)
+                val dayFmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                fun parseMins(hhmm: String): Int? {
+                    val parts = DigitFormatter.format(hhmm, "western").split(":")
+                    val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+                    val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
+                    if (h !in 0..23 || m !in 0..59) return null
+                    return h * 60 + m
+                }
+                fun playScheduledAlertSound(soundId: String) {
+                    when {
+                        soundId.startsWith("adhan_reminder_") -> smartVoiceManager.playAdhanReminderSound(soundId)
+                        soundId in setOf(
+                            "tts_calm",
+                            "tts_reverent",
+                            "voice_haram_makkah",
+                            "voice_madinah_nabawi",
+                            "chime_gentle",
+                            "chime_madinah"
+                        ) -> smartVoiceManager.playSalawatReminder(soundId)
+                        else -> {
+                            val customAudio = adhanAudiosList.find { it.id == soundId }
+                            if (customAudio != null && customAudio.audioUrl.isNotBlank()) {
+                                audioPlayerManager.playAudio(customAudio.audioUrl, customAudio.nameAr, "تنبيه صوتي") {
+                                    smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
+                                }
+                            } else {
+                                smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
+                            }
+                        }
+                    }
+                }
+                while (true) {
+                    val cal = Calendar.getInstance()
+                    val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                    val todayKey = dayFmt.format(cal.time)
+                    val hijriNow = PrayerTimeCalculator.getHijriDate(cal.time, adjustmentDays = hijriAdjustment)
+                    val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
+
+                    // 1. Automatic Daily Reminder (each of the 4 types runs automatically at its own custom time)
+                    com.example.data.local.DailyInspirationType.entries.forEach { type ->
+                        val typeTime = when (type) {
+                            com.example.data.local.DailyInspirationType.AYAH -> dailyAyahTime
+                            com.example.data.local.DailyInspirationType.HADITH -> dailyHadithTime
+                            com.example.data.local.DailyInspirationType.QUOTE -> dailyQuoteTime
+                            com.example.data.local.DailyInspirationType.WISDOM -> dailyWisdomTime
+                        }
+                        val typeTargetMins = parseMins(typeTime)
+                        if (typeTargetMins != null && nowMins in typeTargetMins..(typeTargetMins + 2)) {
+                            val guardKey = "sched_daily_auto_${type.id}_${typeTime}_$todayKey"
+                            if (!guardPrefs.getBoolean(guardKey, false)) {
+                                val item = com.example.data.local.DailyInspirationDataset.getTodayItem(type)
+                                prayerNotificationManager.showDailyInspirationNotification(
+                                    notificationId = 2000 + type.ordinal,
+                                    title = "${type.titleAr}: ${item.titleAr}",
+                                    body = DigitFormatter.format("${item.textAr}\n— ${item.referenceAr}", digitType)
+                                )
+                                guardPrefs.edit().putBoolean(guardKey, true).apply()
+                            }
+                        }
+                    }
+
+                    // 2. Morning, Evening, Wakeup, and Sleep Athkar with custom editable texts
+                    val athkarSchedules = listOf(
+                        listOf("morning", morningAthkarReminder.toString(), morningAthkarTime, "تذكير أذكار الصباح ☀️", morningAthkarCustomText, "2101"),
+                        listOf("evening", eveningAthkarReminder.toString(), eveningAthkarTime, "تذكير أذكار المساء 🌙", eveningAthkarCustomText, "2102"),
+                        listOf("wakeup", wakeupAthkarReminder.toString(), wakeupAthkarTime, "تذكير أذكار الاستيقاظ 🌅", wakeupAthkarCustomText, "2103"),
+                        listOf("sleep", sleepAthkarReminder.toString(), sleepAthkarTime, "تذكير أذكار النوم 🌌", sleepAthkarCustomText, "2104")
+                    )
+                    athkarSchedules.forEach { row ->
+                        val id = row[0]
+                        val enabled = row[1].toBoolean()
+                        val targetTime = row[2]
+                        val title = row[3]
+                        val body = row[4]
+                        val notifId = row[5].toInt()
+                        val targetMins = parseMins(targetTime)
+                        val guardKey = "sched_athkar_${id}_${targetTime}_$todayKey"
+                        if (enabled && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
+                            prayerNotificationManager.showAthkarReminderNotification(
+                                notificationId = notifId,
+                                title = title,
+                                body = DigitFormatter.format(body, digitType)
+                            )
+                            guardPrefs.edit().putBoolean(guardKey, true).apply()
+                        }
+                    }
+
+                    // 3. Special Occasions & Voluntary Fasting Alerts
+                    specialOccasions.forEachIndexed { idx, occ ->
+                        val isOccasionToday = when (occ.id) {
+                            "occ_white_days" -> hijriNow.day in setOf(13, 14, 15)
+                            "occ_eid_fitr" -> hijriNow.month == 10 && hijriNow.day == 1
+                            "occ_eid_adha" -> hijriNow.month == 12 && hijriNow.day == 10
+                            "occ_arafah" -> hijriNow.month == 12 && hijriNow.day == 9
+                            "occ_ashura" -> hijriNow.month == 1 && (hijriNow.day == 9 || hijriNow.day == 10)
+                            "occ_mon_thu" -> dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
+                            "occ_shawwal_six" -> hijriNow.month == 10 && hijriNow.day in 2..29
+                            else -> true
+                        }
+                        val targetMins = parseMins(occ.time)
+                        val guardKey = "sched_occ_${occ.id}_${occ.time}_$todayKey"
+                        if (occ.isEnabled && isOccasionToday && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
+                            prayerNotificationManager.showAthkarReminderNotification(
+                                notificationId = 2400 + idx,
+                                title = occ.titleAr,
+                                body = DigitFormatter.format("${occ.subtitleAr} • ${occ.dateDescAr}", digitType)
+                            )
+                            playScheduledAlertSound(occ.soundId)
+                            guardPrefs.edit().putBoolean(guardKey, true).apply()
+                        }
+                    }
+
+                    // 4. Adhan Reminder before each prayer time (تذكير الأذان)
+                    val pt = prayerTimes
+                    if (adhanReminderSoundEnabled && pt != null) {
+                        val nowMillis = cal.timeInMillis
+                        val remMins = prePrayerMinsBefore.coerceIn(1, 60)
+                        val timeFmt = if (timeFormat == "24h") java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        else java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))
+
+                        listOf(
+                            PrayerType.FAJR to pt.fajr,
+                            PrayerType.DHUHR to pt.dhuhr,
+                            PrayerType.ASR to pt.asr,
+                            PrayerType.MAGHRIB to pt.maghrib,
+                            PrayerType.ISHA to pt.isha
+                        ).forEach { (pType, pMillis) ->
+                            val reminderAtMillis = pMillis - (remMins * 60_000L)
+                            val guardKey = "sched_adhan_rem_${pType.name}_${remMins}_$todayKey"
+                            if (nowMillis in reminderAtMillis..(reminderAtMillis + 90_000L) &&
+                                !guardPrefs.getBoolean(guardKey, false)
+                            ) {
+                                val pTimeFormatted = DigitFormatter.format(timeFmt.format(Date(pMillis)), digitType)
+                                val minsText = DigitFormatter.format(remMins.toString(), digitType)
+                                prayerNotificationManager.showAdhanReminderNotification(
+                                    title = "🔔 تذكير الأذان • ${pType.arName}",
+                                    message = "اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}"
+                                )
+                                playScheduledAlertSound(adhanReminderSoundId)
+                                guardPrefs.edit().putBoolean(guardKey, true).apply()
+                            }
+                        }
+                    }
+
+                    kotlinx.coroutines.delay(30_000L)
+                }
+            }
+
+            val currentDrawerDestination = remember(currentTab, currentSubScreen) {
+                when (currentSubScreen) {
+                    SubScreen.UNIFIED_QURAN_SUNNAH, SubScreen.SUNNAH_HADITH -> DrawerDestination.QURAN_AND_SUNNAH
+                    SubScreen.UNIFIED_ADHAN_REMINDER, SubScreen.PRAYER_ADJUSTMENT -> DrawerDestination.ADHAN_AND_REMINDER
+                    SubScreen.ALERTS_AND_REMINDERS, SubScreen.DAILY_INSPIRATION -> DrawerDestination.PRAYER_REMINDER
+                    SubScreen.CREATOR_STUDIO -> DrawerDestination.CREATOR_STUDIO
+                    SubScreen.MONTHLY_CALENDAR -> DrawerDestination.CALENDAR
+                    SubScreen.ATHKAR_DUAS, SubScreen.HAJJ_UMRAH -> DrawerDestination.ATHKAR_DUAS
+                    SubScreen.WORLD_PRAYER_TIMES -> DrawerDestination.WORLD_PRAYER_TIMES
+                    SubScreen.UNIFIED_INVENTIONS_BATTLES -> DrawerDestination.INVENTIONS_AND_BATTLES
+                    SubScreen.UNIFIED_PROPHETS_TAWBAH -> DrawerDestination.PROPHETS_AND_TAWBAH
+                    SubScreen.PILLARS_AND_PRAYERS -> DrawerDestination.PILLARS_AND_PRAYERS
+                    SubScreen.UNIFIED_QUESTIONS -> DrawerDestination.QUESTIONS_RELIGIOUS_AND_GENERAL
+                    SubScreen.ADVANCED_SETTINGS, SubScreen.WIDGETS_STUDIO -> DrawerDestination.SETTINGS
+                    null -> when (currentTab) {
+                        AppTab.HOME -> DrawerDestination.HOME
+                        AppTab.ADHAN -> DrawerDestination.ADHAN_AND_REMINDER
+                        AppTab.ATHKAR_DUAS -> DrawerDestination.ATHKAR_DUAS
+                        AppTab.QIBLA -> DrawerDestination.QIBLA
+                        AppTab.QURAN -> DrawerDestination.QURAN_AND_SUNNAH
+                        AppTab.SETTINGS -> DrawerDestination.SETTINGS
+                    }
+                }
+            }
+
+            // Start salawat timer based on preference
+            LaunchedEffect(salawatInterval, salawatSoundType) {
+                salawatReminderManager.startSalawatTimer(salawatInterval, salawatSoundType)
             }
 
             var isGpsDetecting by remember { mutableStateOf(false) }
@@ -667,11 +766,13 @@ class MainActivity : ComponentActivity() {
                                     currentSubScreen = SubScreen.ALERTS_AND_REMINDERS
                                 }
                                 DrawerDestination.DAILY_INSPIRATION -> {
-                                    initialAlertsTab = 2
+                                    initialAlertsTab = 1
                                     currentSubScreen = SubScreen.ALERTS_AND_REMINDERS
                                 }
                                 DrawerDestination.HAJJ_UMRAH -> {
-                                    currentSubScreen = SubScreen.HAJJ_UMRAH
+                                    initialAthkarCat = "hajj_umrah"
+                                    currentTab = AppTab.ATHKAR_DUAS
+                                    currentSubScreen = null
                                 }
                                 DrawerDestination.WORLD_PRAYER_TIMES -> {
                                     currentSubScreen = SubScreen.WORLD_PRAYER_TIMES
@@ -741,6 +842,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        AdhanReminderStopReceiver.onStopRequested = null
         audioPlayerManager.release()
         smartVoiceManager.release()
         salawatReminderManager.stopSalawatTimer()

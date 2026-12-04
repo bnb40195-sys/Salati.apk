@@ -46,13 +46,23 @@ fun QuranRecitationView(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showRiwayahMenu by remember { mutableStateOf(false) }
+    var showAllQaris by remember { mutableStateOf(false) }
 
     val currentRiwayah = remember(selectedRiwayahId) {
         QuranRiwayahsDataset.getRiwayah(selectedRiwayahId)
     }
     val allRiwayahs = remember { QuranRiwayahsDataset.riwayahs }
-    val availableQaris = remember(selectedRiwayahId, qaris) {
-        QuranRiwayahsDataset.getRecitersForRiwayah(selectedRiwayahId).ifEmpty { qaris }
+    val availableQaris = remember(selectedRiwayahId, qaris, showAllQaris) {
+        if (showAllQaris) {
+            qaris
+        } else {
+            val filtered = qaris.filter { q ->
+                q.riwayahId.equals(selectedRiwayahId, ignoreCase = true) ||
+                    q.riwayahId.equals("all", ignoreCase = true) ||
+                    (selectedRiwayahId.equals("hafs", ignoreCase = true) && q.id == "abdelaziz_suhaim")
+            }
+            filtered.ifEmpty { qaris }
+        }
     }
 
     val filteredSurahs = remember(surahs, searchQuery) {
@@ -126,43 +136,57 @@ fun QuranRecitationView(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Riwayah Picker + Active Qari Badge
+                    // Riwayah Picker + All Qaris Toggle + Active Qari Badge
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box {
-                            FilledTonalButton(
-                                onClick = { showRiwayahMenu = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(currentRiwayah.nameAr, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box {
+                                FilledTonalButton(
+                                    onClick = { showRiwayahMenu = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(currentRiwayah.nameAr, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
 
-                            DropdownMenu(
-                                expanded = showRiwayahMenu,
-                                onDismissRequest = { showRiwayahMenu = false }
-                            ) {
-                                allRiwayahs.forEach { riwayah ->
-                                    DropdownMenuItem(
-                                        text = { Text(riwayah.nameAr, fontSize = 12.sp) },
-                                        onClick = {
-                                            onSelectRiwayah(riwayah.id)
-                                            showRiwayahMenu = false
-                                        },
-                                        leadingIcon = {
-                                            if (riwayah.id == selectedRiwayahId) {
-                                                Icon(Icons.Filled.Check, contentDescription = null, tint = GoldAccent)
+                                DropdownMenu(
+                                    expanded = showRiwayahMenu,
+                                    onDismissRequest = { showRiwayahMenu = false }
+                                ) {
+                                    allRiwayahs.forEach { riwayah ->
+                                        DropdownMenuItem(
+                                            text = { Text(riwayah.nameAr, fontSize = 12.sp) },
+                                            onClick = {
+                                                onSelectRiwayah(riwayah.id)
+                                                showAllQaris = false
+                                                showRiwayahMenu = false
+                                            },
+                                            leadingIcon = {
+                                                if (riwayah.id == selectedRiwayahId) {
+                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = GoldAccent)
+                                                }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
+
+                            FilterChip(
+                                selected = showAllQaris,
+                                onClick = { showAllQaris = !showAllQaris },
+                                label = { Text("كل القراء (${qaris.size})", fontSize = 10.5.sp) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("recitation_all_qaris_chip")
+                            )
                         }
 
                         Text(
@@ -172,7 +196,7 @@ fun QuranRecitationView(
                             color = EmeraldLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 8.dp)
+                            modifier = Modifier.padding(start = 6.dp)
                         )
                     }
 
@@ -188,6 +212,7 @@ fun QuranRecitationView(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { onSelectQari(qari) },
+                                modifier = Modifier.testTag("recitation_qari_${qari.id}"),
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (isSelected) Icons.Filled.RecordVoiceOver else Icons.Filled.Person,
@@ -195,7 +220,14 @@ fun QuranRecitationView(
                                         modifier = Modifier.size(15.dp)
                                     )
                                 },
-                                label = { Text(qari.nameAr, fontSize = 12.sp) },
+                                label = {
+                                    val labelText = if (qari.id == "abdelaziz_suhaim" && !qari.nameAr.contains("ورش")) {
+                                        "${qari.nameAr} (ورش)"
+                                    } else {
+                                        qari.nameAr
+                                    }
+                                    Text(labelText, fontSize = 12.sp)
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = GoldAccent.copy(alpha = 0.22f),

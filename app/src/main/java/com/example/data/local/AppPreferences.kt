@@ -220,6 +220,22 @@ class AppPreferences(private val context: Context) {
     private val _postPrayerCustomText = MutableStateFlow(prefs.getString("post_prayer_text", "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام") ?: "أستغفر الله (3 مرات)، اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام")
     val postPrayerCustomText: StateFlow<String> = _postPrayerCustomText.asStateFlow()
 
+    private val _wakeupAthkarCustomText = MutableStateFlow(
+        prefs.getString("wakeup_athkar_text", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور")
+            ?: "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور"
+    )
+    val wakeupAthkarCustomText: StateFlow<String> = _wakeupAthkarCustomText.asStateFlow()
+
+    private val _sleepAthkarCustomText = MutableStateFlow(
+        prefs.getString("sleep_athkar_text", "باسمك ربي وضعت جنبي وبك أرفعه، اللهم قني عذابك يوم تبعث عبادك")
+            ?: "باسمك ربي وضعت جنبي وبك أرفعه، اللهم قني عذابك يوم تبعث عبادك"
+    )
+    val sleepAthkarCustomText: StateFlow<String> = _sleepAthkarCustomText.asStateFlow()
+
+    val alertsStore = AlertsPreferencesStore(prefs)
+    val fastingAlarms: StateFlow<List<FastingAlarmPref>> = alertsStore.fastingAlarms
+    val specialOccasions: StateFlow<List<SpecialOccasionAlarm>> = alertsStore.specialOccasions
+
     // Reminders
     private val _postPrayerAthkarEnabled = MutableStateFlow(prefs.getBoolean("post_prayer_athkar", true))
     val postPrayerAthkarEnabled: StateFlow<Boolean> = _postPrayerAthkarEnabled.asStateFlow()
@@ -443,17 +459,17 @@ class AppPreferences(private val context: Context) {
     private val _dailyInspirationTime = MutableStateFlow(prefs.getString("daily_inspiration_time", "08:00") ?: "08:00")
     val dailyInspirationTime: StateFlow<String> = _dailyInspirationTime.asStateFlow()
 
-    private val _dailyAyahTime = MutableStateFlow(prefs.getString("daily_ayah_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    private val _dailyAyahTime = MutableStateFlow(prefs.getString("daily_ayah_time", "07:00") ?: "07:00")
     val dailyAyahTime: StateFlow<String> = _dailyAyahTime.asStateFlow()
 
-    private val _dailyQuoteTime = MutableStateFlow(prefs.getString("daily_quote_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    private val _dailyHadithTime = MutableStateFlow(prefs.getString("daily_hadith_time", "11:30") ?: "11:30")
+    val dailyHadithTime: StateFlow<String> = _dailyHadithTime.asStateFlow()
+
+    private val _dailyQuoteTime = MutableStateFlow(prefs.getString("daily_quote_time", "16:30") ?: "16:30")
     val dailyQuoteTime: StateFlow<String> = _dailyQuoteTime.asStateFlow()
 
-    private val _dailyWisdomTime = MutableStateFlow(prefs.getString("daily_wisdom_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
+    private val _dailyWisdomTime = MutableStateFlow(prefs.getString("daily_wisdom_time", "20:00") ?: "20:00")
     val dailyWisdomTime: StateFlow<String> = _dailyWisdomTime.asStateFlow()
-
-    private val _dailyHadithTime = MutableStateFlow(prefs.getString("daily_hadith_time", prefs.getString("daily_inspiration_time", "08:00") ?: "08:00") ?: "08:00")
-    val dailyHadithTime: StateFlow<String> = _dailyHadithTime.asStateFlow()
 
     // Sleep & Wake-up Athkar Reminders
     private val _sleepAthkarReminder = MutableStateFlow(prefs.getBoolean("sleep_athkar_rem", true))
@@ -770,6 +786,18 @@ class AppPreferences(private val context: Context) {
     fun setPostPrayerCustomText(text: String) {
         prefs.edit().putString("post_prayer_text", text).apply()
         _postPrayerCustomText.value = text
+    }
+
+    fun setWakeupAthkarCustomText(text: String) {
+        val cleaned = text.trim().ifEmpty { "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور" }
+        prefs.edit().putString("wakeup_athkar_text", cleaned).apply()
+        _wakeupAthkarCustomText.value = cleaned
+    }
+
+    fun setSleepAthkarCustomText(text: String) {
+        val cleaned = text.trim().ifEmpty { "باسمك ربي وضعت جنبي وبك أرفعه، اللهم قني عذابك يوم تبعث عبادك" }
+        prefs.edit().putString("sleep_athkar_text", cleaned).apply()
+        _sleepAthkarCustomText.value = cleaned
     }
 
     fun setSalawatSettings(enabled: Boolean, mode: String, intervalMinutes: Int) {

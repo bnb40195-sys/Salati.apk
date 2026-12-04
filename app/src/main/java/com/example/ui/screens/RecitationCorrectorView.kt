@@ -55,6 +55,9 @@ fun RecitationCorrectorView(
     onPlayAudio: (url: String, title: String, subtitle: String) -> Unit,
     onStopAudio: () -> Unit,
     onLoadAyahs: suspend (Int) -> List<Ayah>,
+    qaris: List<Qari> = emptyList(),
+    onSelectQari: (Qari) -> Unit = {},
+    onPlayQariAudio: ((Surah, Ayah, Qari) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -218,6 +221,55 @@ fun RecitationCorrectorView(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // Qari Selector Row for Smart Recitation
+                val displayedQaris = remember(qaris, selectedQari) {
+                    if (qaris.isNotEmpty()) qaris
+                    else com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+                }
+                Text(
+                    text = "اختر القارئ للاستماع والتصحيح:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(displayedQaris, key = { it.id }) { qari ->
+                        val isQariSelected = qari.id == selectedQari.id
+                        FilterChip(
+                            selected = isQariSelected,
+                            onClick = { onSelectQari(qari) },
+                            modifier = Modifier.testTag("smart_qari_${qari.id}"),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isQariSelected) Icons.Filled.RecordVoiceOver else Icons.Filled.Person,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = {
+                                val chipLabel = if (qari.id == "abdelaziz_suhaim" && !qari.nameAr.contains("ورش")) {
+                                    "${qari.nameAr} (ورش)"
+                                } else {
+                                    qari.nameAr
+                                }
+                                Text(chipLabel, fontSize = 11.5.sp)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
+                                selectedLabelColor = GoldAccent,
+                                selectedLeadingIconColor = GoldAccent
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // Surah Selector Row
                 Text(
                     text = "اختر السورة الكريمة:",
@@ -349,12 +401,26 @@ fun RecitationCorrectorView(
                         onClick = {
                             if (isPlaying) {
                                 onStopAudio()
+                            } else if (onPlayQariAudio != null) {
+                                onPlayQariAudio(selectedSurah, currentAyah, selectedQari)
                             } else {
-                                val formattedNum = String.format(Locale.US, "%03d%03d", selectedSurah.number, currentAyah.numberInSurah)
-                                val audioUrl = "https://everyayah.com/data/Alafasy_128kbps/$formattedNum.mp3"
+                                val everyAyahBase = com.example.data.local.QuranRiwayahsDataset.getEveryAyahBaseUrl(selectedQari.id)
+                                val audioUrl = if (everyAyahBase != null) {
+                                    val formattedNum = String.format(Locale.US, "%03d%03d", selectedSurah.number, currentAyah.numberInSurah)
+                                    "$everyAyahBase$formattedNum.mp3"
+                                } else {
+                                    val rawUrl = selectedQari.serverUrl.trim()
+                                    if (rawUrl.endsWith(".mp3", ignoreCase = true)) rawUrl
+                                    else {
+                                        val surah3 = String.format(Locale.US, "%03d", selectedSurah.number)
+                                        val base = if (rawUrl.endsWith("/")) rawUrl else "$rawUrl/"
+                                        "$base$surah3.mp3"
+                                    }
+                                }
                                 onPlayAudio(audioUrl, "سورة ${selectedSurah.nameAr} - آية ${currentAyah.numberInSurah}", "بصوت ${selectedQari.nameAr}")
                             }
                         },
+                        modifier = Modifier.testTag("smart_listen_qari_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = if (isPlaying) MaterialTheme.colorScheme.errorContainer else EmeraldLight.copy(alpha = 0.18f),
