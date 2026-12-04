@@ -26,9 +26,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.AsmaulHusnaEntry
 import com.example.data.local.RuqyahEntry
+import com.example.data.models.toAsmaReaderItems
+import com.example.data.models.toRuqyahReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -43,8 +49,27 @@ fun AsmaulHusnaDetailReaderView(
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allEntries: List<AsmaulHusnaEntry> = listOf(entry),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allEntries) { allEntries.toAsmaReaderItems() }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -149,11 +174,33 @@ fun AsmaulHusnaDetailReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             IslamicReaderActionsRow(
                 isSpeaking = isSpeaking,
                 copiedNotice = copiedNotice,
                 onToggleSpeak = {
-                    if (isSpeaking) {
+                    if (readerController != null) {
+                        val idx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                        val target = queueItems.getOrNull(idx)
+                        val active = readerController.state.value
+                        if (active.isPlaying && active.currentItem?.id == target?.id) {
+                            readerController.pause()
+                            isSpeaking = false
+                        } else {
+                            readerController.openQueue(queueItems, idx, autoPlay = true)
+                            isSpeaking = true
+                        }
+                    } else if (isSpeaking) {
                         onStopSpeaking()
                         isSpeaking = false
                     } else {
@@ -236,8 +283,27 @@ fun RuqyahDetailReaderView(
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allEntries: List<RuqyahEntry> = listOf(entry),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allEntries) { allEntries.toRuqyahReaderItems() }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -354,11 +420,33 @@ fun RuqyahDetailReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             IslamicReaderActionsRow(
                 isSpeaking = isSpeaking,
                 copiedNotice = copiedNotice,
                 onToggleSpeak = {
-                    if (isSpeaking) {
+                    if (readerController != null) {
+                        val idx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                        val target = queueItems.getOrNull(idx)
+                        val active = readerController.state.value
+                        if (active.isPlaying && active.currentItem?.id == target?.id) {
+                            readerController.pause()
+                            isSpeaking = false
+                        } else {
+                            readerController.openQueue(queueItems, idx, autoPlay = true)
+                            isSpeaking = true
+                        }
+                    } else if (isSpeaking) {
                         onStopSpeaking()
                         isSpeaking = false
                     } else {

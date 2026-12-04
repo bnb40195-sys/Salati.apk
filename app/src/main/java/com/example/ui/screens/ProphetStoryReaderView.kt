@@ -27,9 +27,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.ProphetMiraclesData
 import com.example.data.models.ProphetStory
+import com.example.data.models.toProphetReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -44,8 +49,27 @@ fun ProphetStoryReaderView(
     onPreviousProphet: (() -> Unit)? = null,
     onNextProphet: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allProphets: List<ProphetStory> = listOf(prophet),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allProphets) { allProphets.toProphetReaderItems() }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -242,6 +266,17 @@ fun ProphetStoryReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             // Action Buttons (Listen, Copy, Share)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -249,7 +284,18 @@ fun ProphetStoryReaderView(
             ) {
                 OutlinedButton(
                     onClick = {
-                        if (isSpeaking) {
+                        if (readerController != null) {
+                            val idx = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                            val target = queueItems.getOrNull(idx)
+                            val active = readerController.state.value
+                            if (active.isPlaying && active.currentItem?.id == target?.id) {
+                                readerController.pause()
+                                isSpeaking = false
+                            } else {
+                                readerController.openQueue(queueItems, idx, autoPlay = true)
+                                isSpeaking = true
+                            }
+                        } else if (isSpeaking) {
                             onStopSpeaking()
                             isSpeaking = false
                         } else {

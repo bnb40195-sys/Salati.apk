@@ -416,20 +416,60 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // Add sound button
+                // Add sound + Download all Adhan offline buttons
                 item {
-                    Button(
-                        onClick = {
-                            newSoundCategory = "adhan"
-                            showAddSoundDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("إضافة صوت أذان جديد", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    val cacheManager = com.example.ui.components.LocalOfflineAudioCacheManager.current
+                    val offlineState by (cacheManager?.state ?: remember {
+                        kotlinx.coroutines.flow.MutableStateFlow(com.example.data.services.OfflineAudioState())
+                    }).collectAsState()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                newSoundCategory = "adhan"
+                                showAddSoundDialog = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("إضافة صوت أذان جديد", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        if (cacheManager != null) {
+                            FilledTonalButton(
+                                onClick = {
+                                    if (offlineState.isDownloading) {
+                                        cacheManager.cancelDownload()
+                                    } else {
+                                        cacheManager.downloadAllAdhans(adhanAudiosList)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("adhan_download_all_offline_btn"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (offlineState.isDownloading) Icons.Filled.Close else Icons.Filled.DownloadForOffline,
+                                    contentDescription = null,
+                                    tint = EmeraldLight,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (offlineState.isDownloading) {
+                                        "إيقاف التحميل (${offlineState.completedItemsCount}/${offlineState.totalItemsCount})"
+                                    } else {
+                                        "تحميل جميع أصوات الأذان بدون نت (${offlineState.downloadedAdhanIds.size}/${adhanAudiosList.size})"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
 

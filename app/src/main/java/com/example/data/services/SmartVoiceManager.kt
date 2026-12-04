@@ -10,6 +10,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ class SmartVoiceManager(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
+    private var availableArabicVoices: List<Voice> = emptyList()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
@@ -60,6 +62,14 @@ class SmartVoiceManager(private val context: Context) {
                 val result = tts?.setLanguage(arabicLocale)
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts?.language = Locale.getDefault()
+                }
+                try {
+                    availableArabicVoices = tts?.voices
+                        ?.filter { it.locale.language.equals("ar", ignoreCase = true) }
+                        ?.sortedBy { it.name }
+                        ?: emptyList()
+                } catch (_: Exception) {
+                    availableArabicVoices = emptyList()
                 }
                 tts?.setPitch(0.95f)
                 tts?.setSpeechRate(0.85f)
@@ -151,24 +161,68 @@ class SmartVoiceManager(private val context: Context) {
         speechRate: Float = 0.85f,
         onDone: () -> Unit = {}
     ) {
+        reciteAyahOfflineWithVoice(
+            ayahNumber = ayahNumber,
+            ayahText = ayahText,
+            qariId = null,
+            speechRate = speechRate,
+            onDone = onDone
+        )
+    }
+
+    fun reciteAyahOfflineWithVoice(
+        ayahNumber: Int,
+        ayahText: String,
+        qariId: String? = null,
+        speechRate: Float = 0.85f,
+        onDone: () -> Unit = {}
+    ) {
         stop()
         onCompletionCallback = onDone
         _currentSpokenAyahNumber.value = ayahNumber
         _isSpeaking.value = true
 
+        val (pitch, rateMult, voiceIdx) = qariVoiceParams(qariId)
+        val cleaned = cleanArabicForTts(ayahText).ifBlank { ayahText }
         val engine = tts
         if (isTtsReady && engine != null) {
-            engine.setSpeechRate(speechRate)
-            val params = Bundle().apply {
-                putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "ayah_$ayahNumber")
+            if (availableArabicVoices.isNotEmpty()) {
+                try {
+                    engine.voice = availableArabicVoices[voiceIdx % availableArabicVoices.size]
+                } catch (_: Exception) {
+                }
             }
-            val res = engine.speak(cleanArabicForTts(ayahText), TextToSpeech.QUEUE_FLUSH, params, "ayah_$ayahNumber")
+            engine.setPitch(pitch.coerceIn(0.7f, 1.3f))
+            engine.setSpeechRate((speechRate * rateMult).coerceIn(0.6f, 1.8f))
+            val utteranceId = "ayah_${qariId ?: "def"}_${ayahNumber}_${System.currentTimeMillis()}"
+            val params = Bundle().apply {
+                putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
+            }
+            val res = engine.speak(cleaned, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
             if (res == TextToSpeech.SUCCESS) return
         }
 
-        playHarmonicTone(440.0, 600, markCompleted = true) {
+        val estimatedDurationMs = (cleaned.split(Regex("\\s+")).size * 340L)
+            .coerceIn(900L, 4500L)
+        playHarmonicTone(440.0, estimatedDurationMs.toInt(), markCompleted = true) {
             _currentSpokenAyahNumber.value = null
             onDone()
+        }
+    }
+
+    private fun qariVoiceParams(qariId: String?): Triple<Float, Float, Int> {
+        return when (qariId) {
+            "alafasy", "mishary_alafasy" -> Triple(0.96f, 1.00f, 0)
+            "abdelaziz_suhaim" -> Triple(0.94f, 0.94f, 1)
+            "yasser_dossari", "yasser_dosari" -> Triple(0.85f, 0.95f, 2)
+            "maher", "maher_muaiqly" -> Triple(0.93f, 0.98f, 3)
+            "sudais" -> Triple(0.89f, 1.02f, 4)
+            "minshawi" -> Triple(0.88f, 0.90f, 0)
+            "husary", "husary_warsh", "husary_qalun" -> Triple(0.87f, 0.88f, 1)
+            "basit", "basit_warsh" -> Triple(0.91f, 0.92f, 2)
+            "ajamy" -> Triple(0.95f, 0.97f, 3)
+            "koshi_warsh", "jaza_warsh", "qzb_warsh" -> Triple(0.90f, 0.93f, 4)
+            else -> Triple(0.92f, 0.96f, kotlin.math.abs((qariId ?: "").hashCode()) % 5)
         }
     }
 

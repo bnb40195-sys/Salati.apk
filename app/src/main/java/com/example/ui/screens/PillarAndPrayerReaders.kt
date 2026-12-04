@@ -32,9 +32,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.PrayerDefinitionEntry
+import com.example.data.models.toPillarReaderItems
+import com.example.data.models.toPrayerDefReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -337,8 +343,29 @@ fun PillarDetailReaderView(
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allPillars: List<IslamPillarEntry> = listOf(pillar),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allPillars, sectionTitle) {
+        allPillars.toPillarReaderItems(sectionTitle)
+    }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -436,11 +463,33 @@ fun PillarDetailReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             ReaderActionButtonsRow(
                 isSpeaking = isSpeaking,
                 copiedNotice = copiedNotice,
                 onToggleSpeak = {
-                    if (isSpeaking) {
+                    if (readerController != null) {
+                        val idx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                        val target = queueItems.getOrNull(idx)
+                        val active = readerController.state.value
+                        if (active.isPlaying && active.currentItem?.id == target?.id) {
+                            readerController.pause()
+                            isSpeaking = false
+                        } else {
+                            readerController.openQueue(queueItems, idx, autoPlay = true)
+                            isSpeaking = true
+                        }
+                    } else if (isSpeaking) {
                         onStopSpeaking()
                         isSpeaking = false
                     } else {
@@ -498,8 +547,29 @@ fun PrayerDetailReaderView(
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allPrayers: List<PrayerDefinitionEntry> = listOf(prayer),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allPrayers) {
+        allPrayers.toPrayerDefReaderItems()
+    }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -613,11 +683,33 @@ fun PrayerDetailReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             ReaderActionButtonsRow(
                 isSpeaking = isSpeaking,
                 copiedNotice = copiedNotice,
                 onToggleSpeak = {
-                    if (isSpeaking) {
+                    if (readerController != null) {
+                        val idx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                        val target = queueItems.getOrNull(idx)
+                        val active = readerController.state.value
+                        if (active.isPlaying && active.currentItem?.id == target?.id) {
+                            readerController.pause()
+                            isSpeaking = false
+                        } else {
+                            readerController.openQueue(queueItems, idx, autoPlay = true)
+                            isSpeaking = true
+                        }
+                    } else if (isSpeaking) {
                         onStopSpeaking()
                         isSpeaking = false
                     } else {

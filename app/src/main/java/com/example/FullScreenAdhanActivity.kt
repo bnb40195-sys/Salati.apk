@@ -35,12 +35,15 @@ import com.example.data.local.CustomContentManager
 import com.example.data.models.PrayerType
 import com.example.data.services.AudioPlayerManager
 import com.example.data.services.DigitFormatter
+import com.example.data.services.OfflineAudioCacheManager
+import com.example.data.services.SmartVoiceManager
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MyApplicationTheme
 
 class FullScreenAdhanActivity : ComponentActivity() {
 
     private var audioPlayerManager: AudioPlayerManager? = null
+    private var smartVoiceManager: SmartVoiceManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +65,12 @@ class FullScreenAdhanActivity : ComponentActivity() {
 
         val appPreferences = AppPreferences(applicationContext)
         val customContentManager = CustomContentManager(applicationContext)
-        val player = AudioPlayerManager(applicationContext)
+        val offlineCache = OfflineAudioCacheManager(applicationContext)
+        val voiceManager = SmartVoiceManager(applicationContext)
+        val player = AudioPlayerManager(applicationContext).apply {
+            attachOfflineDependencies(offlineCache, voiceManager)
+        }
+        smartVoiceManager = voiceManager
         audioPlayerManager = player
 
         val prayerName = intent.getStringExtra("prayer_name") ?: "صلاة الظهر"
@@ -210,9 +218,17 @@ class FullScreenAdhanActivity : ComponentActivity() {
                                     onClick = {
                                         if (isPlaying) {
                                             player.stopAudio()
+                                            smartVoiceManager?.stop()
                                             isPlaying = false
                                         } else if (adhanAudio != null) {
-                                            player.playAudio(adhanAudio.audioUrl, prayerName, adhanAudio.nameAr)
+                                            player.playAudio(
+                                                url = adhanAudio.audioUrl,
+                                                title = prayerName,
+                                                subtitle = adhanAudio.nameAr,
+                                                onFallback = {
+                                                    smartVoiceManager?.playAdhanReminderSound()
+                                                }
+                                            )
                                             isPlaying = true
                                         }
                                     },
@@ -237,6 +253,7 @@ class FullScreenAdhanActivity : ComponentActivity() {
                                 OutlinedButton(
                                     onClick = {
                                         player.stopAudio()
+                                        smartVoiceManager?.stop()
                                         finish()
                                     },
                                     modifier = Modifier
@@ -266,5 +283,6 @@ class FullScreenAdhanActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         audioPlayerManager?.release()
+        smartVoiceManager?.release()
     }
 }

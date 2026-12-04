@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.AsmaulHusnaData
 import com.example.data.local.AsmaulHusnaEntry
 import com.example.data.local.IslamPillarEntry
@@ -40,7 +41,14 @@ import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.PrayerDefinitionEntry
 import com.example.data.local.RuqyahData
 import com.example.data.local.RuqyahEntry
+import com.example.data.models.ReaderPlayableItem
+import com.example.data.models.toAsmaReaderItems
+import com.example.data.models.toPillarReaderItems
+import com.example.data.models.toPrayerDefReaderItems
+import com.example.data.models.toRuqyahReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -56,6 +64,8 @@ fun PillarsAndPrayersScreen(
     onStopSpeaking: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onBack: () -> Unit,
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 4)) }
@@ -66,6 +76,21 @@ fun PillarsAndPrayersScreen(
     var selectedPrayer by remember { mutableStateOf<PrayerDefinitionEntry?>(null) }
     var selectedAsma by remember { mutableStateOf<AsmaulHusnaEntry?>(null) }
     var selectedRuqyah by remember { mutableStateOf<RuqyahEntry?>(null) }
+    var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+
+    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
+        val (queue, startIdx) = directPlayerQueue!!
+        UnifiedContentReaderScreen(
+            items = queue,
+            initialIndex = startIdx,
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { directPlayerQueue = null },
+            modifier = modifier
+        )
+        return
+    }
 
     val pillars = islamPillars
     val imanList = imanPillars
@@ -143,6 +168,9 @@ fun PillarsAndPrayersScreen(
             onPrevious = if (idx > 0) ({ selectedPillar = pillars[idx - 1] }) else null,
             onNext = if (idx < pillars.lastIndex) ({ selectedPillar = pillars[idx + 1] }) else null,
             onBackToList = { selectedPillar = null },
+            allPillars = pillars,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -163,6 +191,9 @@ fun PillarsAndPrayersScreen(
             onPrevious = if (idx > 0) ({ selectedImanPillar = imanList[idx - 1] }) else null,
             onNext = if (idx < imanList.lastIndex) ({ selectedImanPillar = imanList[idx + 1] }) else null,
             onBackToList = { selectedImanPillar = null },
+            allPillars = imanList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -182,6 +213,9 @@ fun PillarsAndPrayersScreen(
             onPrevious = if (idx > 0) ({ selectedPrayer = activeList[idx - 1] }) else null,
             onNext = if (idx < activeList.lastIndex) ({ selectedPrayer = activeList[idx + 1] }) else null,
             onBackToList = { selectedPrayer = null },
+            allPrayers = activeList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -201,6 +235,9 @@ fun PillarsAndPrayersScreen(
             onPrevious = if (idx > 0) ({ selectedAsma = activeList[idx - 1] }) else null,
             onNext = if (idx < activeList.lastIndex) ({ selectedAsma = activeList[idx + 1] }) else null,
             onBackToList = { selectedAsma = null },
+            allEntries = activeList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -220,6 +257,9 @@ fun PillarsAndPrayersScreen(
             onPrevious = if (idx > 0) ({ selectedRuqyah = activeList[idx - 1] }) else null,
             onNext = if (idx < activeList.lastIndex) ({ selectedRuqyah = activeList[idx + 1] }) else null,
             onBackToList = { selectedRuqyah = null },
+            allEntries = activeList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -419,6 +459,46 @@ fun PillarsAndPrayersScreen(
         }
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f), thickness = 1.dp)
+
+        if (appPreferences != null && readerController != null) {
+            val activeQueue = when (selectedTab) {
+                0 -> pillars.toPillarReaderItems("أركان الإسلام")
+                1 -> imanList.toPillarReaderItems("أركان الإيمان")
+                2 -> filteredPrayers.toPrayerDefReaderItems()
+                3 -> filteredAsma.toAsmaReaderItems()
+                else -> filteredRuqyah.toRuqyahReaderItems()
+            }
+            if (activeQueue.isNotEmpty()) {
+                Surface(
+                    onClick = {
+                        readerController.openQueue(activeQueue, 0, autoPlay = true)
+                        directPlayerQueue = activeQueue to 0
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFA05944),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 44.dp)
+                        .testTag("islamic_info_open_unified_player_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "تشغيل القسم في المشغل الصوتي بالخلفيات (حمد الدريهم)",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
 
         when (selectedTab) {
             0 -> {
@@ -646,7 +726,16 @@ fun PillarsAndPrayersScreen(
                                 RuqyahItemCard(
                                     entry = ruqyah,
                                     digitType = digitType,
-                                    onSpeak = { onSpeakText(ruqyah.textAr) },
+                                    onSpeak = {
+                                        if (appPreferences != null && readerController != null) {
+                                            val queue = filteredRuqyah.toRuqyahReaderItems()
+                                            val idx = filteredRuqyah.indexOfFirst { it.id == ruqyah.id }.coerceAtLeast(0)
+                                            readerController.openQueue(queue, idx, autoPlay = true)
+                                            directPlayerQueue = queue to idx
+                                        } else {
+                                            onSpeakText(ruqyah.textAr)
+                                        }
+                                    },
                                     onClick = { selectedRuqyah = ruqyah }
                                 )
                             }

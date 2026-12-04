@@ -25,9 +25,15 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.QuranRiwayahsDataset
 import com.example.data.models.Qari
 import com.example.data.models.Surah
+import com.example.data.services.DigitFormatter
+import com.example.data.services.OfflineAudioCacheManager
 import com.example.data.services.PlaybackState
+import com.example.ui.components.LocalOfflineAudioCacheManager
+import com.example.ui.components.LocalResolveQariSurahUrl
+import com.example.ui.components.OfflineAudioManagerSheet
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
+import kotlinx.coroutines.launch
 
 @Composable
 fun QuranRecitationView(
@@ -47,6 +53,20 @@ fun QuranRecitationView(
     var searchQuery by remember { mutableStateOf("") }
     var showRiwayahMenu by remember { mutableStateOf(false) }
     var showAllQaris by remember { mutableStateOf(false) }
+    var showOfflineManagerSheet by remember { mutableStateOf(false) }
+
+    val cacheManager = LocalOfflineAudioCacheManager.current
+    val urlResolver = LocalResolveQariSurahUrl.current
+    val offlineState by (cacheManager?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(com.example.data.services.OfflineAudioState())
+    }).collectAsState()
+    val scope = rememberCoroutineScope()
+    val effectiveUrlProvider: suspend (Qari, Int) -> String = remember(urlResolver) {
+        urlResolver ?: { q, s ->
+            val base = q.serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
+            "${base}${String.format(java.util.Locale.US, "%03d", s)}.mp3"
+        }
+    }
 
     val currentRiwayah = remember(selectedRiwayahId) {
         QuranRiwayahsDataset.getRiwayah(selectedRiwayahId)
@@ -74,6 +94,10 @@ fun QuranRecitationView(
         }
     }
 
+    val qariCachedSurahs = offlineState.downloadedSurahsByQari[
+        OfflineAudioCacheManager.sanitizeSegment(selectedQari.id)
+    ].orEmpty()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -97,15 +121,48 @@ fun QuranRecitationView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("recitation_back_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "الرجوع للفهرس",
-                                tint = GoldAccent
-                            )
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("recitation_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "الرجوع للفهرس",
+                                    tint = GoldAccent
+                                )
+                            }
+
+                            if (cacheManager != null) {
+                                FilledTonalButton(
+                                    onClick = { showOfflineManagerSheet = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 40.dp)
+                                        .testTag("recitation_offline_manager_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DownloadForOffline,
+                                        contentDescription = "التحميل بدون نت",
+                                        tint = EmeraldLight,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (qariCachedSurahs.isNotEmpty()) {
+                                            "بدون نت (${qariCachedSurahs.size})"
+                                        } else {
+                                            "بدون نت"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
@@ -127,7 +184,7 @@ fun QuranRecitationView(
                                 )
                             }
                             Text(
-                                text = "استمع لكبار القراء بمختلف الروايات المتواترة",
+                                text = "استمع لكبار القراء بمختلف الروايات (مع التحميل والتشغيل بدون نت)",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -271,6 +328,7 @@ fun QuranRecitationView(
                 items(filteredSurahs, key = { it.number }) { surah ->
                     val isCurrentPlaying = playbackState.currentTitle.contains(surah.nameAr) &&
                         (playbackState.isPlaying || playbackState.isBuffering)
+                    val isSurahCached = surah.number in qariCachedSurahs
 
                     Card(
                         modifier = Modifier
@@ -319,12 +377,31 @@ fun QuranRecitationView(
                                 }
 
                                 Column {
-                                    Text(
-                                        text = "سورة ${surah.nameAr}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "سورة ${surah.nameAr}",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isSurahCached) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = EmeraldLight.copy(alpha = 0.18f)
+                                            ) {
+                                                Text(
+                                                    text = "بدون نت ✓",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = EmeraldLight,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = "${surah.revelationType} • ${surah.versesCount} آية • ${selectedQari.nameAr}",
                                         fontSize = 11.sp,
@@ -335,22 +412,51 @@ fun QuranRecitationView(
                                 }
                             }
 
-                            IconButton(
-                                onClick = {
-                                    if (isCurrentPlaying) onTogglePlayPause()
-                                    else onPlaySurah(surah, selectedQari)
-                                },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(
-                                    imageVector = if (isCurrentPlaying && playbackState.isPlaying)
-                                        Icons.Filled.PauseCircle
-                                    else
-                                        Icons.Filled.PlayCircle,
-                                    contentDescription = if (isCurrentPlaying && playbackState.isPlaying) "إيقاف مؤقت" else "تشغيل السورة",
-                                    tint = if (isCurrentPlaying) EmeraldLight else GoldAccent,
-                                    modifier = Modifier.size(34.dp)
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (cacheManager != null) {
+                                    IconButton(
+                                        onClick = {
+                                            if (isSurahCached) {
+                                                cacheManager.deleteSurah(selectedQari.id, surah.number)
+                                            } else {
+                                                cacheManager.downloadSingleSurah(
+                                                    qari = selectedQari,
+                                                    surah = surah,
+                                                    urlProvider = effectiveUrlProvider
+                                                )
+                                            }
+                                        },
+                                        enabled = !offlineState.isDownloading || isSurahCached,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("download_surah_${surah.number}_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSurahCached) Icons.Filled.CloudDone else Icons.Filled.DownloadForOffline,
+                                            contentDescription = if (isSurahCached) "محفوظة بدون نت - اضغط للحذف" else "تحميل السورة بدون نت",
+                                            tint = if (isSurahCached) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        if (isCurrentPlaying) onTogglePlayPause()
+                                        else onPlaySurah(surah, selectedQari)
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCurrentPlaying && playbackState.isPlaying)
+                                            Icons.Filled.PauseCircle
+                                        else
+                                            Icons.Filled.PlayCircle,
+                                        contentDescription = if (isCurrentPlaying && playbackState.isPlaying) "إيقاف مؤقت" else "تشغيل السورة",
+                                        tint = if (isCurrentPlaying) EmeraldLight else GoldAccent,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -439,6 +545,16 @@ fun QuranRecitationView(
                     }
                 }
             }
+        }
+
+        if (showOfflineManagerSheet && cacheManager != null) {
+            OfflineAudioManagerSheet(
+                cacheManager = cacheManager,
+                qaris = qaris,
+                selectedQari = selectedQari,
+                urlProvider = effectiveUrlProvider,
+                onDismiss = { showOfflineManagerSheet = false }
+            )
         }
     }
 }

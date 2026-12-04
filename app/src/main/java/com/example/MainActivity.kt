@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var smartVoiceManager: SmartVoiceManager
     private lateinit var prayerNotificationManager: PrayerNotificationManager
     private lateinit var salawatReminderManager: SalawatReminderManager
+    private lateinit var backgroundReaderController: BackgroundReaderController
+    private lateinit var offlineAudioCacheManager: OfflineAudioCacheManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,12 +75,21 @@ class MainActivity : ComponentActivity() {
         appPreferences = AppPreferences(applicationContext)
         repository = IslamicRepository(applicationContext)
         customContentManager = CustomContentManager(applicationContext)
+        offlineAudioCacheManager = OfflineAudioCacheManager(applicationContext)
         audioPlayerManager = AudioPlayerManager(applicationContext)
         compassSensorManager = CompassSensorManager(applicationContext)
         weatherService = WeatherService(applicationContext, appPreferences)
         smartVoiceManager = SmartVoiceManager(applicationContext)
+        audioPlayerManager.attachOfflineDependencies(offlineAudioCacheManager, smartVoiceManager)
         prayerNotificationManager = PrayerNotificationManager(applicationContext)
         salawatReminderManager = SalawatReminderManager(applicationContext, audioPlayerManager, smartVoiceManager, prayerNotificationManager)
+        backgroundReaderController = BackgroundReaderController(
+            context = applicationContext,
+            appPreferences = appPreferences,
+            smartVoiceManager = smartVoiceManager,
+            audioPlayerManager = audioPlayerManager,
+            offlineAudioCacheManager = offlineAudioCacheManager
+        )
         AdhanReminderStopReceiver.onStopRequested = {
             smartVoiceManager.stopAdhanReminderSound()
             audioPlayerManager.stopAudio()
@@ -94,7 +105,9 @@ class MainActivity : ComponentActivity() {
             weatherService = weatherService,
             smartVoiceManager = smartVoiceManager,
             prayerNotificationManager = prayerNotificationManager,
-            salawatReminderManager = salawatReminderManager
+            salawatReminderManager = salawatReminderManager,
+            backgroundReaderController = backgroundReaderController,
+            offlineAudioCacheManager = offlineAudioCacheManager
         )
 
         setContent {
@@ -183,8 +196,10 @@ class MainActivity : ComponentActivity() {
                 PrayerTimeCalculator.getHijriDate(Date(), adjustmentDays = hijriAdjustment)
             }
 
+            val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
+
             // Recalculate offline prayer times and refresh weather when city or settings change
-            LaunchedEffect(selectedCity, calcMethod, juristicMethod, prayerOffsets) {
+            LaunchedEffect(selectedCity, calcMethod, juristicMethod, prayerOffsets, weatherOnlineEnabled) {
                 prayerTimes = repository.getOfflinePrayerTimes(
                     city = selectedCity,
                     method = calcMethod,
@@ -192,6 +207,15 @@ class MainActivity : ComponentActivity() {
                     offsets = prayerOffsets
                 )
                 weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+            }
+
+            // Keep offline & online weather updating dynamically minute-by-minute
+            LaunchedEffect(selectedCity, weatherOnlineEnabled, isAccountAuthenticated) {
+                if (!isAccountAuthenticated) return@LaunchedEffect
+                while (true) {
+                    kotlinx.coroutines.delay(60_000L)
+                    weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                }
             }
 
             // Scheduled notifications check for Automatic Daily Inspiration, Morning/Evening/Wakeup/Sleep Athkar, Special Occasions & Adhan Reminder
@@ -531,7 +555,10 @@ class MainActivity : ComponentActivity() {
                     val countdownText = DigitFormatter.format("$diffMinutes دقيقة", digitType)
                     val prePrayerRemainingMins = (diffMinutes - prePrayerMinsBefore).coerceAtLeast(0)
                     val prePrayerCountdownText = if (prePrayerRemainingMins > 0) DigitFormatter.format("$prePrayerRemainingMins دقيقة", digitType) else "حان وقت الدعاء قبل الأذان"
-                    val tempText = DigitFormatter.format("${weatherInfo.temperatureC.toInt()}°م (${weatherInfo.conditionAr})", digitType)
+                    val tempText = DigitFormatter.format(
+                        String.format(java.util.Locale.US, "%.1f°م (%s)", weatherInfo.temperatureC, weatherInfo.conditionAr),
+                        digitType
+                    )
                     val todayEvt = com.example.data.local.OnThisDayDataset.getEventsForPhoneToday().events.firstOrNull()?.titleAr
                         ?: "يوم مبارك عامر بالذكر والطاعات"
 
@@ -582,7 +609,10 @@ class MainActivity : ComponentActivity() {
                 val countdownText = DigitFormatter.format("$diffMinutes دقيقة", digitType)
                 val prePrayerRemainingMins = (diffMinutes - prePrayerMinsBefore).coerceAtLeast(0)
                 val prePrayerCountdownText = if (prePrayerRemainingMins > 0) DigitFormatter.format("$prePrayerRemainingMins دقيقة", digitType) else "حان وقت الدعاء قبل الأذان"
-                val tempText = DigitFormatter.format("${weatherInfo.temperatureC.toInt()}°م (${weatherInfo.conditionAr})", digitType)
+                val tempText = DigitFormatter.format(
+                    String.format(java.util.Locale.US, "%.1f°م (%s)", weatherInfo.temperatureC, weatherInfo.conditionAr),
+                    digitType
+                )
                 val todayEvt = com.example.data.local.OnThisDayDataset.getEventsForPhoneToday().events.firstOrNull()?.titleAr
                     ?: "اليوم المبارك في التاريخ الإسلامي"
 
@@ -633,6 +663,12 @@ class MainActivity : ComponentActivity() {
             }
 
             MyApplicationTheme(darkTheme = isDarkTheme, palette = activeColorPalette) {
+                CompositionLocalProvider(
+                    com.example.ui.components.LocalOfflineAudioCacheManager provides offlineAudioCacheManager,
+                    com.example.ui.components.LocalResolveQariSurahUrl provides { q, s ->
+                        repository.resolveQariSurahAudioUrl(q, s)
+                    }
+                ) {
                 if (!isAccountAuthenticated) {
                     AccountGateScreen(
                         digitType = digitType,
@@ -826,6 +862,7 @@ class MainActivity : ComponentActivity() {
                     )
                     }
                 }
+                }
             }
         }
     }
@@ -846,5 +883,8 @@ class MainActivity : ComponentActivity() {
         audioPlayerManager.release()
         smartVoiceManager.release()
         salawatReminderManager.stopSalawatTimer()
+        if (!backgroundReaderController.state.value.isPlaying || !appPreferences.readerBackgroundPlayEnabled.value) {
+            backgroundReaderController.release()
+        }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,8 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.models.DhikrItem
+import com.example.data.models.ReaderContentDomain
+import com.example.data.models.toReaderPlayableItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -57,6 +63,8 @@ fun AthkarDuasScreen(
     onSpeakDhikr: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onBack: () -> Unit,
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
     val allSubCategories = remember {
@@ -108,6 +116,8 @@ fun AthkarDuasScreen(
                 initialFound != null
         )
     }
+    var showCardsListView by remember { mutableStateOf(false) }
+    var selectedReaderIndex by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
 
     val countsMap = remember { mutableStateMapOf<String, Int>() }
@@ -160,8 +170,50 @@ fun AthkarDuasScreen(
     val completedInCat = filteredList.count { (countsMap[it.id] ?: 0) >= it.targetCount }
     val progressFraction = if (totalInCat > 0) completedInCat.toFloat() / totalInCat else 0f
 
+    val activeDomain = if (selectedSide == AthkarMainSide.DUAS) {
+        ReaderContentDomain.DUAS
+    } else {
+        ReaderContentDomain.ATHKAR
+    }
+    val activeCategoryTitle = currentSideCategories.find { it.id == selectedCategoryId }?.titleAr
+        ?: selectedSide.titleAr
+
+    val useUnifiedSheetPlayer =
+        isReaderView &&
+            searchQuery.isBlank() &&
+            selectedSide != AthkarMainSide.HAJJ_UMRAH &&
+            !showCardsListView &&
+            appPreferences != null &&
+            readerController != null &&
+            filteredList.isNotEmpty()
+
+    if (useUnifiedSheetPlayer && appPreferences != null && readerController != null) {
+        val playableItems = remember(filteredList, activeCategoryTitle, activeDomain) {
+            filteredList.toReaderPlayableItems(
+                categoryTitleAr = activeCategoryTitle,
+                domain = activeDomain
+            )
+        }
+        UnifiedContentReaderScreen(
+            items = playableItems,
+            initialIndex = selectedReaderIndex.coerceIn(0, (playableItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onOpenListView = { showCardsListView = true },
+            onBack = {
+                onStopSpeaking()
+                showCardsListView = false
+                isReaderView = false
+            },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler(enabled = isReaderView && searchQuery.isBlank() && selectedSide != AthkarMainSide.HAJJ_UMRAH) {
         onStopSpeaking()
+        showCardsListView = false
         isReaderView = false
     }
 
@@ -244,7 +296,18 @@ fun AthkarDuasScreen(
                             vibrator = vibrator,
                             onIncrement = { next -> countsMap[dhikr.id] = next },
                             onReset = { countsMap[dhikr.id] = 0 },
-                            onSpeak = { onSpeakDhikr(dhikr.textAr) },
+                            onSpeak = {
+                                if (appPreferences != null && readerController != null) {
+                                    val searchItems = filteredList.toReaderPlayableItems(
+                                        categoryTitleAr = "نتائج البحث",
+                                        domain = activeDomain
+                                    )
+                                    val idx = filteredList.indexOfFirst { it.id == dhikr.id }.coerceAtLeast(0)
+                                    readerController.openQueue(searchItems, idx, autoPlay = true)
+                                } else {
+                                    onSpeakDhikr(dhikr.textAr)
+                                }
+                            },
                             onCopy = {
                                 clipboardManager.setText(AnnotatedString(dhikr.textAr))
                                 copiedDhikrId = dhikr.id
@@ -300,6 +363,8 @@ fun AthkarDuasScreen(
                                     onClick = {
                                         onStopSpeaking()
                                         selectedCategoryId = cat.id
+                                        selectedReaderIndex = 0
+                                        showCardsListView = false
                                         isReaderView = true
                                     },
                                     modifier = Modifier.weight(1f)
@@ -327,33 +392,68 @@ fun AthkarDuasScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = {
-                        onStopSpeaking()
-                        isReaderView = false
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f)),
-                    modifier = Modifier.heightIn(min = 42.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = {
+                            onStopSpeaking()
+                            isReaderView = false
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f)),
+                        modifier = Modifier.heightIn(min = 42.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.GridView,
-                            contentDescription = "كل الفئات",
-                            tint = GoldAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "كل الفئات",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GridView,
+                                contentDescription = "كل الفئات",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "كل الفئات",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    if (appPreferences != null && readerController != null) {
+                        Surface(
+                            onClick = { showCardsListView = false },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFA05944),
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .testTag("athkar_open_sheet_player_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MenuBook,
+                                    contentDescription = "عرض المشغل",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "المشغل",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -479,7 +579,20 @@ fun AthkarDuasScreen(
                         vibrator = vibrator,
                         onIncrement = { next -> countsMap[dhikr.id] = next },
                         onReset = { countsMap[dhikr.id] = 0 },
-                        onSpeak = { onSpeakDhikr(dhikr.textAr) },
+                        onSpeak = {
+                            if (appPreferences != null && readerController != null) {
+                                val idx = filteredList.indexOfFirst { it.id == dhikr.id }.coerceAtLeast(0)
+                                selectedReaderIndex = idx
+                                showCardsListView = false
+                                val playableItems = filteredList.toReaderPlayableItems(
+                                    categoryTitleAr = activeCategoryTitle,
+                                    domain = activeDomain
+                                )
+                                readerController.openQueue(playableItems, idx, autoPlay = true)
+                            } else {
+                                onSpeakDhikr(dhikr.textAr)
+                            }
+                        },
                         onCopy = {
                             clipboardManager.setText(AnnotatedString(dhikr.textAr))
                             copiedDhikrId = dhikr.id

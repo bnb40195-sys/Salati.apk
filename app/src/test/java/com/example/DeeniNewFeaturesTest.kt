@@ -6,6 +6,7 @@ import com.example.data.local.DailyInspirationDataset
 import com.example.data.local.DailyInspirationType
 import com.example.data.local.ExtendedAthkarDataset
 import com.example.data.local.HajjUmrahDataset
+import com.example.data.local.IslamicDataset
 import com.example.data.local.IslamicKnowledgeData
 import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.ProphetMiraclesData
@@ -14,6 +15,7 @@ import com.example.data.local.RuqyahData
 import com.example.data.local.SahabaStoriesData
 import com.example.data.local.WorldContinent
 import com.example.data.local.WorldCountriesDataset
+import com.example.data.models.*
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.WeatherService
@@ -360,4 +362,198 @@ class DeeniNewFeaturesTest {
         assertTrue(stopped)
         com.example.data.services.AdhanReminderStopReceiver.onStopRequested = null
     }
+
+    @Test
+    fun readerVoicesCatalog_hasHamadDurayhimDefaultAndMultiVoices() {
+        val defaultVoice = com.example.data.models.ReaderVoicesCatalog.getVoiceById(
+            com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
+        )
+        assertEquals("hamad_durayhim", defaultVoice.id)
+        assertEquals("حمد الدريهم", defaultVoice.shortChipNameAr)
+        assertTrue(defaultVoice.nameAr.contains("حمد الدريهم"))
+
+        val voices = com.example.data.models.ReaderVoicesCatalog.voices
+        assertTrue(voices.size >= 10)
+        assertEquals(voices.size, voices.map { it.id }.toSet().size)
+        assertTrue(voices.any { it.everyAyahFolder != null })
+        assertTrue(voices.any { it.id == "abdelaziz_suhaim" })
+    }
+
+    @Test
+    fun readerBackgroundsCatalog_containsExpectedPresetsAndCustomPhoto() {
+        val presets = com.example.data.models.ReaderBackgroundsCatalog.presets
+        assertTrue(presets.size >= 7)
+        assertEquals(presets.size, presets.map { it.id }.toSet().size)
+        assertTrue(presets.any { it.id == "sunset_lavender" })
+        assertTrue(presets.any { it.id == "oled_black" })
+        assertTrue(presets.any { it.id == "twilight_mosque" })
+        assertTrue(presets.any { it.id == "starry_desert" })
+
+        val custom = com.example.data.models.ReaderBackgroundsCatalog.getPresetOrDefault(
+            com.example.data.models.ReaderBackgroundsCatalog.CUSTOM_PHOTO_ID
+        )
+        assertEquals(
+            com.example.data.models.ReaderBackgroundType.CUSTOM_GALLERY_PHOTO,
+            custom.type
+        )
+    }
+
+    @Test
+    fun arabicReaderFormatter_detectsDivineWordsSegmentsAndQuranMapping() {
+        assertTrue(com.example.data.models.ArabicReaderFormatter.isDivineOrSacredWord("اللَّهُ"))
+        assertTrue(com.example.data.models.ArabicReaderFormatter.isDivineOrSacredWord("إِلَٰهَ") || com.example.data.models.ArabicReaderFormatter.isDivineOrSacredWord("إِلَهَ"))
+        assertTrue(com.example.data.models.ArabicReaderFormatter.isDivineOrSacredWord("الْحَيُّ"))
+        assertTrue(com.example.data.models.ArabicReaderFormatter.isDivineOrSacredWord("الْعَلِيُّ"))
+
+        val sampleAyah = "اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ"
+        val spans = com.example.data.models.ArabicReaderFormatter.computeWordSpans(sampleAyah)
+        assertTrue(spans.any { it.isDivineKeyword && it.text.contains("اللَّهُ") })
+        assertTrue(spans.any { it.isDivineKeyword && it.text.contains("الْحَيُّ") })
+
+        val mapping = com.example.data.models.ArabicReaderFormatter.detectQuranicAyahMapping(sampleAyah)
+        assertEquals(2 to listOf(255), mapping)
+
+        val ikhlasMap = com.example.data.models.ArabicReaderFormatter.detectQuranicAyahMapping("قُلْ هُوَ اللَّهُ أَحَدٌ")
+        assertEquals(112 to listOf(1, 2, 3, 4), ikhlasMap)
+
+        val longStory = (1..30).joinToString(" ") { "كلمة_طويلة_$it." }
+        val segs = com.example.data.models.ArabicReaderFormatter.splitIntoPlayableSegments(longStory, maxChars = 120)
+        assertTrue(segs.size >= 2)
+        assertTrue(segs.all { it.length <= 120 })
+    }
+
+    @Test
+    fun readerDomainMappers_mapAthkarProphetsStoriesAndIslamicInfoProperly() {
+        val athkarMapped = com.example.data.local.FullAthkarDataset.morningAdhkar.take(3).toReaderPlayableItems(
+            categoryTitleAr = "أذكار الصباح",
+            domain = com.example.data.models.ReaderContentDomain.ATHKAR
+        )
+        assertEquals(3, athkarMapped.size)
+        assertTrue(athkarMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ATHKAR })
+
+        val prophetsMapped = com.example.data.local.FullChroniclesData.completeProphetStories.take(2).toProphetReaderItems()
+        assertEquals(2, prophetsMapped.size)
+        assertTrue(prophetsMapped.all { it.domain == com.example.data.models.ReaderContentDomain.STORIES && it.textAr.isNotBlank() })
+
+        val sahabaMapped = SahabaStoriesData.sahabaStories.take(2).toStoryReaderItems("قصص الصحابة")
+        assertEquals(2, sahabaMapped.size)
+
+        val pillarsMapped = PillarsAndPrayersData.islamPillars.toPillarReaderItems("أركان الإسلام")
+        assertEquals(5, pillarsMapped.size)
+
+        val prayersMapped = PillarsAndPrayersData.prayerDefinitions.toPrayerDefReaderItems()
+        assertTrue(prayersMapped.isNotEmpty())
+
+        val asmaMapped = AsmaulHusnaData.names.take(5).toAsmaReaderItems()
+        assertEquals(5, asmaMapped.size)
+
+        val ruqyahMapped = RuqyahData.items.take(4).toRuqyahReaderItems()
+        assertEquals(4, ruqyahMapped.size)
+        assertTrue(ruqyahMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ISLAMIC_INFO })
+    }
+
+    @Test
+    fun offlineWeather_variesDynamicallyAcrossHoursMinutesAndSeasons() {
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Riyadh")).apply {
+            set(2026, java.util.Calendar.JULY, 15, 5, 15, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val dawnInfo = WeatherService.computeOfflineWeatherEstimate(
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timeZoneId = "Asia/Riyadh",
+            nowMillis = cal.timeInMillis
+        )
+
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 8)
+        cal.set(java.util.Calendar.MINUTE, 10)
+        val morningA = WeatherService.computeOfflineWeatherEstimate(
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timeZoneId = "Asia/Riyadh",
+            nowMillis = cal.timeInMillis
+        )
+
+        cal.set(java.util.Calendar.MINUTE, 50)
+        val morningB = WeatherService.computeOfflineWeatherEstimate(
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timeZoneId = "Asia/Riyadh",
+            nowMillis = cal.timeInMillis
+        )
+
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 14)
+        cal.set(java.util.Calendar.MINUTE, 45)
+        val afternoonInfo = WeatherService.computeOfflineWeatherEstimate(
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timeZoneId = "Asia/Riyadh",
+            nowMillis = cal.timeInMillis
+        )
+
+        cal.set(2026, java.util.Calendar.JANUARY, 15, 14, 45, 0)
+        val winterAfternoon = WeatherService.computeOfflineWeatherEstimate(
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timeZoneId = "Asia/Riyadh",
+            nowMillis = cal.timeInMillis
+        )
+
+        assertTrue(
+            "Afternoon temperature (${afternoonInfo.temperatureC}) must significantly exceed dawn (${dawnInfo.temperatureC})",
+            afternoonInfo.temperatureC > dawnInfo.temperatureC + 3.0
+        )
+        assertTrue(
+            "Minute-by-minute temperature should progress from 08:10 (${morningA.temperatureC}) to 08:50 (${morningB.temperatureC})",
+            morningB.temperatureC > morningA.temperatureC
+        )
+        assertTrue(
+            "July temperature (${afternoonInfo.temperatureC}) must exceed January (${winterAfternoon.temperatureC})",
+            afternoonInfo.temperatureC > winterAfternoon.temperatureC + 5.0
+        )
+        assertTrue(dawnInfo.temperatureC in -10.0..52.0)
+        assertTrue(afternoonInfo.temperatureC in -10.0..52.0)
+    }
+
+    @Test
+    fun offlineWeather_interpolatesSavedHourlyForecastLinearly() {
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Riyadh")).apply {
+            set(2026, java.util.Calendar.JULY, 15, 12, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val interp = WeatherService.interpolateHourlyArrays(
+            times = listOf("2026-07-15T12:00", "2026-07-15T13:00"),
+            temps = listOf(20.0, 24.0),
+            hums = listOf(50, 70),
+            codes = listOf(0, 2),
+            winds = listOf(10.0, 18.0),
+            tzId = "Asia/Riyadh",
+            latitude = 24.7136,
+            longitude = 46.6753,
+            nowMillis = cal.timeInMillis
+        )
+        assertNotNull(interp)
+        assertEquals(22.0, interp!!.temperatureC, 0.1)
+        assertEquals(60, interp.humidityPercent)
+        assertEquals(14.0, interp.windSpeedKmh, 0.1)
+    }
+
+    @Test
+    fun offlineAudioCacheManager_formatsNamesAndParsesUrlsProperly() {
+        assertEquals("001.mp3", com.example.data.services.OfflineAudioCacheManager.surahFileName(1))
+        assertEquals("114.mp3", com.example.data.services.OfflineAudioCacheManager.surahFileName(114))
+        assertEquals("002255.mp3", com.example.data.services.OfflineAudioCacheManager.ayahFileName(2, 255))
+
+        val parsed = com.example.data.services.OfflineAudioCacheManager.parseEveryAyahUrl(
+            "https://everyayah.com/data/Alafasy_128kbps/002255.mp3"
+        )
+        assertNotNull(parsed)
+        assertEquals("Alafasy_128kbps", parsed?.first)
+        assertEquals(2, parsed?.second)
+        assertEquals(255, parsed?.third)
+
+        assertEquals("0 م.ب", com.example.data.services.OfflineAudioCacheManager.formatStorageSize(0L))
+        assertTrue(com.example.data.services.OfflineAudioCacheManager.formatStorageSize(2_500_000L).contains("م.ب"))
+    }
 }
+

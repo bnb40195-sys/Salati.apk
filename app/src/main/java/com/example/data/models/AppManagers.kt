@@ -14,5 +14,7 @@ data class AppManagers(
     val weatherService: WeatherService,
     val smartVoiceManager: SmartVoiceManager,
     val prayerNotificationManager: PrayerNotificationManager,
-    val salawatReminderManager: SalawatReminderManager
+    val salawatReminderManager: SalawatReminderManager,
+    val backgroundReaderController: BackgroundReaderController,
+    val offlineAudioCacheManager: OfflineAudioCacheManager
 )

@@ -382,8 +382,23 @@ fun SubScreenDispatcher(
                         audioPlayerManager.stopAudio()
                     } else {
                         scope.launch {
-                            val url = repository.resolveQariSurahAudioUrl(qari, 1)
-                            audioPlayerManager.playAudio(url, "سورة الفاتحة", qari.nameAr)
+                            val localFile = managers.offlineAudioCacheManager.getLocalSurahFile(qari.id, 1)
+                            val fatihah = repository.getSurahs().firstOrNull()
+                            if (localFile != null) {
+                                audioPlayerManager.playAudio(localFile.absolutePath, "سورة الفاتحة", "${qari.nameAr} • بدون نت ✓")
+                            } else if (!managers.weatherService.isNetworkAvailable() && fatihah != null) {
+                                val ayahs = repository.getSurahAyahs(1)
+                                audioPlayerManager.playOfflineSurahRecitation(fatihah, qari, ayahs)
+                            } else {
+                                val url = repository.resolveQariSurahAudioUrl(qari, 1)
+                                audioPlayerManager.playAudio(url, "سورة الفاتحة", qari.nameAr) {
+                                    if (fatihah != null) {
+                                        scope.launch {
+                                            audioPlayerManager.playOfflineSurahRecitation(fatihah, qari, repository.getSurahAyahs(1))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 },
@@ -459,14 +474,24 @@ fun SubScreenDispatcher(
                     appPreferences.setSelectedMuadhin(id)
                     val adhan = adhanAudiosList.find { it.id == id }
                     if (adhan != null) {
-                        audioPlayerManager.playAudio(adhan.audioUrl, adhan.nameAr, "النداء للصلاة")
+                        audioPlayerManager.playAudio(
+                            url = adhan.audioUrl,
+                            title = adhan.nameAr,
+                            subtitle = "النداء للصلاة",
+                            onFallback = { smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer") }
+                        )
                     }
                 },
                 onTestAudio = { url, name ->
                     if (playbackState.isPlaying) {
                         audioPlayerManager.stopAudio()
                     } else {
-                        audioPlayerManager.playAudio(url, name, "استماع للتنبيه الصوتي")
+                        audioPlayerManager.playAudio(
+                            url = url,
+                            title = name,
+                            subtitle = "استماع للتنبيه الصوتي",
+                            onFallback = { smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer") }
+                        )
                     }
                 },
                 onTogglePlayPause = { audioPlayerManager.togglePlayPause() },
@@ -644,12 +669,36 @@ fun SubScreenDispatcher(
                 onSelectQari = { qari -> appPreferences.setSelectedQariId(qari.id) },
                 onPlaySurah = { surah, qari ->
                     scope.launch {
-                        val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
-                        audioPlayerManager.playAudio(
-                            url = audioUrl,
-                            title = "سورة ${surah.nameAr}",
-                            subtitle = qari.nameAr
-                        )
+                        val localFile = managers.offlineAudioCacheManager.getLocalSurahFile(qari.id, surah.number)
+                        if (localFile != null) {
+                            audioPlayerManager.playAudio(
+                                url = localFile.absolutePath,
+                                title = "سورة ${surah.nameAr}",
+                                subtitle = "${qari.nameAr} • بدون نت ✓"
+                            )
+                        } else if (!managers.weatherService.isNetworkAvailable()) {
+                            val ayahs = repository.getSurahAyahs(surah.number)
+                            if (ayahs.isNotEmpty()) {
+                                audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
+                            } else {
+                                smartVoiceManager.reciteAyahOfflineWithVoice(1, "سورة ${surah.nameAr}", qari.id)
+                            }
+                        } else {
+                            val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
+                            audioPlayerManager.playAudio(
+                                url = audioUrl,
+                                title = "سورة ${surah.nameAr}",
+                                subtitle = qari.nameAr,
+                                onFallback = {
+                                    scope.launch {
+                                        val ayahs = repository.getSurahAyahs(surah.number)
+                                        if (ayahs.isNotEmpty()) {
+                                            audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
                 },
                 onTogglePlayPause = { audioPlayerManager.togglePlayPause() },
@@ -693,12 +742,28 @@ fun SubScreenDispatcher(
                 onPlaySmartQariAudio = { surah, ayah, qari ->
                     scope.launch {
                         val audioUrl = repository.resolveSmartRecitationAudioUrl(qari, surah.number, ayah.numberInSurah)
-                        audioPlayerManager.playAudio(
-                            url = audioUrl,
-                            title = "سورة ${surah.nameAr} - آية ${ayah.numberInSurah}",
-                            subtitle = "بصوت ${qari.nameAr}",
-                            onFallback = { smartVoiceManager.speakDhikr(ayah.textAr) }
-                        )
+                        val resolved = managers.offlineAudioCacheManager.resolveAnyUrl(audioUrl, managedQaris)
+                        val isCachedLocal = resolved.startsWith("/")
+                        if (!isCachedLocal && !managers.weatherService.isNetworkAvailable()) {
+                            smartVoiceManager.reciteAyahOfflineWithVoice(
+                                ayahNumber = ayah.numberInSurah,
+                                ayahText = ayah.textAr,
+                                qariId = qari.id
+                            )
+                        } else {
+                            audioPlayerManager.playAudio(
+                                url = resolved,
+                                title = "سورة ${surah.nameAr} - آية ${ayah.numberInSurah}",
+                                subtitle = "بصوت ${qari.nameAr}",
+                                onFallback = {
+                                    smartVoiceManager.reciteAyahOfflineWithVoice(
+                                        ayahNumber = ayah.numberInSurah,
+                                        ayahText = ayah.textAr,
+                                        qariId = qari.id
+                                    )
+                                }
+                            )
+                        }
                     }
                 },
                 onOpenDrawer = onOpenDrawer,
@@ -827,6 +892,8 @@ fun SubScreenDispatcher(
                 onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateSubScreen(null) },
+                appPreferences = appPreferences,
+                readerController = managers.backgroundReaderController,
                 modifier = modifier
             )
         }
@@ -873,6 +940,8 @@ fun SubScreenDispatcher(
                 onDeleteTawbahStory = { id ->
                     customContentManager.deleteTawbahStory(id)
                 },
+                appPreferences = appPreferences,
+                readerController = managers.backgroundReaderController,
                 modifier = modifier
             )
         }
@@ -1010,6 +1079,8 @@ fun SubScreenDispatcher(
                 onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateSubScreen(null) },
+                appPreferences = appPreferences,
+                readerController = managers.backgroundReaderController,
                 modifier = modifier
             )
         }
@@ -1047,6 +1118,8 @@ fun SubScreenDispatcher(
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onOpenDrawer = onOpenDrawer,
                 onBack = { onNavigateSubScreen(null) },
+                appPreferences = appPreferences,
+                readerController = managers.backgroundReaderController,
                 modifier = modifier
             )
         }

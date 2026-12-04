@@ -590,109 +590,112 @@ fun HomeScreen(
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = com.example.data.services.DigitFormatter.format("${weatherInfo.temperatureC.toInt()}°م", digitType),
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant
-                                        ) {
-                                            Text(
-                                                text = weatherInfo.conditionAr,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = com.example.data.services.DigitFormatter.format(
-                                                "${selectedCity.nameAr} • رطوبة ${weatherInfo.humidityPercent}% • رياح ${weatherInfo.windSpeedKmh} كم/س",
-                                                digitType
-                                            ),
-                                            fontSize = 10.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                                             text = com.example.data.services.DigitFormatter.format(
+                                                 String.format(java.util.Locale.US, "%.1f°م", weatherInfo.temperatureC),
+                                                 digitType
+                                             ),
+                                             fontSize = 24.sp,
+                                             fontWeight = FontWeight.ExtraBold,
+                                             color = MaterialTheme.colorScheme.onSurface
+                                         )
+                                         Surface(
+                                             shape = RoundedCornerShape(6.dp),
+                                             color = MaterialTheme.colorScheme.surfaceVariant
+                                         ) {
+                                             Text(
+                                                 text = weatherInfo.conditionAr,
+                                                 fontSize = 11.sp,
+                                                 fontWeight = FontWeight.Bold,
+                                                 color = MaterialTheme.colorScheme.primary,
+                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                             )
+                                         }
+                                     }
+                                     Row(
+                                         verticalAlignment = Alignment.CenterVertically,
+                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                     ) {
+                                         Text(
+                                             text = com.example.data.services.DigitFormatter.format(
+                                                 "${selectedCity.nameAr} • رطوبة ${weatherInfo.humidityPercent}% • رياح ${weatherInfo.windSpeedKmh} كم/س",
+                                                 digitType
+                                             ),
+                                             fontSize = 10.5.sp,
+                                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                                         )
+                                     }
+                                 }
+                             }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                IconButton(
-                                    onClick = onRefreshWeather,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Refresh,
-                                        contentDescription = "تحديث درجة الحرارة",
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                             Row(
+                                 verticalAlignment = Alignment.CenterVertically,
+                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
+                             ) {
+                                 IconButton(
+                                     onClick = onRefreshWeather,
+                                     modifier = Modifier.size(34.dp)
+                                 ) {
+                                     Icon(
+                                         imageVector = Icons.Filled.Refresh,
+                                         contentDescription = "تحديث درجة الحرارة",
+                                         tint = GoldAccent,
+                                         modifier = Modifier.size(18.dp)
+                                     )
+                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = GoldAccent.copy(alpha = 0.15f),
-                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Thermostat, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(14.dp))
-                                        Text(
-                                            text = "درجة الحرارة",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = GoldAccent
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                                 Surface(
+                                     shape = RoundedCornerShape(10.dp),
+                                     color = GoldAccent.copy(alpha = 0.15f),
+                                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f))
+                                 ) {
+                                     Row(
+                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                         verticalAlignment = Alignment.CenterVertically,
+                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                     ) {
+                                         Icon(Icons.Filled.Thermostat, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(14.dp))
+                                         Text(
+                                             text = "درجة الحرارة",
+                                             fontSize = 10.sp,
+                                             fontWeight = FontWeight.Bold,
+                                             color = GoldAccent
+                                         )
+                                     }
+                                 }
+                             }
+                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = com.example.data.services.DigitFormatter.format(
-                                    if (weatherInfo.isOnline) "🌐 مباشر عبر الإنترنت (${weatherInfo.lastUpdated})" else "📡 حساب فلكي محلي بدون إنترنت",
-                                    digitType
-                                ),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (weatherInfo.isOnline) Color(0xFF10B981) else GoldAccent
-                            )
+                         Row(
+                             modifier = Modifier.fillMaxWidth(),
+                             horizontalArrangement = Arrangement.SpaceBetween,
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
+                             Text(
+                                 text = com.example.data.services.DigitFormatter.format(
+                                     if (weatherInfo.isOnline) "🌐 مباشر عبر الإنترنت (${weatherInfo.lastUpdated})" else "📡 ${weatherInfo.lastUpdated}",
+                                     digitType
+                                 ),
+                                 fontSize = 10.5.sp,
+                                 fontWeight = FontWeight.SemiBold,
+                                 color = if (weatherInfo.isOnline) Color(0xFF10B981) else GoldAccent
+                             )
 
-                            Surface(
-                                onClick = { onToggleWeatherOnline(!weatherOnlineEnabled) },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                                modifier = Modifier.testTag("home_weather_online_toggle")
-                            ) {
-                                Text(
-                                    text = if (weatherOnlineEnabled) "بالإنترنت: مفعّل" else "بدون نت",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (weatherOnlineEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                             Surface(
+                                 onClick = { onToggleWeatherOnline(!weatherOnlineEnabled) },
+                                 shape = RoundedCornerShape(10.dp),
+                                 color = if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                                 border = BorderStroke(1.dp, if (weatherOnlineEnabled) Color(0xFF10B981).copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                                 modifier = Modifier.testTag("home_weather_online_toggle")
+                             ) {
+                                 Text(
+                                     text = if (weatherOnlineEnabled) "بالإنترنت: مفعّل" else "بدون نت",
+                                     fontSize = 10.sp,
+                                     fontWeight = FontWeight.Bold,
+                                     color = if (weatherOnlineEnabled) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                 )
+                             }
+                         }
                     }
                 }
             }

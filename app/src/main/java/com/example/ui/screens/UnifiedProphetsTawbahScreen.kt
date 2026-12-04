@@ -27,13 +27,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.IslamicStoryEntry
 import com.example.data.local.ProphetMiraclesData
 import com.example.data.local.QuranStoriesData
 import com.example.data.local.SahabaStoriesData
 import com.example.data.models.ProphetStory
+import com.example.data.models.ReaderPlayableItem
 import com.example.data.models.TawbahStory
+import com.example.data.models.toProphetReaderItems
+import com.example.data.models.toStoryReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -54,6 +60,8 @@ fun UnifiedProphetsTawbahScreen(
     onDeleteProphetStory: ((String) -> Unit)? = null,
     onAddTawbahStory: ((String, String, String, String, String) -> Unit)? = null,
     onDeleteTawbahStory: ((String) -> Unit)? = null,
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 3)) }
@@ -62,6 +70,20 @@ fun UnifiedProphetsTawbahScreen(
     var selectedProphet by remember { mutableStateOf<ProphetStory?>(null) }
     var selectedStory by remember { mutableStateOf<IslamicStoryEntry?>(null) }
     var selectedStoryTab by remember { mutableStateOf(2) } // 1 = التوبة, 2 = الصحابة, 3 = القرآن
+    var directPlayerQueue by remember { mutableStateOf<List<ReaderPlayableItem>?>(null) }
+
+    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = directPlayerQueue!!,
+            initialIndex = 0,
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { directPlayerQueue = null },
+            modifier = modifier
+        )
+        return
+    }
 
     BackHandler {
         when {
@@ -154,6 +176,9 @@ fun UnifiedProphetsTawbahScreen(
             onPreviousProphet = if (currentIdx > 0) ({ selectedProphet = activeList[currentIdx - 1] }) else null,
             onNextProphet = if (currentIdx < activeList.lastIndex) ({ selectedProphet = activeList[currentIdx + 1] }) else null,
             onBackToList = { selectedProphet = null },
+            allProphets = activeList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -183,6 +208,9 @@ fun UnifiedProphetsTawbahScreen(
             onPreviousStory = if (currentIdx > 0) ({ selectedStory = activeList[currentIdx - 1] }) else null,
             onNextStory = if (currentIdx < activeList.lastIndex) ({ selectedStory = activeList[currentIdx + 1] }) else null,
             onBackToList = { selectedStory = null },
+            allStories = activeList,
+            appPreferences = appPreferences,
+            readerController = readerController,
             modifier = modifier
         )
         return
@@ -402,6 +430,45 @@ fun UnifiedProphetsTawbahScreen(
         }
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f), thickness = 1.dp)
+
+        if (appPreferences != null && readerController != null) {
+            val activeItems = when (selectedTab) {
+                0 -> filteredProphets.toProphetReaderItems()
+                1 -> tawbahAsEntries.toStoryReaderItems("قصص التوبة")
+                2 -> filteredSahaba.toStoryReaderItems("قصص الصحابة")
+                else -> filteredQuran.toStoryReaderItems("قصص القرآن")
+            }
+            if (activeItems.isNotEmpty()) {
+                Surface(
+                    onClick = {
+                        readerController.openQueue(activeItems, 0, autoPlay = true)
+                        directPlayerQueue = activeItems
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFA05944),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 44.dp)
+                        .testTag("stories_open_unified_player_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "تشغيل القسم في المشغل الصوتي بالخلفيات (حمد الدريهم)",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
 
         // Tab Content
         when (selectedTab) {

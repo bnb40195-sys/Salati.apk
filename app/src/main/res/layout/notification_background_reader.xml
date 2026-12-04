@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#1A1B1E"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:layoutDirection="rtl">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/notif_reader_cover"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/img_kaaba_banner"
+            android:contentDescription="أيقونة القارئ" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/notif_reader_category"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="أذكار الصباح"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/notif_reader_voice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="الشيخ حمد الدريهم"
+                android:textColor="#D4AF37"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/notif_reader_counter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1 / 1"
+            android:textColor="#BDBDBD"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/notif_reader_snippet"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="أعوذ بالله من الشيطان الرجيم"
+        android:textColor="#E5E5E5"
+        android:textSize="13sp" />
+
+    <ProgressBar
+        android:id="@+id/notif_reader_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="10dp"
+        android:max="100"
+        android:progress="35"
+        android:progressTint="#D87054"
+        android:progressBackgroundTint="#3A3C42" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/notif_btn_next"
+            android:layout_width="48dp"
+            android:layout_height="44dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="التالي"
+            android:src="@android:drawable/ic_media_previous"
+            android:tint="#D87054" />
+
+        <ImageButton
+            android:id="@+id/notif_btn_play_pause"
+            android:layout_width="56dp"
+            android:layout_height="44dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="تشغيل أو إيقاف"
+            android:src="@android:drawable/ic_media_pause"
+            android:tint="#D87054" />
+
+        <ImageButton
+            android:id="@+id/notif_btn_prev"
+            android:layout_width="48dp"
+            android:layout_height="44dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="السابق"
+            android:src="@android:drawable/ic_media_next"
+            android:tint="#D87054" />
+
+        <ImageButton
+            android:id="@+id/notif_btn_stop"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="12dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="إغلاق المشغل"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            android:tint="#9CA3AF" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -314,7 +314,7 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "${selectedCity.nameAr}: ${weatherInfo.temperatureC.toInt()}°م (${weatherInfo.conditionAr})",
+                                        text = "${selectedCity.nameAr}: ${String.format(java.util.Locale.US, "%.1f°م", weatherInfo.temperatureC)} (${weatherInfo.conditionAr})",
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -343,7 +343,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (weatherOnlineEnabled) "يتم جلب الطقس عبر الإنترنت مع حساب محلي تلقائي عند عدم توفر الشبكة" else "وضع أوفلاين بالكامل: حساب مناخي محلي بدون إنترنت",
+                                    text = if (weatherOnlineEnabled) "يتم جلب الطقس عبر الإنترنت مع تحديث ساعي محفوظ تلقائي" else "وضع أوفلاين متغير: حساب مناخي ديناميكي متجدد لحظة بلحظة بدون نت",
                                     fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -392,12 +392,12 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "الرطوبة: ${weatherInfo.humidityPercent}% • الرياح: ${weatherInfo.windSpeedKmh.toInt()} كم/س",
+                                text = "الرطوبة: ${weatherInfo.humidityPercent}% • الرياح: ${weatherInfo.windSpeedKmh} كم/س",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (weatherInfo.isOnline) "● مباشر بالإنترنت" else "● حساب محلي أوفلاين",
+                                text = if (weatherInfo.isOnline) "● مباشر بالإنترنت" else "● متجدد أوفلاين",
                                 fontSize = 11.sp,
                                 color = if (weatherInfo.isOnline) EmeraldLight else GoldAccent,
                                 fontWeight = FontWeight.Bold
@@ -407,6 +407,68 @@ fun SettingsScreen(
                             text = "آخر تحديث: ${weatherInfo.lastUpdated}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            // Offline Audio Downloads & All Reciters/Voices Manager
+            item {
+                val cacheManager = com.example.ui.components.LocalOfflineAudioCacheManager.current
+                val urlResolver = com.example.ui.components.LocalResolveQariSurahUrl.current
+                var showOfflineManager by remember { mutableStateOf(false) }
+                if (cacheManager != null) {
+                    val offlineState by cacheManager.state.collectAsState()
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_offline_audio_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "تلاوات القرآن والأصوات بدون نت",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "المحفوظ: ${offlineState.totalSurahFilesCount} سورة • ${offlineState.totalAyahFilesCount} مقطع آية • ${offlineState.downloadedAdhanIds.size} أذان",
+                                    fontSize = 11.sp,
+                                    color = EmeraldLight
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { showOfflineManager = true },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Filled.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إدارة التحميل", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (showOfflineManager) {
+                        com.example.ui.components.OfflineAudioManagerSheet(
+                            cacheManager = cacheManager,
+                            adhans = adhanAudios,
+                            digitType = digitType,
+                            urlProvider = urlResolver ?: { q, s ->
+                                val base = q.serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
+                                "${base}${String.format(java.util.Locale.US, "%03d", s)}.mp3"
+                            },
+                            onDismiss = { showOfflineManager = false }
                         )
                     }
                 }

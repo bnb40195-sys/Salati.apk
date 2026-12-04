@@ -1810,4 +1810,66 @@ class AppPreferences(private val context: Context) {
         prefs.edit().putInt("sai_lap_count", clamped).apply()
         _saiLapCount.value = clamped
     }
+
+    // Immersive & Sheet Audio Reader Preferences (القارئ الصوتي والمشغل والخلفيات)
+    private val _readerVoiceId = MutableStateFlow(
+        prefs.getString("reader_voice_id", com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+            ?: com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
+    )
+    val readerVoiceId: StateFlow<String> = _readerVoiceId.asStateFlow()
+
+    private val _readerSpeechSpeed = MutableStateFlow(prefs.getFloat("reader_speech_speed", 1.0f))
+    val readerSpeechSpeed: StateFlow<Float> = _readerSpeechSpeed.asStateFlow()
+
+    private val _readerBackgroundId = MutableStateFlow(
+        prefs.getString("reader_background_id", com.example.data.models.ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
+            ?: com.example.data.models.ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID
+    )
+    val readerBackgroundId: StateFlow<String> = _readerBackgroundId.asStateFlow()
+
+    private val _readerCustomBgPath = MutableStateFlow(prefs.getString("reader_custom_bg_path", "") ?: "")
+    val readerCustomBgPath: StateFlow<String> = _readerCustomBgPath.asStateFlow()
+
+    private val _readerImmersiveMode = MutableStateFlow(prefs.getBoolean("reader_immersive_mode", false))
+    val readerImmersiveMode: StateFlow<Boolean> = _readerImmersiveMode.asStateFlow()
+
+    private val _readerBackgroundPlayEnabled = MutableStateFlow(prefs.getBoolean("reader_bg_play_enabled", true))
+    val readerBackgroundPlayEnabled: StateFlow<Boolean> = _readerBackgroundPlayEnabled.asStateFlow()
+
+    fun setReaderVoiceId(voiceId: String) {
+        val cleaned = voiceId.ifBlank { com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID }
+        prefs.edit().putString("reader_voice_id", cleaned).apply()
+        _readerVoiceId.value = cleaned
+    }
+
+    fun setReaderSpeechSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.75f, 1.5f)
+        prefs.edit().putFloat("reader_speech_speed", clamped).apply()
+        _readerSpeechSpeed.value = clamped
+    }
+
+    fun setReaderBackgroundId(backgroundId: String) {
+        val cleaned = backgroundId.ifBlank { com.example.data.models.ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID }
+        prefs.edit().putString("reader_background_id", cleaned).apply()
+        _readerBackgroundId.value = cleaned
+    }
+
+    fun setReaderCustomBgPath(filePath: String) {
+        prefs.edit()
+            .putString("reader_custom_bg_path", filePath)
+            .putString("reader_background_id", com.example.data.models.ReaderBackgroundsCatalog.CUSTOM_PHOTO_ID)
+            .apply()
+        _readerCustomBgPath.value = filePath
+        _readerBackgroundId.value = com.example.data.models.ReaderBackgroundsCatalog.CUSTOM_PHOTO_ID
+    }
+
+    fun setReaderImmersiveMode(immersive: Boolean) {
+        prefs.edit().putBoolean("reader_immersive_mode", immersive).apply()
+        _readerImmersiveMode.value = immersive
+    }
+
+    fun setReaderBackgroundPlayEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("reader_bg_play_enabled", enabled).apply()
+        _readerBackgroundPlayEnabled.value = enabled
+    }
 }

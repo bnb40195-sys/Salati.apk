@@ -29,8 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.IslamicStoryEntry
+import com.example.data.models.toStoryReaderItems
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -46,8 +51,29 @@ fun StoryReaderView(
     onPreviousStory: (() -> Unit)? = null,
     onNextStory: (() -> Unit)? = null,
     onBackToList: () -> Unit,
+    allStories: List<IslamicStoryEntry> = listOf(story),
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
+    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
+
+    val queueItems = remember(allStories, sectionTitle) {
+        allStories.toStoryReaderItems(sectionTitle)
+    }
+    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+        UnifiedContentReaderScreen(
+            items = queueItems,
+            initialIndex = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { showFullUnifiedPlayer = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler {
         onStopSpeaking()
         onBackToList()
@@ -241,6 +267,17 @@ fun StoryReaderView(
                 }
             }
 
+            if (appPreferences != null && readerController != null) {
+                EmbeddedReaderControlBar(
+                    queueItems = queueItems,
+                    currentIndex = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+                    digitType = digitType,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
+                )
+            }
+
             // Action Buttons Row (Listen, Copy, Share)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -248,7 +285,18 @@ fun StoryReaderView(
             ) {
                 OutlinedButton(
                     onClick = {
-                        if (isSpeaking) {
+                        if (readerController != null) {
+                            val idx = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+                            val target = queueItems.getOrNull(idx)
+                            val active = readerController.state.value
+                            if (active.isPlaying && active.currentItem?.id == target?.id) {
+                                readerController.pause()
+                                isSpeaking = false
+                            } else {
+                                readerController.openQueue(queueItems, idx, autoPlay = true)
+                                isSpeaking = true
+                            }
+                        } else if (isSpeaking) {
                             onStopSpeaking()
                             isSpeaking = false
                         } else {
