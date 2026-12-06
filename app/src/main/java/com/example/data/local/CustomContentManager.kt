@@ -819,7 +819,7 @@ class CustomContentManager(context: Context) {
     fun resetRuqyah() = islamicStore.resetRuqyah()
 
     // ==========================================
-    // 10. QURAN & SMART RECITATION QARIS MANAGEMENT
+    // 10. QURAN QARIS MANAGEMENT
     // ==========================================
     private fun loadQaris(): List<Qari> {
         val jsonStr = prefs.getString("custom_qaris_v1", null)

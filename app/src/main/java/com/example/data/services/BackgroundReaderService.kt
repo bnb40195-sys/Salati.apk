@@ -102,7 +102,7 @@ class BackgroundReaderService : Service() {
         @Volatile
         private var latestCategory: String = "الأذكار والمعلومات الإسلامية"
         @Volatile
-        private var latestVoice: String = "الشيخ حمد الدريهم"
+        private var latestVoice: String = "الشيخ مشاري راشد العفاسي"
         @Volatile
         private var latestSnippet: String = "ألا بذكر الله تطمئن القلوب"
         @Volatile

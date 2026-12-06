@@ -44,17 +44,16 @@ data class SpecialOccasionAlarm(
 
 object AlertSoundsCatalog {
     val builtInAlertSounds: List<AlertSoundOption> = listOf(
-        AlertSoundOption("adhan_reminder_takbeer", "تكبير هادئ للتذكير", "صوت تكبير هادئ ومريح للتنبيه"),
-        AlertSoundOption("adhan_reminder_makkah", "نداء الحرم: حي على الصلاة", "نغمة روحانية مستوحاة من الحرم المكي"),
-        AlertSoundOption("adhan_reminder_voice", "تذكير صوتي بالصلاة والفلاح", "نداء صوتي واضح: حي على الصلاة"),
-        AlertSoundOption("adhan_reminder_ayah", "تلاوة آية مواقيت الصلاة", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً"),
+        AlertSoundOption("adhan_reminder_takbeer", "تكبير هادئ للتذكير", "نغمة تنبيهية هادئة ومريحة للتنبيه"),
+        AlertSoundOption("adhan_reminder_makkah", "نغمة الحرم المكي", "رنين روحاني مستوحى من رحاب الحرم المكي"),
+        AlertSoundOption("adhan_reminder_voice", "نداء الصلاة والفلاح", "نغمة متزنة للتنبيه باقتراب وقت الصلاة"),
+        AlertSoundOption("adhan_reminder_ayah", "نغمة مواقيت الصلاة", "رنين روحاني لتنبيه دخول وقت الصلاة"),
         AlertSoundOption("adhan_reminder_soft", "رنين تنبيهي لطيف", "نغمة هادئة خفيفة للتنبيه"),
-        AlertSoundOption("tts_calm", "صوت هادئ خاشع", "تذكير صوتي هادئ وموزون"),
-        AlertSoundOption("tts_reverent", "صوت وقور مبجل", "نبرة خاشعة لتنبيهات الذكر والدعاء"),
-        AlertSoundOption("voice_haram_makkah", "نداء مكة المبارك", "صوت ندي بطابع الحرم المكي"),
-        AlertSoundOption("voice_madinah_nabawi", "نداء المدينة المنورة", "صوت روحاني بطابع المسجد النبوي"),
         AlertSoundOption("chime_gentle", "رنين أثيري هادئ", "نغمة هادئة مريحة للقلب"),
-        AlertSoundOption("chime_madinah", "نغمة المدينة الهادئة", "رنين موسيقي لطيف بدون كلام")
+        AlertSoundOption("chime_madinah", "نغمة المدينة الهادئة", "رنين لطيف بدون كلام للذكر والتنبيه"),
+        AlertSoundOption("chime_makkah", "نغمة مكة المباركة", "نغمة متدرجة للتنبيهات الدينية"),
+        AlertSoundOption("chime_soft", "نغمة الفجر الهادئة", "رنين لطيف لتنبيهات السحور والفجر"),
+        AlertSoundOption("chime_fajr", "جرس إشعار إسلامي ندي", "نغمة متوازنة لتنبيهات المواسم والأعياد")
     )
 
     fun resolveSoundName(soundId: String, adhanAudios: List<AdhanAudioModel> = emptyList()): String {

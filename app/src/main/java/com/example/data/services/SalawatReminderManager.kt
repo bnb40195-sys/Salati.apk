@@ -16,7 +16,7 @@ data class SalawatAlert(
     val id: Long = 0,
     val textAr: String = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
     val isVisible: Boolean = false,
-    val soundName: String = "صوت التلاوة الذكية"
+    val soundName: String = "نغمة الروضة الشريفة"
 )
 
 class SalawatReminderManager(
@@ -33,7 +33,7 @@ class SalawatReminderManager(
 
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
-    fun startSalawatTimer(intervalMinutes: Int, soundType: String = "tts_calm") {
+    fun startSalawatTimer(intervalMinutes: Int, soundType: String = "chime_madinah") {
         stopSalawatTimer()
         if (intervalMinutes <= 0) return
 
@@ -45,14 +45,13 @@ class SalawatReminderManager(
         }
     }
 
-    fun triggerSalawatNotification(soundType: String = "tts_calm") {
+    fun triggerSalawatNotification(soundType: String = "chime_madinah") {
         val soundLabel = when (soundType) {
-            "tts_calm" -> "التلاوة الذكية الهادئة"
-            "tts_reverent" -> "صوت خاشع وندي"
             "chime_madinah" -> "نغمة الروضة الشريفة"
             "chime_gentle" -> "رنين إسلامي عذب"
+            "adhan_reminder_makkah" -> "نغمة الحرم المكي"
             "vibrate_only" -> "اهتزاز لطيف"
-            else -> "صوت التلاوة الذكية"
+            else -> "نغمة الروضة الشريفة"
         }
 
         val salawatText = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
@@ -64,7 +63,7 @@ class SalawatReminderManager(
             soundName = soundLabel
         )
 
-        // 1. بالكلام: النطق الصوتي والتلاوة الذكية
+        // 1. تنبيه صوتي هادئ بدون صوت روبوت
         smartVoiceManager.playSalawatReminder(soundType)
 
         // 2. بالكتابة وفي مركز الإشعارات: إشعار أندرويد في شريط الإشعارات

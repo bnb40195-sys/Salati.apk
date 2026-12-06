@@ -270,10 +270,18 @@ class AppPreferences(private val context: Context) {
     private val _salawatIntervalMinutes = MutableStateFlow(prefs.getInt("salawat_interval", 5))
     val salawatIntervalMinutes: StateFlow<Int> = _salawatIntervalMinutes.asStateFlow()
 
-    private val _salawatSoundType = MutableStateFlow(prefs.getString("salawat_sound_type", "tts_calm") ?: "tts_calm")
+    private val _salawatSoundType = MutableStateFlow(
+        (prefs.getString("salawat_sound_type", "chime_madinah") ?: "chime_madinah")
+            .takeIf { it.isNotBlank() && !it.startsWith("tts_") && !it.startsWith("voice_") }
+            ?: "chime_madinah"
+    )
     val salawatSoundType: StateFlow<String> = _salawatSoundType.asStateFlow()
 
-    private val _prePrayerSoundType = MutableStateFlow(prefs.getString("pre_prayer_sound_type", "tts_verse") ?: "tts_verse")
+    private val _prePrayerSoundType = MutableStateFlow(
+        (prefs.getString("pre_prayer_sound_type", "chime_makkah") ?: "chime_makkah")
+            .takeIf { it.isNotBlank() && !it.startsWith("tts_") }
+            ?: "chime_makkah"
+    )
     val prePrayerSoundType: StateFlow<String> = _prePrayerSoundType.asStateFlow()
 
     private val _showWeatherHome = MutableStateFlow(prefs.getBoolean("show_weather_home", true))
@@ -817,13 +825,19 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setSalawatSoundType(soundType: String) {
-        prefs.edit().putString("salawat_sound_type", soundType).apply()
-        _salawatSoundType.value = soundType
+        val cleaned = soundType
+            .takeIf { it.isNotBlank() && !it.startsWith("tts_") && !it.startsWith("voice_") }
+            ?: "chime_madinah"
+        prefs.edit().putString("salawat_sound_type", cleaned).apply()
+        _salawatSoundType.value = cleaned
     }
 
     fun setPrePrayerSoundType(soundType: String) {
-        prefs.edit().putString("pre_prayer_sound_type", soundType).apply()
-        _prePrayerSoundType.value = soundType
+        val cleaned = soundType
+            .takeIf { it.isNotBlank() && !it.startsWith("tts_") }
+            ?: "chime_makkah"
+        prefs.edit().putString("pre_prayer_sound_type", cleaned).apply()
+        _prePrayerSoundType.value = cleaned
     }
 
     fun setShowWeatherHome(show: Boolean) {
@@ -1814,6 +1828,7 @@ class AppPreferences(private val context: Context) {
     // Immersive & Sheet Audio Reader Preferences (القارئ الصوتي والمشغل والخلفيات)
     private val _readerVoiceId = MutableStateFlow(
         prefs.getString("reader_voice_id", com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+            ?.takeIf { it.isNotBlank() && it != "hamad_durayhim" && !it.startsWith("narrator_") }
             ?: com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
     )
     val readerVoiceId: StateFlow<String> = _readerVoiceId.asStateFlow()
@@ -1837,7 +1852,9 @@ class AppPreferences(private val context: Context) {
     val readerBackgroundPlayEnabled: StateFlow<Boolean> = _readerBackgroundPlayEnabled.asStateFlow()
 
     fun setReaderVoiceId(voiceId: String) {
-        val cleaned = voiceId.ifBlank { com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID }
+        val cleaned = voiceId
+            .takeIf { it.isNotBlank() && it != "hamad_durayhim" && !it.startsWith("narrator_") }
+            ?: com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
         prefs.edit().putString("reader_voice_id", cleaned).apply()
         _readerVoiceId.value = cleaned
     }

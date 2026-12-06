@@ -331,6 +331,7 @@ class DeeniNewFeaturesTest {
         assertTrue(fasting.size >= 10)
         assertEquals(fasting.size, fasting.map { it.id }.toSet().size)
         assertTrue(com.example.data.local.AlertSoundsCatalog.builtInAlertSounds.size >= 10)
+        assertTrue(com.example.data.local.AlertSoundsCatalog.builtInAlertSounds.none { it.id.startsWith("tts_") })
     }
 
     @Test
@@ -364,19 +365,23 @@ class DeeniNewFeaturesTest {
     }
 
     @Test
-    fun readerVoicesCatalog_hasHamadDurayhimDefaultAndMultiVoices() {
+    fun readerVoicesCatalog_hasMisharyAfasyDefaultAndNoHamadDurayhim() {
         val defaultVoice = com.example.data.models.ReaderVoicesCatalog.getVoiceById(
             com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
         )
-        assertEquals("hamad_durayhim", defaultVoice.id)
-        assertEquals("حمد الدريهم", defaultVoice.shortChipNameAr)
-        assertTrue(defaultVoice.nameAr.contains("حمد الدريهم"))
+        assertEquals("mishary_alafasy", defaultVoice.id)
+        assertEquals("مشاري العفاسي", defaultVoice.shortChipNameAr)
+        assertTrue(defaultVoice.nameAr.contains("العفاسي"))
 
         val voices = com.example.data.models.ReaderVoicesCatalog.voices
-        assertTrue(voices.size >= 10)
+        assertEquals(8, voices.size)
         assertEquals(voices.size, voices.map { it.id }.toSet().size)
+        assertTrue(voices.none { it.id == "hamad_durayhim" })
+        assertTrue(voices.none { it.id.startsWith("narrator_") })
+        assertTrue(voices.none { it.categoryAr.contains("السرد") })
         assertTrue(voices.any { it.everyAyahFolder != null })
         assertTrue(voices.any { it.id == "abdelaziz_suhaim" })
+        assertTrue(com.example.ui.screens.QuranHubSection.entries.none { it.name == "SMART_RECITATION" })
     }
 
     @Test
@@ -434,15 +439,18 @@ class DeeniNewFeaturesTest {
         val prophetsMapped = com.example.data.local.FullChroniclesData.completeProphetStories.take(2).toProphetReaderItems()
         assertEquals(2, prophetsMapped.size)
         assertTrue(prophetsMapped.all { it.domain == com.example.data.models.ReaderContentDomain.STORIES && it.textAr.isNotBlank() })
+        assertTrue(prophetsMapped.any { it.extraSections.isNotEmpty() })
 
         val sahabaMapped = SahabaStoriesData.sahabaStories.take(2).toStoryReaderItems("قصص الصحابة")
         assertEquals(2, sahabaMapped.size)
 
         val pillarsMapped = PillarsAndPrayersData.islamPillars.toPillarReaderItems("أركان الإسلام")
         assertEquals(5, pillarsMapped.size)
+        assertTrue(pillarsMapped.all { it.extraSections.isNotEmpty() })
 
         val prayersMapped = PillarsAndPrayersData.prayerDefinitions.toPrayerDefReaderItems()
         assertTrue(prayersMapped.isNotEmpty())
+        assertTrue(prayersMapped.all { it.extraSections.isNotEmpty() })
 
         val asmaMapped = AsmaulHusnaData.names.take(5).toAsmaReaderItems()
         assertEquals(5, asmaMapped.size)

@@ -348,19 +348,20 @@ fun PillarDetailReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allPillars, sectionTitle) {
         allPillars.toPillarReaderItems(sectionTitle)
     }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -463,16 +464,7 @@ fun PillarDetailReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             ReaderActionButtonsRow(
                 isSpeaking = isSpeaking,
@@ -552,19 +544,20 @@ fun PrayerDetailReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allPrayers) {
         allPrayers.toPrayerDefReaderItems()
     }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -683,16 +676,7 @@ fun PrayerDetailReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             ReaderActionButtonsRow(
                 isSpeaking = isSpeaking,
@@ -976,11 +960,10 @@ private fun ReaderBottomNavigationBar(
                 Text(nextLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
 
-            Button(
+            OutlinedButton(
                 onClick = { onPrevious?.invoke() },
                 enabled = onPrevious != null,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accentBlue, contentColor = Color.Black),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)

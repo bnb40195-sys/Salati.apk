@@ -387,15 +387,12 @@ fun SubScreenDispatcher(
                             if (localFile != null) {
                                 audioPlayerManager.playAudio(localFile.absolutePath, "سورة الفاتحة", "${qari.nameAr} • بدون نت ✓")
                             } else if (!managers.weatherService.isNetworkAvailable() && fatihah != null) {
-                                val ayahs = repository.getSurahAyahs(1)
-                                audioPlayerManager.playOfflineSurahRecitation(fatihah, qari, ayahs)
+                                audioPlayerManager.reportOfflineSurahUnavailable(fatihah, qari)
                             } else {
                                 val url = repository.resolveQariSurahAudioUrl(qari, 1)
                                 audioPlayerManager.playAudio(url, "سورة الفاتحة", qari.nameAr) {
                                     if (fatihah != null) {
-                                        scope.launch {
-                                            audioPlayerManager.playOfflineSurahRecitation(fatihah, qari, repository.getSurahAyahs(1))
-                                        }
+                                        audioPlayerManager.reportOfflineSurahUnavailable(fatihah, qari)
                                     }
                                 }
                             }
@@ -677,12 +674,7 @@ fun SubScreenDispatcher(
                                 subtitle = "${qari.nameAr} • بدون نت ✓"
                             )
                         } else if (!managers.weatherService.isNetworkAvailable()) {
-                            val ayahs = repository.getSurahAyahs(surah.number)
-                            if (ayahs.isNotEmpty()) {
-                                audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
-                            } else {
-                                smartVoiceManager.reciteAyahOfflineWithVoice(1, "سورة ${surah.nameAr}", qari.id)
-                            }
+                            audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                         } else {
                             val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
                             audioPlayerManager.playAudio(
@@ -690,12 +682,7 @@ fun SubScreenDispatcher(
                                 title = "سورة ${surah.nameAr}",
                                 subtitle = qari.nameAr,
                                 onFallback = {
-                                    scope.launch {
-                                        val ayahs = repository.getSurahAyahs(surah.number)
-                                        if (ayahs.isNotEmpty()) {
-                                            audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
-                                        }
-                                    }
+                                    audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                                 }
                             )
                         }
@@ -737,35 +724,7 @@ fun SubScreenDispatcher(
                 onSpeakHadith = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
-                onPlayAudio = { url, title, sub -> audioPlayerManager.playAudio(url, title, sub) },
                 allQaris = managedQaris,
-                onPlaySmartQariAudio = { surah, ayah, qari ->
-                    scope.launch {
-                        val audioUrl = repository.resolveSmartRecitationAudioUrl(qari, surah.number, ayah.numberInSurah)
-                        val resolved = managers.offlineAudioCacheManager.resolveAnyUrl(audioUrl, managedQaris)
-                        val isCachedLocal = resolved.startsWith("/")
-                        if (!isCachedLocal && !managers.weatherService.isNetworkAvailable()) {
-                            smartVoiceManager.reciteAyahOfflineWithVoice(
-                                ayahNumber = ayah.numberInSurah,
-                                ayahText = ayah.textAr,
-                                qariId = qari.id
-                            )
-                        } else {
-                            audioPlayerManager.playAudio(
-                                url = resolved,
-                                title = "سورة ${surah.nameAr} - آية ${ayah.numberInSurah}",
-                                subtitle = "بصوت ${qari.nameAr}",
-                                onFallback = {
-                                    smartVoiceManager.reciteAyahOfflineWithVoice(
-                                        ayahNumber = ayah.numberInSurah,
-                                        ayahText = ayah.textAr,
-                                        qariId = qari.id
-                                    )
-                                }
-                            )
-                        }
-                    }
-                },
                 onOpenDrawer = onOpenDrawer,
                 onBack = { onNavigateSubScreen(null) },
                 onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },
@@ -964,14 +923,7 @@ fun SubScreenDispatcher(
             val playAlertSound: (String) -> Unit = { soundId ->
                 when {
                     soundId.startsWith("adhan_reminder_") -> smartVoiceManager.playAdhanReminderSound(soundId)
-                    soundId in setOf(
-                        "tts_calm",
-                        "tts_reverent",
-                        "voice_haram_makkah",
-                        "voice_madinah_nabawi",
-                        "chime_gentle",
-                        "chime_madinah"
-                    ) -> smartVoiceManager.playSalawatReminder(soundId)
+                    soundId.startsWith("chime_") -> smartVoiceManager.playSalawatReminder(soundId)
                     else -> {
                         val customAudio = adhanAudiosList.find { it.id == soundId }
                         if (customAudio != null && customAudio.audioUrl.isNotBlank()) {

@@ -205,9 +205,9 @@ fun VoiceSelectorBottomSheet(
                         color = Color.White
                     )
                     Text(
-                        text = "اختر صوت الشيخ حمد الدريهم أو قراء ومعلقين آخرين (يعمل بدون نت)",
+                        text = "اختر القارئ أو الصوت المناسب (يعمل بدون نت)",
                         fontSize = 11.5.sp,
-                        color = GoldAccent
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -216,7 +216,7 @@ fun VoiceSelectorBottomSheet(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF23252C),
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -233,13 +233,14 @@ fun VoiceSelectorBottomSheet(
                                     Text("إيقاف", color = Color(0xFFFF6B6B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                FilledTonalButton(
+                                OutlinedButton(
                                     onClick = { cacheManager.downloadEssentialAyahsForAllVoices() },
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = GoldAccent,
-                                        contentColor = Color.Black
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.White.copy(alpha = 0.08f),
+                                        contentColor = Color.White
                                     ),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("download_reader_voices_offline_btn")
                                 ) {
@@ -341,7 +342,11 @@ fun VoiceSelectorBottomSheet(
                     Surface(
                         onClick = { onSelectSpeed(speed) },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) GoldAccent else Color(0xFF23252C),
+                        color = if (selected) Color.White.copy(alpha = 0.22f) else Color(0xFF23252C),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.1f)
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 40.dp)
@@ -351,7 +356,7 @@ fun VoiceSelectorBottomSheet(
                                 text = DigitFormatter.format("${speed}x", digitType),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.Black else Color.White
+                                color = Color.White
                             )
                         }
                     }
@@ -388,17 +393,17 @@ fun VoiceSelectorBottomSheet(
                     items(voices, key = { it.id }) { voice ->
                         val isSelected = voice.id == selectedVoiceId
                         val downloadedClips = cacheManager?.getVoiceDownloadedClipsCount(voice.everyAyahFolder) ?: 0
-                        val hasOfflineAudio = voice.everyAyahFolder == null || downloadedClips > 0
+                        val hasOfflineAudio = downloadedClips > 0
                         Surface(
                             onClick = {
                                 onSelectVoice(voice.id)
                                 onDismiss()
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) Color(0xFF9C5845).copy(alpha = 0.25f) else Color(0xFF22242A),
+                            color = if (isSelected) Color.White.copy(alpha = 0.12f) else Color(0xFF22242A),
                             border = BorderStroke(
                                 1.1.dp,
-                                if (isSelected) Color(0xFFD87054) else Color.White.copy(alpha = 0.08f)
+                                if (isSelected) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.08f)
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -424,7 +429,7 @@ fun VoiceSelectorBottomSheet(
                                             Icon(
                                                 imageVector = if (downloadedClips > 0) Icons.Filled.CloudDone else Icons.Filled.DownloadForOffline,
                                                 contentDescription = "تحميل صوت ${voice.shortChipNameAr} بدون نت",
-                                                tint = if (downloadedClips > 0) EmeraldLight else GoldAccent,
+                                                tint = if (downloadedClips > 0) EmeraldLight else Color.White.copy(alpha = 0.8f),
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -433,7 +438,7 @@ fun VoiceSelectorBottomSheet(
                                         Icon(
                                             imageVector = Icons.Filled.CheckCircle,
                                             contentDescription = "محدد",
-                                            tint = Color(0xFFD87054),
+                                            tint = Color.White,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     } else {
@@ -461,7 +466,7 @@ fun VoiceSelectorBottomSheet(
                                             color = if (hasOfflineAudio) EmeraldLight.copy(alpha = 0.2f) else GoldAccent.copy(alpha = 0.16f)
                                         ) {
                                             Text(
-                                                text = if (voice.everyAyahFolder == null) "بدون نت ✓" else if (downloadedClips > 0) "محمل بدون نت ✓" else "صوت محلي + نت",
+                                                text = if (downloadedClips > 0) "محمل بدون نت ✓" else if (voice.everyAyahFolder != null) "عبر الإنترنت + تحميل" else "تلاوة عبر الإنترنت",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (hasOfflineAudio) EmeraldLight else GoldAccent,
@@ -493,7 +498,7 @@ fun VoiceSelectorBottomSheet(
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isSelected) Color(0xFFD87054).copy(alpha = 0.25f)
+                                            if (isSelected) Color.White.copy(alpha = 0.18f)
                                             else Color.White.copy(alpha = 0.08f)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -501,7 +506,7 @@ fun VoiceSelectorBottomSheet(
                                     Icon(
                                         imageVector = Icons.Filled.RecordVoiceOver,
                                         contentDescription = null,
-                                        tint = if (isSelected) Color(0xFFD87054) else GoldAccent,
+                                        tint = Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -581,7 +586,7 @@ fun BackgroundSelectorBottomSheet(
             }
 
             // Pick from Gallery button (Zero-permission Android Photo Picker)
-            Button(
+            OutlinedButton(
                 onClick = {
                     photoPickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -589,7 +594,11 @@ fun BackgroundSelectorBottomSheet(
                 },
                 enabled = !isCopyingPhoto,
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.10f),
+                    contentColor = Color.White
+                ),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 50.dp)
@@ -599,7 +608,7 @@ fun BackgroundSelectorBottomSheet(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = Color.Black
+                        color = Color.White
                     )
                 } else {
                     Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(20.dp))

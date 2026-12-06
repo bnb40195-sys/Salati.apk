@@ -430,7 +430,8 @@ fun AthkarDuasScreen(
                         Surface(
                             onClick = { showCardsListView = false },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFA05944),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .heightIn(min = 42.dp)
                                 .testTag("athkar_open_sheet_player_btn")
@@ -443,14 +444,14 @@ fun AthkarDuasScreen(
                                 Icon(
                                     imageVector = Icons.Filled.MenuBook,
                                     contentDescription = "عرض المشغل",
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = "المشغل",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

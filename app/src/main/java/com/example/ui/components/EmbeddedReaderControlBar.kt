@@ -26,14 +26,11 @@ import com.example.data.local.AppPreferences
 import com.example.data.models.ReaderPlayableItem
 import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.services.BackgroundReaderController
-import com.example.data.services.DigitFormatter
 import com.example.ui.theme.EmeraldLight
-import com.example.ui.theme.GoldAccent
 
 /**
- * Compact docked audio bar embedded inside Stories & Islamic Info detail screens,
- * giving immediate access to Hamad Al-Durayhim + multi-voice selection, background playback,
- * custom backgrounds, and launching the full Sheet/Immersive player.
+ * Compact docked audio bar for reader screens with neutral dark styling,
+ * multi-voice selection, background playback, custom backgrounds, and full player launcher.
  */
 @Composable
 fun EmbeddedReaderControlBar(
@@ -61,8 +58,8 @@ fun EmbeddedReaderControlBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF19191C),
-        border = BorderStroke(1.dp, Color(0xFFA05944).copy(alpha = 0.7f))
+        color = Color(0xFF17191D),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
     ) {
         Column(
             modifier = Modifier
@@ -76,32 +73,33 @@ fun EmbeddedReaderControlBar(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Play/Pause + Open Full Cinematic Player
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFA05944))
-                                .clickable {
-                                    if (isThisItemActive) {
-                                        readerController.pause()
-                                    } else {
-                                        readerController.openQueue(queueItems, currentIndex, autoPlay = true)
-                                    }
+                        Surface(
+                            onClick = {
+                                if (isThisItemActive) {
+                                    readerController.pause()
+                                } else {
+                                    readerController.openQueue(queueItems, currentIndex, autoPlay = true)
                                 }
-                                .testTag("embedded_reader_play_pause"),
-                            contentAlignment = Alignment.Center
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("embedded_reader_play_pause")
                         ) {
-                            Icon(
-                                imageVector = if (isThisItemActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isThisItemActive) "إيقاف مؤقت" else "استماع",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isThisItemActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (isThisItemActive) "إيقاف مؤقت" else "استماع",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
 
                         IconButton(
@@ -109,18 +107,15 @@ fun EmbeddedReaderControlBar(
                                 readerController.setBackgroundPlayEnabled(!state.backgroundPlayEnabled)
                             },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (state.backgroundPlayEnabled) EmeraldLight.copy(alpha = 0.18f)
-                                    else Color.White.copy(alpha = 0.08f)
-                                )
+                                .background(Color.White.copy(alpha = 0.08f))
                                 .testTag("embedded_reader_bg_play_toggle")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Headset,
                                 contentDescription = "تشغيل في الخلفية",
-                                tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.6f),
+                                tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.72f),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -128,7 +123,7 @@ fun EmbeddedReaderControlBar(
                         IconButton(
                             onClick = { showBgSheet = true },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.08f))
                                 .testTag("embedded_reader_bg_picker")
@@ -136,18 +131,18 @@ fun EmbeddedReaderControlBar(
                             Icon(
                                 imageVector = Icons.Filled.Wallpaper,
                                 contentDescription = "تغيير الخلفية",
-                                tint = GoldAccent,
+                                tint = Color.White,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    // Voice Chip: "حمد الدريهم ▲"
+                    // Voice Chip
                     Surface(
                         onClick = { showVoiceSheet = true },
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFA05944).copy(alpha = 0.28f),
-                        border = BorderStroke(0.8.dp, Color(0xFFD87054).copy(alpha = 0.6f)),
+                        color = Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                         modifier = Modifier.testTag("embedded_reader_voice_chip")
                     ) {
                         Row(
@@ -174,8 +169,7 @@ fun EmbeddedReaderControlBar(
                 }
             }
 
-            // Full Cinematic / Sheet Player launcher button
-            Button(
+            OutlinedButton(
                 onClick = {
                     val currentQueueMatch = state.currentItem?.id == targetItem?.id
                     if (!currentQueueMatch) {
@@ -184,13 +178,14 @@ fun EmbeddedReaderControlBar(
                     onOpenFullPlayer()
                 },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFA05944),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.08f),
                     contentColor = Color.White
                 ),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("embedded_reader_open_full_player")
             ) {
                 Icon(Icons.Filled.OpenInFull, contentDescription = null, modifier = Modifier.size(17.dp))

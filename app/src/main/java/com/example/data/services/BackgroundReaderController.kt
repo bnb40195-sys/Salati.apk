@@ -4,10 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
-import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import com.example.data.local.AppPreferences
 import com.example.data.models.ArabicReaderFormatter
 import com.example.data.models.ReaderContentDomain
@@ -59,9 +55,6 @@ class BackgroundReaderController(
     private val offlineAudioCacheManager: OfflineAudioCacheManager? = null
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var tts: TextToSpeech? = null
-    private var isTtsReady = false
-    private var availableArabicVoices: List<Voice> = emptyList()
 
     private var mediaPlayer: MediaPlayer? = null
     private var isMediaPrepared = false
@@ -69,8 +62,6 @@ class BackgroundReaderController(
     private var activeQuranAyahUrls: List<String> = emptyList()
 
     private var fallbackHighlightJob: Job? = null
-    private var lastEngineRangeCallbackMs: Long = 0L
-    private var currentUtteranceToken: Long = 0L
 
     private val _state = MutableStateFlow(
         BackgroundReaderUiState(
@@ -82,7 +73,6 @@ class BackgroundReaderController(
     val state: StateFlow<BackgroundReaderUiState> = _state.asStateFlow()
 
     init {
-        initTts()
         BackgroundReaderActionReceiver.onActionReceived = { action ->
             scope.launch {
                 when (action) {
@@ -91,61 +81,6 @@ class BackgroundReaderController(
                     BackgroundReaderActionReceiver.ACTION_NEXT -> nextItem()
                     BackgroundReaderActionReceiver.ACTION_STOP -> stopAndDismiss()
                 }
-            }
-        }
-    }
-
-    private fun initTts() {
-        tts = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val arLocale = Locale("ar")
-                val res = tts?.setLanguage(arLocale)
-                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts?.language = Locale.getDefault()
-                }
-                try {
-                    availableArabicVoices = tts?.voices
-                        ?.filter { v -> v.locale.language.equals("ar", ignoreCase = true) }
-                        ?.sortedBy { it.name }
-                        ?: emptyList()
-                } catch (_: Exception) {
-                    availableArabicVoices = emptyList()
-                }
-
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-
-                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                        val expectedId = "reader_$currentUtteranceToken"
-                        if (utteranceId != expectedId) return
-                        lastEngineRangeCallbackMs = System.currentTimeMillis()
-                        scope.launch {
-                            updateHighlightFromCharacterOffset(start)
-                        }
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        val expectedId = "reader_$currentUtteranceToken"
-                        if (utteranceId != expectedId) return
-                        scope.launch {
-                            handleSegmentCompleted()
-                        }
-                    }
-
-                    override fun onStop(utteranceId: String?, interrupted: Boolean) {}
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        val expectedId = "reader_$currentUtteranceToken"
-                        if (utteranceId != expectedId) return
-                        scope.launch {
-                            stopPlaybackInternals()
-                            _state.update { it.copy(isPlaying = false, isPaused = false, activeWordStart = -1, activeWordEnd = -1) }
-                            syncNotification()
-                        }
-                    }
-                })
-                isTtsReady = true
             }
         }
     }
@@ -241,25 +176,32 @@ class BackgroundReaderController(
             ArabicReaderFormatter.detectQuranicAyahMapping("${item.titleAr} ${item.citationAr} ${item.textAr}")
         }
 
-        if (st.currentSegmentIndex == 0 && mapping != null && voice.everyAyahFolder != null) {
-            val surah3 = String.format(Locale.US, "%03d", mapping.first)
-            val urls = mapping.second.map { ayahNum ->
-                val ayah3 = String.format(Locale.US, "%03d", ayahNum)
-                val remote = "https://everyayah.com/data/${voice.everyAyahFolder}/$surah3$ayah3.mp3"
-                offlineAudioCacheManager?.resolveAyahSource(
-                    folder = voice.everyAyahFolder,
-                    surahNumber = mapping.first,
-                    ayahNumber = ayahNum,
-                    remoteUrl = remote
-                ) ?: remote
-            }
-            if (urls.isNotEmpty()) {
-                playQuranAyahStreamSequence(urls, segment, st.playbackSpeed)
+        if (st.currentSegmentIndex == 0 && mapping != null) {
+            if (voice.everyAyahFolder != null) {
+                val surah3 = String.format(Locale.US, "%03d", mapping.first)
+                val urls = mapping.second.map { ayahNum ->
+                    val ayah3 = String.format(Locale.US, "%03d", ayahNum)
+                    val remote = "https://everyayah.com/data/${voice.everyAyahFolder}/$surah3$ayah3.mp3"
+                    offlineAudioCacheManager?.resolveAyahSource(
+                        folder = voice.everyAyahFolder,
+                        surahNumber = mapping.first,
+                        ayahNumber = ayahNum,
+                        remoteUrl = remote
+                    ) ?: remote
+                }
+                if (urls.isNotEmpty()) {
+                    playQuranAyahStreamSequence(urls, segment, st.playbackSpeed)
+                    return
+                }
+            } else if (voice.id == "abdelaziz_suhaim") {
+                val surah3 = String.format(Locale.US, "%03d", mapping.first)
+                val remote = "https://server16.mp3quran.net/a_sihim/Rewayat-Warsh-A-n-Nafi/$surah3.mp3"
+                playQuranAyahStreamSequence(listOf(remote), segment, st.playbackSpeed)
                 return
             }
         }
 
-        speakSegmentWithTts(segment, voice.ttsPitch, voice.ttsRateMultiplier * st.playbackSpeed, voice.preferDistinctSystemVoiceIndex)
+        startSilentWordHighlighter(segment, voice.ttsRateMultiplier * st.playbackSpeed)
     }
 
     fun pause() {
@@ -434,11 +376,9 @@ class BackgroundReaderController(
                     val st = _state.value
                     val voice = ReaderVoicesCatalog.getVoiceById(st.selectedVoiceId)
                     _state.update { it.copy(isBuffering = false) }
-                    speakSegmentWithTts(
+                    startSilentWordHighlighter(
                         st.currentSegmentText,
-                        voice.ttsPitch,
-                        voice.ttsRateMultiplier * st.playbackSpeed,
-                        voice.preferDistinctSystemVoiceIndex
+                        voice.ttsRateMultiplier * st.playbackSpeed
                     )
                     true
                 }
@@ -450,57 +390,28 @@ class BackgroundReaderController(
             val st = _state.value
             val voice = ReaderVoicesCatalog.getVoiceById(st.selectedVoiceId)
             _state.update { it.copy(isBuffering = false) }
-            speakSegmentWithTts(
+            startSilentWordHighlighter(
                 st.currentSegmentText,
-                voice.ttsPitch,
-                voice.ttsRateMultiplier * st.playbackSpeed,
-                voice.preferDistinctSystemVoiceIndex
+                voice.ttsRateMultiplier * st.playbackSpeed
             )
         }
     }
 
-    private fun speakSegmentWithTts(
+    private fun startSilentWordHighlighter(
         segmentText: String,
-        pitch: Float,
-        rate: Float,
-        voiceIdx: Int
+        rate: Float
     ) {
         stopPlaybackInternals()
-        currentUtteranceToken++
-        val utteranceId = "reader_$currentUtteranceToken"
         val spokenText = ArabicReaderFormatter.cleanArabicForSpeech(segmentText).ifBlank { segmentText }
-
-        val engine = tts
-        if (isTtsReady && engine != null) {
-            if (availableArabicVoices.isNotEmpty()) {
-                try {
-                    engine.voice = availableArabicVoices[voiceIdx % availableArabicVoices.size]
-                } catch (_: Exception) {
-                }
-            }
-            engine.setPitch(pitch.coerceIn(0.65f, 1.35f))
-            engine.setSpeechRate(rate.coerceIn(0.55f, 2.0f))
-
-            val bundle = Bundle().apply {
-                putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
-            }
-            val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, bundle, utteranceId)
-            if (result == TextToSpeech.SUCCESS) {
-                val estimatedMs = ((spokenText.split(Regex("\\s+")).size * 430L) / rate).toLong().coerceAtLeast(1400L)
-                startProportionalWordTicker(segmentText, estimatedMs, useRangeGuard = true)
-                return
-            }
-        }
-
-        // Offline graceful fallback when system TTS language pack isn't ready
-        val estimatedMs = ((spokenText.split(Regex("\\s+")).size * 380L) / rate).toLong().coerceAtLeast(1600L)
-        startProportionalWordTicker(segmentText, estimatedMs, useRangeGuard = false, completeWhenFinished = true)
+        val safeRate = rate.coerceIn(0.65f, 1.8f)
+        val estimatedMs = ((spokenText.split(Regex("\\s+")).size * 380L) / safeRate).toLong().coerceAtLeast(1600L)
+        startProportionalWordTicker(segmentText, estimatedMs, completeWhenFinished = true)
     }
 
     private fun startProportionalWordTicker(
         segmentText: String,
         totalDurationMs: Long,
-        useRangeGuard: Boolean,
+        useRangeGuard: Boolean = false,
         completeWhenFinished: Boolean = false
     ) {
         fallbackHighlightJob?.cancel()
@@ -511,43 +422,20 @@ class BackgroundReaderController(
             val stepMs = (totalDurationMs / spans.size.coerceAtLeast(1)).coerceIn(130L, 650L)
             for (idx in spans.indices) {
                 if (!isActive || !_state.value.isPlaying) return@launch
-                val rangeCallbackRecentlyFired =
-                    useRangeGuard && (System.currentTimeMillis() - lastEngineRangeCallbackMs) < 900L
-                if (!rangeCallbackRecentlyFired) {
-                    val span = spans[idx]
-                    val overallProgress = computeOverallProgress(idx.toFloat() / spans.size.coerceAtLeast(1))
-                    _state.update {
-                        it.copy(
-                            activeWordStart = span.start,
-                            activeWordEnd = span.end,
-                            progressFraction = overallProgress
-                        )
-                    }
+                val span = spans[idx]
+                val overallProgress = computeOverallProgress(idx.toFloat() / spans.size.coerceAtLeast(1))
+                _state.update {
+                    it.copy(
+                        activeWordStart = span.start,
+                        activeWordEnd = span.end,
+                        progressFraction = overallProgress
+                    )
                 }
                 delay(stepMs)
             }
             if (completeWhenFinished && isActive && _state.value.isPlaying) {
                 handleSegmentCompleted()
             }
-        }
-    }
-
-    private fun updateHighlightFromCharacterOffset(spokenStartOffset: Int) {
-        val st = _state.value
-        val segmentText = st.currentSegmentText
-        val spokenText = ArabicReaderFormatter.cleanArabicForSpeech(segmentText)
-        val prefix = spokenText.substring(0, spokenStartOffset.coerceIn(0, spokenText.length)).trim()
-        val wordIndex = if (prefix.isEmpty()) 0 else prefix.split(Regex("\\s+")).size
-        val spans = ArabicReaderFormatter.computeWordSpans(segmentText)
-        if (spans.isEmpty()) return
-        val span = spans[wordIndex.coerceIn(0, spans.lastIndex)]
-        val overallProgress = computeOverallProgress(wordIndex.toFloat() / spans.size.coerceAtLeast(1))
-        _state.update {
-            it.copy(
-                activeWordStart = span.start,
-                activeWordEnd = span.end,
-                progressFraction = overallProgress
-            )
         }
     }
 
@@ -635,13 +523,8 @@ class BackgroundReaderController(
     }
 
     private fun stopPlaybackInternals() {
-        currentUtteranceToken++
         fallbackHighlightJob?.cancel()
         fallbackHighlightJob = null
-        try {
-            tts?.stop()
-        } catch (_: Exception) {
-        }
         releaseMediaPlayer()
     }
 
@@ -663,11 +546,5 @@ class BackgroundReaderController(
 
     fun release() {
         stopAndDismiss()
-        try {
-            tts?.shutdown()
-        } catch (_: Exception) {
-        }
-        tts = null
-        isTtsReady = false
     }
 }

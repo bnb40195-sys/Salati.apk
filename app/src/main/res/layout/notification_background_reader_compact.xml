@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="64dp"
+    android:layout_height="wrap_content"
+    android:minHeight="52dp"
     android:background="#1A1B1E"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="4dp"
     android:layoutDirection="rtl">
 
     <ImageView
         android:id="@+id/notif_compact_cover"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:scaleType="centerCrop"
         android:src="@drawable/img_kaaba_banner"
         android:contentDescription="أيقونة القارئ" />
@@ -28,48 +30,51 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="أذكار الصباح"
             android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:textSize="13.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/notif_compact_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="حمد الدريهم"
-            android:textColor="#D4AF37"
-            android:textSize="11.5sp" />
+            android:text="مشاري العفاسي"
+            android:textColor="#E5E5E5"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <ImageButton
         android:id="@+id/notif_compact_prev"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="السابق"
         android:src="@android:drawable/ic_media_next"
-        android:tint="#D87054" />
+        android:tint="#FFFFFF" />
 
     <ImageButton
         android:id="@+id/notif_compact_play_pause"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="تشغيل أو إيقاف"
         android:src="@android:drawable/ic_media_pause"
-        android:tint="#D87054" />
+        android:tint="#FFFFFF" />
 
     <ImageButton
         android:id="@+id/notif_compact_next"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="التالي"
         android:src="@android:drawable/ic_media_previous"
-        android:tint="#D87054" />
+        android:tint="#FFFFFF" />
 
 </LinearLayout>

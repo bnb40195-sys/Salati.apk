@@ -74,6 +74,7 @@ fun UnifiedContentReaderScreen(
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showBackgroundSheet by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
+    var fontSizeDelta by remember { mutableStateOf(0) }
     val manualRepeatCounts = remember { mutableStateMapOf<String, Int>() }
 
     // Synchronize queue when caller opens this list
@@ -110,6 +111,13 @@ fun UnifiedContentReaderScreen(
             buildString {
                 if (activeItem.titleAr.isNotBlank()) append(activeItem.titleAr).append("\n\n")
                 append(activeItem.sharePayload)
+                if (activeItem.extraSections.isNotEmpty()) {
+                    activeItem.extraSections.forEach { (secTitle, secBody) ->
+                        if (secBody.isNotBlank()) {
+                            append("\n\n").append(secTitle).append(":\n").append(secBody)
+                        }
+                    }
+                }
                 if (activeItem.citationAr.isNotBlank()) append("\n\n").append(activeItem.citationAr)
             },
             digitType
@@ -123,7 +131,14 @@ fun UnifiedContentReaderScreen(
     }
 
     val onCopyItem: () -> Unit = {
-        clipboardManager.setText(AnnotatedString(DigitFormatter.format(activeItem.textAr, digitType)))
+        val copyText = buildString {
+            if (activeItem.titleAr.isNotBlank()) append(activeItem.titleAr).append("\n\n")
+            append(activeItem.textAr)
+            activeItem.extraSections.forEach { (secTitle, secBody) ->
+                if (secBody.isNotBlank()) append("\n\n").append(secTitle).append(":\n").append(secBody)
+            }
+        }
+        clipboardManager.setText(AnnotatedString(DigitFormatter.format(copyText, digitType)))
         copiedNotice = true
     }
 
@@ -145,6 +160,9 @@ fun UnifiedContentReaderScreen(
                     backgroundId = selectedBackgroundId,
                     customBgPath = customBgPath,
                     digitType = digitType,
+                    fontSizeDelta = fontSizeDelta,
+                    onIncreaseFont = { fontSizeDelta = (fontSizeDelta + 2).coerceAtMost(12) },
+                    onDecreaseFont = { fontSizeDelta = (fontSizeDelta - 2).coerceAtLeast(-4) },
                     onTogglePlayPause = { readerController.togglePlayPause() },
                     onNextItem = { readerController.nextItem() },
                     onPrevItem = { readerController.previousItem() },
@@ -170,8 +188,11 @@ fun UnifiedContentReaderScreen(
                     backgroundId = selectedBackgroundId,
                     customBgPath = customBgPath,
                     digitType = digitType,
+                    fontSizeDelta = fontSizeDelta,
                     copiedNotice = copiedNotice,
                     manualCount = manualRepeatCounts[activeItem.id] ?: 0,
+                    onIncreaseFont = { fontSizeDelta = (fontSizeDelta + 2).coerceAtMost(12) },
+                    onDecreaseFont = { fontSizeDelta = (fontSizeDelta - 2).coerceAtLeast(-4) },
                     onIncrementManualCount = {
                         val next = (manualRepeatCounts[activeItem.id] ?: 0) + 1
                         manualRepeatCounts[activeItem.id] = next
@@ -182,7 +203,7 @@ fun UnifiedContentReaderScreen(
                     onRestart = { readerController.restartCurrentItem() },
                     onNextItem = { readerController.nextItem() },
                     onPrevItem = { readerController.previousItem() },
-                    onSelectIndex = { idx -> readerController.selectItemAtIndex(idx) },
+                    onCycleSpeed = { readerController.cycleSpeed() },
                     onOpenVoiceSheet = { showVoiceSheet = true },
                     onOpenBackgroundSheet = { showBackgroundSheet = true },
                     onToggleBackgroundPlay = {
@@ -233,15 +254,18 @@ private fun SheetCardReaderView(
     backgroundId: String,
     customBgPath: String,
     digitType: String,
+    fontSizeDelta: Int,
     copiedNotice: Boolean,
     manualCount: Int,
+    onIncreaseFont: () -> Unit,
+    onDecreaseFont: () -> Unit,
     onIncrementManualCount: () -> Unit,
     onResetManualCount: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onRestart: () -> Unit,
     onNextItem: () -> Unit,
     onPrevItem: () -> Unit,
-    onSelectIndex: (Int) -> Unit,
+    onCycleSpeed: () -> Unit,
     onOpenVoiceSheet: () -> Unit,
     onOpenBackgroundSheet: () -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -251,20 +275,20 @@ private fun SheetCardReaderView(
     onOpenListView: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
-    val terracotta = Color(0xFFA05944)
-    val terracottaDeep = Color(0xFF6B3E3A)
     val scrollState = rememberScrollState()
+    val neutralGlass = Color(0xFF14161A).copy(alpha = 0.72f)
+    val neutralBorder = Color.White.copy(alpha = 0.16f)
 
     LaunchedEffect(item.id) {
         scrollState.scrollTo(0)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Subtle customized backdrop behind the sheet (visible around margins / header)
+        // Wallpaper / Custom Gallery Background visible cleanly behind the reading card
         ReaderBackdropLayer(
             backgroundId = backgroundId,
             customBgPath = customBgPath,
-            scrimAlpha = 0.55f,
+            scrimAlpha = 0.48f,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -274,28 +298,27 @@ private fun SheetCardReaderView(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            terracotta.copy(alpha = 0.88f),
-                            terracottaDeep.copy(alpha = 0.78f),
-                            Color(0xFF0E0E10).copy(alpha = 0.85f)
+                            Color(0xFF0C0E12).copy(alpha = 0.62f),
+                            Color(0xFF0E1015).copy(alpha = 0.56f),
+                            Color(0xFF0A0B0E).copy(alpha = 0.86f)
                         )
                     )
                 )
         ) {
-            // Top Sheet Header
+            // Top Sheet Header: A+ / A- Zoom + Reader Actions + Title
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Drag Handle Pill matching Screenshot 1
                 Box(
                     modifier = Modifier
-                        .width(68.dp)
+                        .width(56.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White.copy(alpha = 0.35f))
+                        .background(Color.White.copy(alpha = 0.30f))
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -306,82 +329,129 @@ private fun SheetCardReaderView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
                             onClick = onBack,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.28f))
+                                .background(neutralGlass)
+                                .border(1.dp, neutralBorder, CircleShape)
                                 .testTag("sheet_reader_back")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White, modifier = Modifier.size(19.dp))
                         }
                         IconButton(
                             onClick = onOpenBackgroundSheet,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.28f))
+                                .background(neutralGlass)
+                                .border(1.dp, neutralBorder, CircleShape)
                                 .testTag("sheet_reader_bg_button")
                         ) {
-                            Icon(Icons.Filled.Wallpaper, contentDescription = "تغيير الخلفية", tint = Color.White)
+                            Icon(Icons.Filled.Wallpaper, contentDescription = "تغيير الخلفية", tint = Color.White, modifier = Modifier.size(19.dp))
                         }
                         IconButton(
                             onClick = onToggleBackgroundPlay,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (state.backgroundPlayEnabled) EmeraldLight.copy(alpha = 0.28f)
-                                    else Color.Black.copy(alpha = 0.28f)
+                                .background(neutralGlass)
+                                .border(
+                                    1.dp,
+                                    if (state.backgroundPlayEnabled) EmeraldLight.copy(alpha = 0.7f) else neutralBorder,
+                                    CircleShape
                                 )
                                 .testTag("sheet_reader_bg_play_toggle")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Headset,
                                 contentDescription = "تشغيل في الخلفية",
-                                tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.65f)
+                                tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.75f),
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         IconButton(
                             onClick = onExpandImmersive,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.28f))
+                                .background(neutralGlass)
+                                .border(1.dp, neutralBorder, CircleShape)
                                 .testTag("sheet_reader_expand_immersive")
                         ) {
-                            Icon(Icons.Filled.OpenInFull, contentDescription = "عرض ملء الشاشة", tint = GoldAccent)
+                            Icon(Icons.Filled.OpenInFull, contentDescription = "عرض ملء الشاشة", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                         if (onOpenListView != null) {
                             IconButton(
                                 onClick = onOpenListView,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.28f))
+                                    .background(neutralGlass)
+                                    .border(1.dp, neutralBorder, CircleShape)
                                     .testTag("sheet_reader_open_list_view")
                             ) {
-                                Icon(Icons.Filled.FormatListBulleted, contentDescription = "عرض القائمة", tint = Color.White)
+                                Icon(Icons.Filled.FormatListBulleted, contentDescription = "عرض القائمة", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
 
-                    Text(
-                        text = item.categoryTitleAr,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 10.dp)
-                    )
+                            .padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // A- and A+ font scale buttons from Image 2
+                        Surface(
+                            onClick = onDecreaseFont,
+                            shape = RoundedCornerShape(10.dp),
+                            color = neutralGlass,
+                            border = BorderStroke(1.dp, neutralBorder),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("sheet_reader_font_decrease")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 9.dp)
+                            ) {
+                                Text("A-", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Surface(
+                            onClick = onIncreaseFont,
+                            shape = RoundedCornerShape(10.dp),
+                            color = neutralGlass,
+                            border = BorderStroke(1.dp, neutralBorder),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("sheet_reader_font_increase")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 9.dp)
+                            ) {
+                                Text("A+", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = item.categoryTitleAr,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
 
@@ -390,7 +460,7 @@ private fun SheetCardReaderView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -401,11 +471,12 @@ private fun SheetCardReaderView(
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color.Black.copy(alpha = 0.35f)
+                        color = neutralGlass,
+                        border = BorderStroke(0.8.dp, neutralBorder)
                     ) {
                         Text(
                             text = DigitFormatter.format("${state.currentIndex + 1} / ${state.queue.size}", digitType),
-                            color = GoldAccent,
+                            color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -419,68 +490,105 @@ private fun SheetCardReaderView(
                 }
             }
 
-            // Dark Obsidian Reading Card (Screenshot 1)
-            Box(
+            // Dark Obsidian Reading Card (Merged Image 1 Typography/Highlights + Image 2 Structured Sections)
+            Surface(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF121316).copy(alpha = 0.93f),
+                border = BorderStroke(1.dp, neutralBorder)
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF121213).copy(alpha = 0.94f),
-                    border = BorderStroke(1.3.dp, terracotta.copy(alpha = 0.85f))
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(scrollState)
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            // Top Opening Line / Title in Gold (matching "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ")
-                            val bannerText = item.openingBannerAr.ifBlank { item.titleAr }
-                            if (bannerText.isNotBlank()) {
-                                Text(
-                                    text = DigitFormatter.format(bannerText, digitType),
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFFC8A035),
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 28.sp
-                                )
-                            }
-
-                            // Main Arabic Content with Crimson Divine Highlights & Active Spoken Word Glow
-                            val fullText = DigitFormatter.format(item.textAr, digitType)
-                            val activeSegOffset = if (state.isPlaying && state.segments.isNotEmpty() && state.activeWordStart >= 0) {
-                                val seg = state.currentSegmentText
-                                val baseIdx = item.textAr.indexOf(seg).coerceAtLeast(0)
-                                (baseIdx + state.activeWordStart) to (baseIdx + state.activeWordEnd)
-                            } else {
-                                -1 to -1
-                            }
-
-                            HighlightedArabicText(
-                                text = fullText,
-                                activeStart = activeSegOffset.first,
-                                activeEnd = activeSegOffset.second,
-                                fontSize = if (fullText.length > 500) 18.sp else 22.sp,
-                                lineHeight = if (fullText.length > 500) 34.sp else 40.sp,
-                                textAlign = if (fullText.length > 500) TextAlign.End else TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        val bannerText = item.openingBannerAr.ifBlank { item.titleAr }
+                        if (bannerText.isNotBlank()) {
+                            Text(
+                                text = DigitFormatter.format(bannerText, digitType),
+                                fontSize = (17 + (fontSizeDelta / 2)).coerceIn(14, 24).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFC8A035),
+                                textAlign = TextAlign.Center,
+                                lineHeight = (27 + (fontSizeDelta / 2)).coerceIn(22, 36).sp
                             )
+                        }
 
+                        // Main Arabic Content with Crimson Divine Highlights & Active Spoken Word Glow
+                        val fullText = DigitFormatter.format(item.textAr, digitType)
+                        val activeSegOffset = if (state.isPlaying && state.segments.isNotEmpty() && state.activeWordStart >= 0) {
+                            val seg = state.currentSegmentText
+                            val baseIdx = item.textAr.indexOf(seg).coerceAtLeast(0)
+                            (baseIdx + state.activeWordStart) to (baseIdx + state.activeWordEnd)
+                        } else {
+                            -1 to -1
+                        }
+                        val baseFont = if (fullText.length > 500) 17 else 21
+                        val scaledFont = (baseFont + fontSizeDelta).coerceIn(14, 34)
+                        val scaledLine = (scaledFont + 15).coerceIn(24, 52)
+
+                        HighlightedArabicText(
+                            text = fullText,
+                            activeStart = activeSegOffset.first,
+                            activeEnd = activeSegOffset.second,
+                            fontSize = scaledFont.sp,
+                            lineHeight = scaledLine.sp,
+                            textAlign = if (fullText.length > 500) TextAlign.End else TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        // Structured Detail Sections merged from Image 2 (Lessons, Miracles, Evidence, Conditions, Steps, Guidance)
+                        if (item.extraSections.isNotEmpty()) {
+                            item.extraSections.forEach { (secTitle, secBody) ->
+                                if (secBody.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color.White.copy(alpha = 0.04f),
+                                        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.12f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalAlignment = Alignment.End
+                                        ) {
+                                            Text(
+                                                text = secTitle,
+                                                fontSize = (15 + (fontSizeDelta / 2)).coerceIn(13, 21).sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFC8A035),
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            HighlightedArabicText(
+                                                text = DigitFormatter.format(secBody, digitType),
+                                                activeStart = -1,
+                                                activeEnd = -1,
+                                                fontSize = (15 + fontSizeDelta).coerceIn(13, 28).sp,
+                                                lineHeight = (27 + fontSizeDelta).coerceIn(22, 42).sp,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (item.citationAr.isNotBlank() || item.virtueOrNoteAr.isNotBlank()) {
                             HorizontalDivider(
-                                color = Color(0xFFC8A035).copy(alpha = 0.35f),
+                                color = Color.White.copy(alpha = 0.14f),
                                 thickness = 0.8.dp,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)
                             )
 
-                            // Citation & Virtue Footer (Right-aligned like Screenshot 1)
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.End,
@@ -489,7 +597,7 @@ private fun SheetCardReaderView(
                                 if (item.citationAr.isNotBlank()) {
                                     Text(
                                         text = DigitFormatter.format(item.citationAr, digitType),
-                                        fontSize = 13.5.sp,
+                                        fontSize = (13.5f + (fontSizeDelta * 0.4f)).coerceIn(12f, 20f).sp,
                                         color = Color(0xFFCACACA),
                                         textAlign = TextAlign.End,
                                         modifier = Modifier.fillMaxWidth()
@@ -498,7 +606,7 @@ private fun SheetCardReaderView(
                                 if (item.virtueOrNoteAr.isNotBlank()) {
                                     Text(
                                         text = DigitFormatter.format(item.virtueOrNoteAr, digitType),
-                                        fontSize = 13.5.sp,
+                                        fontSize = (13.5f + (fontSizeDelta * 0.4f)).coerceIn(12f, 20f).sp,
                                         lineHeight = 22.sp,
                                         color = Color(0xFFC8A035),
                                         textAlign = TextAlign.End,
@@ -507,207 +615,214 @@ private fun SheetCardReaderView(
                                 }
                             }
                         }
-
-                        // Card Terracotta Action Footer ("مشاركة" | Floating Play | "التكرار") matching Screenshot 1
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(58.dp)
-                                    .background(terracotta)
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Left: Share & Copy
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable(onClick = onShare)
-                                            .padding(horizontal = 6.dp, vertical = 6.dp)
-                                            .testTag("sheet_reader_share"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.25f))
-                                                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Filled.Share, contentDescription = "مشاركة", tint = Color.White, modifier = Modifier.size(16.dp))
-                                        }
-                                        Text("مشاركة", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    IconButton(onClick = onCopy, modifier = Modifier.size(38.dp)) {
-                                        Icon(
-                                            imageVector = if (copiedNotice) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                            contentDescription = "نسخ",
-                                            tint = if (copiedNotice) EmeraldLight else Color.White.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-
-                                // Right: Repeat Counter ("التكرار") matching Screenshot 1
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable(onClick = onIncrementManualCount)
-                                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        .testTag("sheet_reader_repeat_tap"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (manualCount > 0) {
-                                        IconButton(onClick = onResetManualCount, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Filled.RotateLeft, contentDescription = "تصفير", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.16f))
-                                            .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val remaining = (item.targetRepeat - manualCount).coerceAtLeast(0)
-                                        Text(
-                                            text = if (remaining == 0 && item.targetRepeat > 0 && manualCount >= item.targetRepeat) "✓"
-                                            else DigitFormatter.format("$remaining", digitType),
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                    Text("التكرار", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            // Center Floating Play/Pause Button overlapping notch
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .offset(y = (-24).dp)
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF1A1A1C))
-                                    .border(2.5.dp, Color(0xFF121213), CircleShape)
-                                    .clickable(onClick = onTogglePlayPause)
-                                    .testTag("sheet_reader_card_play"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (state.isBuffering) {
-                                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = terracotta)
-                                } else {
-                                    Icon(
-                                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                        tint = terracotta,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
-                }
-            }
 
-            // Docked Bottom Transport Bar matching Screenshot 1
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(top = 12.dp)
-                ) {
+                    // Clean Uncolored Card Action Footer (Copy, Share, Repeat Counter — NO stacked play button!)
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.8.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(60.dp)
-                            .background(terracotta)
-                            .padding(horizontal = 16.dp),
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(44.dp)) {
-                                Icon(
-                                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = "تشغيل أو إيقاف",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
+                            OutlinedButton(
+                                onClick = onShare,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = Color.White
+                                ),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 42.dp)
+                                    .testTag("sheet_reader_share")
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = "مشاركة", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("مشاركة", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                             }
-                            IconButton(onClick = onRestart, modifier = Modifier.size(44.dp)) {
+
+                            IconButton(
+                                onClick = onCopy,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "إعادة",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
+                                    imageVector = if (copiedNotice) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                    contentDescription = "نسخ",
+                                    tint = if (copiedNotice) EmeraldLight else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
 
-                        // Voice Picker Chip: "حمد الدريهم ▲"
+                        // Repeat Counter ("التكرار")
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onOpenVoiceSheet)
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .testTag("sheet_reader_voice_chip"),
+                                .clickable(onClick = onIncrementManualCount)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("sheet_reader_repeat_tap"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = voice.shortChipNameAr,
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.ArrowDropUp,
-                                contentDescription = "تغيير القارئ",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (manualCount > 0) {
+                                IconButton(onClick = onResetManualCount, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Filled.RotateLeft, contentDescription = "تصفير", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.42f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val remaining = (item.targetRepeat - manualCount).coerceAtLeast(0)
+                                Text(
+                                    text = if (remaining == 0 && item.targetRepeat > 0 && manualCount >= item.targetRepeat) "✓"
+                                    else DigitFormatter.format("$remaining", digitType),
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Text("التكرار", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
 
-                    // Center Floating Dark Circle -> Expand to Immersive Mode (Screenshots 2 & 4)
-                    Box(
+            // Single Clean Bottom Transport Bar (Neutral Monochrome / Uncolored Buttons, One Play Button)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    color = Color(0xFF131519).copy(alpha = 0.96f),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = (-22).dp)
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF1A1A1C))
-                            .border(2.dp, terracotta, CircleShape)
-                            .clickable(onClick = onExpandImmersive)
-                            .testTag("sheet_reader_center_immersive_btn"),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "الانتقال للعرض السينمائي",
-                            tint = terracotta,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        // Left cluster: Prev, Play/Pause (SINGLE!), Restart, Next
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (state.queue.size > 1) {
+                                IconButton(
+                                    onClick = onPrevItem,
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(Icons.Filled.SkipPrevious, contentDescription = "السابق", tint = Color.White, modifier = Modifier.size(26.dp))
+                                }
+                            }
+
+                            Surface(
+                                onClick = onTogglePlayPause,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("sheet_reader_card_play")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (state.isBuffering) {
+                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                                    } else {
+                                        Icon(
+                                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                            contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(onClick = onRestart, modifier = Modifier.size(42.dp)) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "إعادة", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                            }
+
+                            if (state.queue.size > 1) {
+                                IconButton(
+                                    onClick = onNextItem,
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(Icons.Filled.SkipNext, contentDescription = "التالي", tint = Color.White, modifier = Modifier.size(26.dp))
+                                }
+                            }
+                        }
+
+                        // Right cluster: Speed + Voice Picker Chip
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                onClick = onCycleSpeed,
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                modifier = Modifier.heightIn(min = 38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                    Text(
+                                        text = DigitFormatter.format("${state.playbackSpeed}x", digitType),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onOpenVoiceSheet,
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("sheet_reader_voice_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = voice.shortChipNameAr,
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropUp,
+                                        contentDescription = "تغيير القارئ",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -723,6 +838,9 @@ private fun ImmersiveFullscreenPlayerView(
     backgroundId: String,
     customBgPath: String,
     digitType: String,
+    fontSizeDelta: Int,
+    onIncreaseFont: () -> Unit,
+    onDecreaseFont: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNextItem: () -> Unit,
     onPrevItem: () -> Unit,
@@ -761,7 +879,7 @@ private fun ImmersiveFullscreenPlayerView(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Bar: Subtle controls left + Glowing Title right (Screenshots 2 & 4)
+            // Top Bar: Subtle controls left + A+/A- + Glowing Title right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -770,15 +888,16 @@ private fun ImmersiveFullscreenPlayerView(
                 verticalAlignment = Alignment.Top
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .testTag("immersive_back")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
@@ -786,39 +905,65 @@ private fun ImmersiveFullscreenPlayerView(
                     IconButton(
                         onClick = onOpenBackgroundSheet,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .testTag("immersive_bg_picker")
                     ) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = "تغيير الخلفية", tint = glowColor)
+                        Icon(Icons.Filled.Wallpaper, contentDescription = "تغيير الخلفية", tint = Color.White)
                     }
                     IconButton(
                         onClick = onToggleBackgroundPlay,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (state.backgroundPlayEnabled) EmeraldLight.copy(alpha = 0.25f)
-                                else Color.Black.copy(alpha = 0.35f)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .border(
+                                1.dp,
+                                if (state.backgroundPlayEnabled) EmeraldLight.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
+                                CircleShape
                             )
                             .testTag("immersive_bg_play_toggle")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Headset,
                             contentDescription = "تشغيل في الخلفية",
-                            tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.7f)
+                            tint = if (state.backgroundPlayEnabled) EmeraldLight else Color.White.copy(alpha = 0.75f)
                         )
                     }
                     IconButton(
                         onClick = onCollapseToSheet,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .testTag("immersive_collapse_sheet")
                     ) {
                         Icon(Icons.Filled.CloseFullscreen, contentDescription = "عرض البطاقة", tint = Color.White)
+                    }
+                    Surface(
+                        onClick = onDecreaseFont,
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.heightIn(min = 38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text("A-", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Surface(
+                        onClick = onIncreaseFont,
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier.heightIn(min = 38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text("A+", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -830,11 +975,11 @@ private fun ImmersiveFullscreenPlayerView(
                 ) {
                     Text(
                         text = item.categoryTitleAr,
-                        fontSize = 27.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = glowColor,
                         textAlign = TextAlign.End,
-                        lineHeight = 32.sp,
+                        lineHeight = 30.sp,
                         style = TextStyle(
                             shadow = Shadow(
                                 color = glowColor.copy(alpha = 0.7f),
@@ -871,12 +1016,14 @@ private fun ImmersiveFullscreenPlayerView(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     val segmentText = DigitFormatter.format(state.currentSegmentText, digitType)
+                    val baseSize = if (segmentText.length > 160) 21 else 26
+                    val finalSize = (baseSize + fontSizeDelta).coerceIn(15, 38)
                     HighlightedArabicText(
                         text = segmentText,
                         activeStart = state.activeWordStart,
                         activeEnd = state.activeWordEnd,
-                        fontSize = if (segmentText.length > 160) 22.sp else 27.sp,
-                        lineHeight = if (segmentText.length > 160) 38.sp else 46.sp,
+                        fontSize = finalSize.sp,
+                        lineHeight = (finalSize + 17).sp,
                         textAlign = TextAlign.Center,
                         glowEffect = true,
                         modifier = Modifier.fillMaxWidth()
@@ -885,7 +1032,7 @@ private fun ImmersiveFullscreenPlayerView(
                     if (state.segments.size > 1) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.4f)
+                            color = Color.Black.copy(alpha = 0.45f)
                         ) {
                             Text(
                                 text = DigitFormatter.format(
@@ -954,7 +1101,6 @@ private fun ImmersiveFullscreenPlayerView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Repeat Count Button
                         Surface(
                             onClick = onCycleRepeat,
                             color = Color.Transparent,
@@ -1001,7 +1147,6 @@ private fun ImmersiveFullscreenPlayerView(
                             Icon(Icons.Filled.SkipNext, contentDescription = "التالي", tint = Color.White, modifier = Modifier.size(34.dp))
                         }
 
-                        // Speed Button
                         Surface(
                             onClick = onCycleSpeed,
                             color = Color.Transparent,
@@ -1023,7 +1168,7 @@ private fun ImmersiveFullscreenPlayerView(
                         }
                     }
 
-                    // Bottom Voice Selector Row ("حمد الدريهم ▲") + Background chip
+                    // Bottom Voice Selector Row + Background chip (Uncolored clean pills)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1032,15 +1177,16 @@ private fun ImmersiveFullscreenPlayerView(
                         Surface(
                             onClick = onOpenBackgroundSheet,
                             shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.10f)
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = glowColor, modifier = Modifier.size(15.dp))
-                                Text("الخلفية", color = Color.White.copy(alpha = 0.88f), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Text("الخلفية", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 

@@ -27,7 +27,7 @@ import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
 private val creatorRiwayahOptions = listOf(
-    "all" to "الكل (تلاوة وذكية)",
+    "all" to "الكل (جميع الروايات)",
     "warsh" to "ورش عن نافع",
     "hafs" to "حفص عن عاصم",
     "qalun" to "قالون عن نافع",
@@ -81,7 +81,7 @@ fun CreatorQarisManager(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "إدارة قراء تلاوة القرآن والتلاوة الذكية (${qarisList.size})",
+                            text = "إدارة قراء القرآن الكريم (${qarisList.size})",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = GoldAccent
@@ -139,7 +139,7 @@ fun CreatorQarisManager(
                 ) {
                     Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("إضافة قارئ جديد (القرآن والتلاوة الذكية)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("إضافة قارئ جديد", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -322,7 +322,7 @@ fun CreatorQarisManager(
         AlertDialog(
             onDismissRequest = { qariToDelete = null },
             title = { Text("تأكيد حذف القارئ", fontWeight = FontWeight.Bold) },
-            text = { Text("هل تريد حذف القارئ \"${target.nameAr}\" من قوائم تلاوة القرآن والتلاوة الذكية؟") },
+            text = { Text("هل تريد حذف القارئ \"${target.nameAr}\" من قائمة القراء؟") },
             confirmButton = {
                 Button(
                     onClick = {

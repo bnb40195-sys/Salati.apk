@@ -454,12 +454,7 @@ fun MainTabDispatcher(
                                 subtitle = "${qari.nameAr} • بدون نت ✓"
                             )
                         } else if (!managers.weatherService.isNetworkAvailable()) {
-                            val ayahs = repository.getSurahAyahs(surah.number)
-                            if (ayahs.isNotEmpty()) {
-                                audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
-                            } else {
-                                smartVoiceManager.reciteAyahOfflineWithVoice(1, "سورة ${surah.nameAr}", qari.id)
-                            }
+                            audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                         } else {
                             val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
                             audioPlayerManager.playAudio(
@@ -467,12 +462,7 @@ fun MainTabDispatcher(
                                 title = "سورة ${surah.nameAr}",
                                 subtitle = qari.nameAr,
                                 onFallback = {
-                                    scope.launch {
-                                        val ayahs = repository.getSurahAyahs(surah.number)
-                                        if (ayahs.isNotEmpty()) {
-                                            audioPlayerManager.playOfflineSurahRecitation(surah, qari, ayahs)
-                                        }
-                                    }
+                                    audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                                 }
                             )
                         }
@@ -514,35 +504,7 @@ fun MainTabDispatcher(
                 onSpeakHadith = { smartVoiceManager.speakDhikr(it) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
-                onPlayAudio = { url, title, sub -> audioPlayerManager.playAudio(url, title, sub) },
                 allQaris = managedQaris,
-                onPlaySmartQariAudio = { surah, ayah, qari ->
-                    scope.launch {
-                        val audioUrl = repository.resolveSmartRecitationAudioUrl(qari, surah.number, ayah.numberInSurah)
-                        val resolved = managers.offlineAudioCacheManager.resolveAnyUrl(audioUrl, managedQaris)
-                        val isCachedLocal = resolved.startsWith("/")
-                        if (!isCachedLocal && !managers.weatherService.isNetworkAvailable()) {
-                            smartVoiceManager.reciteAyahOfflineWithVoice(
-                                ayahNumber = ayah.numberInSurah,
-                                ayahText = ayah.textAr,
-                                qariId = qari.id
-                            )
-                        } else {
-                            audioPlayerManager.playAudio(
-                                url = resolved,
-                                title = "سورة ${surah.nameAr} - آية ${ayah.numberInSurah}",
-                                subtitle = "بصوت ${qari.nameAr}",
-                                onFallback = {
-                                    smartVoiceManager.reciteAyahOfflineWithVoice(
-                                        ayahNumber = ayah.numberInSurah,
-                                        ayahText = ayah.textAr,
-                                        qariId = qari.id
-                                    )
-                                }
-                            )
-                        }
-                    }
-                },
                 onOpenDrawer = onOpenDrawer,
                 onBack = null,
                 onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },

@@ -58,7 +58,7 @@ fun SettingsScreen(
     fridaySecondAdhan: Boolean = true,
     fridaySoundOnly: Boolean = false,
     salawatIntervalMinutes: Int = 5,
-    salawatSoundType: String = "tts_calm",
+    salawatSoundType: String = "chime_madinah",
     prePrayerBigMessage: Boolean = true,
     prePrayerMinutesBefore: Int = 10,
     hijriType: String = "auto",

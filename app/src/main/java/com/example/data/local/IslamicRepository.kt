@@ -60,28 +60,6 @@ class IslamicRepository(private val context: Context? = null) {
         "${normalizedBase}$formattedNum.mp3"
     }
 
-    suspend fun resolveSmartRecitationAudioUrl(
-        qari: Qari,
-        surahNumber: Int,
-        ayahNumber: Int
-    ): String {
-        val rawUrl = qari.serverUrl.trim()
-        if (rawUrl.endsWith(".mp3", ignoreCase = true)) {
-            return rawUrl
-        }
-        val surah3 = String.format(java.util.Locale.US, "%03d", surahNumber)
-        val ayah3 = String.format(java.util.Locale.US, "%03d", ayahNumber)
-        if (rawUrl.contains("everyayah.com", ignoreCase = true)) {
-            val base = if (rawUrl.endsWith("/")) rawUrl else "$rawUrl/"
-            return "$base$surah3$ayah3.mp3"
-        }
-        val everyAyahBase = QuranRiwayahsDataset.getEveryAyahBaseUrl(qari.id)
-        if (everyAyahBase != null) {
-            return "$everyAyahBase$surah3$ayah3.mp3"
-        }
-        return resolveQariSurahAudioUrl(qari, surahNumber)
-    }
-
     private fun resolveLiveSuhaimServer(): String? {
         cachedSuhaimServer?.let { return it }
         return try {

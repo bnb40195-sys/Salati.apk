@@ -54,17 +54,18 @@ fun ProphetStoryReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allProphets) { allProphets.toProphetReaderItems() }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -266,16 +267,7 @@ fun ProphetStoryReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             // Action Buttons (Listen, Copy, Share)
             Row(
@@ -569,11 +561,10 @@ fun ProphetStoryReaderView(
                     Text("النبي التالي", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = { onPreviousProphet?.invoke() },
                     enabled = onPreviousProphet != null,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)

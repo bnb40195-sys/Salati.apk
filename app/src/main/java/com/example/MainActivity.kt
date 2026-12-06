@@ -243,14 +243,7 @@ class MainActivity : ComponentActivity() {
                 fun playScheduledAlertSound(soundId: String) {
                     when {
                         soundId.startsWith("adhan_reminder_") -> smartVoiceManager.playAdhanReminderSound(soundId)
-                        soundId in setOf(
-                            "tts_calm",
-                            "tts_reverent",
-                            "voice_haram_makkah",
-                            "voice_madinah_nabawi",
-                            "chime_gentle",
-                            "chime_madinah"
-                        ) -> smartVoiceManager.playSalawatReminder(soundId)
+                        soundId.startsWith("chime_") -> smartVoiceManager.playSalawatReminder(soundId)
                         else -> {
                             val customAudio = adhanAudiosList.find { it.id == soundId }
                             if (customAudio != null && customAudio.audioUrl.isNotBlank()) {

@@ -19,7 +19,8 @@ data class ReaderPlayableItem(
     val targetRepeat: Int = 1,
     val surahNumber: Int? = null,
     val ayahNumbers: List<Int> = emptyList(),
-    val sharePayload: String = textAr
+    val sharePayload: String = textAr,
+    val extraSections: List<Pair<String, String>> = emptyList()
 )
 
 data class ReaderVoiceProfile(
@@ -35,20 +36,9 @@ data class ReaderVoiceProfile(
 )
 
 object ReaderVoicesCatalog {
-    const val DEFAULT_VOICE_ID = "hamad_durayhim"
+    const val DEFAULT_VOICE_ID = "mishary_alafasy"
 
     val voices: List<ReaderVoiceProfile> = listOf(
-        ReaderVoiceProfile(
-            id = "hamad_durayhim",
-            nameAr = "الشيخ حمد الدريهم",
-            shortChipNameAr = "حمد الدريهم",
-            subtitleAr = "صوت حصن المسلم والأذكار (هادئ ورصين)",
-            categoryAr = "أصوات الأذكار والرقية",
-            ttsPitch = 0.90f,
-            ttsRateMultiplier = 0.86f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 0
-        ),
         ReaderVoiceProfile(
             id = "mishary_alafasy",
             nameAr = "الشيخ مشاري راشد العفاسي",
@@ -136,39 +126,6 @@ object ReaderVoicesCatalog {
             ttsRateMultiplier = 0.83f,
             everyAyahFolder = null,
             preferDistinctSystemVoiceIndex = 3
-        ),
-        ReaderVoiceProfile(
-            id = "narrator_eloquent",
-            nameAr = "الراوي الفصيح (للشروحات والقصص)",
-            shortChipNameAr = "الراوي الفصيح",
-            subtitleAr = "مثالي لسرد القصص والمعلومات الإسلامية",
-            categoryAr = "أصوات السرد والشرح",
-            ttsPitch = 0.97f,
-            ttsRateMultiplier = 0.94f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 4
-        ),
-        ReaderVoiceProfile(
-            id = "narrator_calm",
-            nameAr = "الصوت الخاشع البطيء",
-            shortChipNameAr = "الصوت الخاشع",
-            subtitleAr = "إيقاع متمهل للتأمل والتدبر",
-            categoryAr = "أصوات السرد والشرح",
-            ttsPitch = 0.84f,
-            ttsRateMultiplier = 0.76f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 0
-        ),
-        ReaderVoiceProfile(
-            id = "narrator_fast",
-            nameAr = "القارئ السريع للمراجعة",
-            shortChipNameAr = "القارئ السريع",
-            subtitleAr = "سرد واضح سريع للأذكار والقصص الطويلة",
-            categoryAr = "أصوات السرد والشرح",
-            ttsPitch = 1.02f,
-            ttsRateMultiplier = 1.12f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 1
         )
     )
 

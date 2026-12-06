@@ -56,19 +56,20 @@ fun StoryReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allStories, sectionTitle) {
         allStories.toStoryReaderItems(sectionTitle)
     }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -267,16 +268,7 @@ fun StoryReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             // Action Buttons Row (Listen, Copy, Share)
             Row(
@@ -523,11 +515,10 @@ fun StoryReaderView(
                     Text("القصة التالية", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = { onPreviousStory?.invoke() },
                     enabled = onPreviousStory != null,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)

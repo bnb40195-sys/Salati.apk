@@ -416,113 +416,7 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // Add sound + Download all Adhan offline buttons
-                item {
-                    val cacheManager = com.example.ui.components.LocalOfflineAudioCacheManager.current
-                    val offlineState by (cacheManager?.state ?: remember {
-                        kotlinx.coroutines.flow.MutableStateFlow(com.example.data.services.OfflineAudioState())
-                    }).collectAsState()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                newSoundCategory = "adhan"
-                                showAddSoundDialog = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("إضافة صوت أذان جديد", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        if (cacheManager != null) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (offlineState.isDownloading) {
-                                        cacheManager.cancelDownload()
-                                    } else {
-                                        cacheManager.downloadAllAdhans(adhanAudiosList)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("adhan_download_all_offline_btn"),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (offlineState.isDownloading) Icons.Filled.Close else Icons.Filled.DownloadForOffline,
-                                    contentDescription = null,
-                                    tint = EmeraldLight,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (offlineState.isDownloading) {
-                                        "إيقاف التحميل (${offlineState.completedItemsCount}/${offlineState.totalItemsCount})"
-                                    } else {
-                                        "تحميل جميع أصوات الأذان بدون نت (${offlineState.downloadedAdhanIds.size}/${adhanAudiosList.size})"
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Auto GPS Location Card
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = EmeraldLight.copy(alpha = 0.15f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(20.dp))
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        text = "تشغيل الموقع الجغرافي تلقائياً (GPS)",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (autoGpsLocation) "مفعّل: تحديث المواقيت والقبلة تلقائياً عبر GPS" else "متوقف: استخدام المدينة المحددة يدوياً",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = autoGpsLocation,
-                                onCheckedChange = onToggleAutoGpsLocation
-                            )
-                        }
-                    }
-                }
+                // (Add Adhan / Download Offline / GPS controls moved cleanly to Prayer Sound Dialog & Settings)
 
                 // Per-prayer Adhan Sound Customization (الفجر، الظهر، العصر، المغرب، العشاء)
                 item {
@@ -895,46 +789,7 @@ fun UnifiedAdhanReminderScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header Banner
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = GoldAccent.copy(alpha = 0.2f),
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Alarm, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(24.dp))
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "تذكير بالأوقات الأخرى",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "تخصيص كامل للأوقات، النصوص، والأصوات لكل تنبيه وتذكير",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
+                // Tab 1 starts directly with active playback banner or Sound Experience card
 
                 // Active Adhan Reminder Playback Banner in Tab 1
                 if (isAdhanReminderPlaying || playbackState.isPlaying) {
@@ -1002,15 +857,14 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // 0. صوت تذكير الأذان (تشغيل وإيقاف)
+                // 0. تجربة الأصوات (أصوات تذكير الأذان والتنبيهات والأذان والإقامة)
                 item {
-                    val adhanReminderSounds = listOf(
-                        "adhan_reminder_takbeer" to "تكبير هادئ للتذكير بالأذان",
-                        "adhan_reminder_makkah" to "نداء الحرم: حي على الصلاة",
-                        "adhan_reminder_voice" to "تذكير صوتي: حان وقت الأذان",
-                        "adhan_reminder_ayah" to "آية قرآنية قبل الأذان",
-                        "adhan_reminder_soft" to "رنين تنبيهي لطيف للأذان"
-                    )
+                    var soundCategoryFilter by remember { mutableStateOf("all") } // "all", "alerts", "adhan"
+                    var selectedPreviewAudioId by remember { mutableStateOf<String?>(null) }
+                    val isAnySoundPlaying = isAdhanReminderPlaying || playbackState.isPlaying
+
+                    val alertSounds = remember { com.example.data.local.AlertSoundsCatalog.builtInAlertSounds }
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1019,7 +873,7 @@ fun UnifiedAdhanReminderScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(
                             1.dp,
-                            if (isAdhanReminderPlaying) EmeraldLight else GoldAccent.copy(alpha = 0.4f)
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                         )
                     ) {
                         Column(
@@ -1039,7 +893,7 @@ fun UnifiedAdhanReminderScreen(
                                     Icon(
                                         Icons.Filled.NotificationsActive,
                                         contentDescription = null,
-                                        tint = if (isAdhanReminderPlaying) EmeraldLight else GoldAccent,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Column {
@@ -1048,41 +902,30 @@ fun UnifiedAdhanReminderScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "صوت تذكير الأذان",
+                                                text = "تجربة الأصوات",
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
-                                                color = when {
-                                                    isAdhanReminderPlaying -> EmeraldLight.copy(alpha = 0.2f)
-                                                    adhanReminderSoundEnabled -> GoldAccent.copy(alpha = 0.16f)
-                                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                                }
+                                                color = MaterialTheme.colorScheme.surfaceVariant
                                             ) {
                                                 Text(
                                                     text = when {
-                                                        isAdhanReminderPlaying -> "يعمل الآن"
+                                                        isAnySoundPlaying -> "يعمل الآن"
                                                         adhanReminderSoundEnabled -> "مفعّل"
                                                         else -> "متوقف"
                                                     },
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = when {
-                                                        isAdhanReminderPlaying -> EmeraldLight
-                                                        adhanReminderSoundEnabled -> GoldAccent
-                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
                                         Text(
-                                            text = if (adhanReminderSoundEnabled)
-                                                "تشغيل تذكير الأذان تلقائياً وفورياً مع إمكانية الإيقاف"
-                                            else
-                                                "تذكير الأذان متوقف حالياً — اضغط لتشغيله",
+                                            text = "تجربة جميع أصوات الأذان والتذكير والتنبيهات مع التشغيل والإيقاف",
                                             fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1100,22 +943,30 @@ fun UnifiedAdhanReminderScreen(
                                 )
                             }
 
-                            // Primary Play & Stop controls for تذكير الأذان
+                            // Primary Uncolored Play & Stop controls for تجربة الأصوات
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(
+                                OutlinedButton(
                                     onClick = {
-                                        if (!adhanReminderSoundEnabled) {
-                                            onUpdateAdhanReminder(true, adhanReminderSoundId)
+                                        val selectedAudio = adhanAudiosList.find { it.id == selectedPreviewAudioId }
+                                        if (selectedAudio != null) {
+                                            onStopAdhanReminder()
+                                            onTestAudio(selectedAudio.audioUrl, selectedAudio.nameAr)
+                                        } else {
+                                            if (!adhanReminderSoundEnabled) {
+                                                onUpdateAdhanReminder(true, adhanReminderSoundId)
+                                            }
+                                            onStopAudio()
+                                            onPlayAdhanReminderTest(adhanReminderSoundId)
                                         }
-                                        onPlayAdhanReminderTest(adhanReminderSoundId)
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = EmeraldLight,
-                                        contentColor = Color.White
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        contentColor = MaterialTheme.colorScheme.onSurface
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -1123,13 +974,13 @@ fun UnifiedAdhanReminderScreen(
                                         .testTag("adhan_reminder_play_button")
                                 ) {
                                     Icon(
-                                        imageVector = if (isAdhanReminderPlaying) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow,
-                                        contentDescription = "تشغيل تذكير الأذان",
+                                        imageVector = if (isAnySoundPlaying) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow,
+                                        contentDescription = "تشغيل الصوت",
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isAdhanReminderPlaying) "إعادة التشغيل" else "تشغيل تذكير الأذان",
+                                        text = if (isAnySoundPlaying) "إعادة التشغيل" else "تشغيل الصوت",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1141,18 +992,10 @@ fun UnifiedAdhanReminderScreen(
                                         onStopAudio()
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isAdhanReminderPlaying) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.outlineVariant
-                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (isAdhanReminderPlaying)
-                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                                        else Color.Transparent,
-                                        contentColor = if (isAdhanReminderPlaying)
-                                            MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.onSurface
+                                        containerColor = Color.Transparent,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -1161,35 +1004,73 @@ fun UnifiedAdhanReminderScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Stop,
-                                        contentDescription = "إيقاف تذكير الأذان",
+                                        contentDescription = "إيقاف الصوت",
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "إيقاف تذكير الأذان",
+                                        text = "إيقاف الصوت",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
 
-                            AnimatedVisibility(visible = adhanReminderSoundEnabled) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    adhanReminderSounds.forEach { (sId, sLabel) ->
-                                        val isSelected = adhanReminderSoundId == sId
+                            // Category filter chips (uncolored neutral style)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    "all" to "الكل (${alertSounds.size + adhanAudiosList.size})",
+                                    "alerts" to "التنبيهات (${alertSounds.size})",
+                                    "adhan" to "الأذان (${adhanAudiosList.size})"
+                                ).forEach { (catId, label) ->
+                                    val selectedChip = soundCategoryFilter == catId
+                                    Surface(
+                                        onClick = { soundCategoryFilter = catId },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selectedChip) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selectedChip) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = DigitFormatter.format(label, digitType),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = if (selectedChip) FontWeight.Bold else FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (soundCategoryFilter == "all" || soundCategoryFilter == "alerts") {
+                                    alertSounds.forEach { soundOption ->
+                                        val sId = soundOption.id
+                                        val sLabel = soundOption.titleAr
+                                        val isSelected = selectedPreviewAudioId == null && adhanReminderSoundId == sId
                                         val isThisPlaying = isAdhanReminderPlaying && activeAdhanReminderSoundId == sId
                                         Surface(
-                                            onClick = { onUpdateAdhanReminder(true, sId) },
+                                            onClick = {
+                                                selectedPreviewAudioId = null
+                                                onUpdateAdhanReminder(true, sId)
+                                            },
                                             shape = RoundedCornerShape(10.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                             border = BorderStroke(
                                                 1.dp,
-                                                when {
-                                                    isThisPlaying -> EmeraldLight
-                                                    isSelected -> MaterialTheme.colorScheme.primary
-                                                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                                }
+                                                if (isSelected || isThisPlaying) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1206,20 +1087,34 @@ fun UnifiedAdhanReminderScreen(
                                                 ) {
                                                     RadioButton(
                                                         selected = isSelected,
-                                                        onClick = { onUpdateAdhanReminder(true, sId) }
+                                                        onClick = {
+                                                            selectedPreviewAudioId = null
+                                                            onUpdateAdhanReminder(true, sId)
+                                                        }
                                                     )
-                                                    Text(
-                                                        text = sLabel,
-                                                        fontSize = 12.sp,
-                                                        fontWeight = if (isSelected || isThisPlaying) FontWeight.Bold else FontWeight.Normal,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = sLabel,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = if (isSelected || isThisPlaying) FontWeight.Bold else FontWeight.Normal,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = soundOption.descriptionAr,
+                                                            fontSize = 10.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
                                                 }
                                                 IconButton(
                                                     onClick = {
                                                         if (isThisPlaying) {
                                                             onStopAdhanReminder()
                                                         } else {
+                                                            selectedPreviewAudioId = null
+                                                            onStopAudio()
                                                             onPlayAdhanReminderTest(sId)
                                                         }
                                                     },
@@ -1230,7 +1125,83 @@ fun UnifiedAdhanReminderScreen(
                                                     Icon(
                                                         imageVector = if (isThisPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                                                         contentDescription = if (isThisPlaying) "إيقاف" else "تشغيل",
-                                                        tint = if (isThisPlaying) MaterialTheme.colorScheme.error else GoldAccent
+                                                        tint = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (soundCategoryFilter == "all" || soundCategoryFilter == "adhan") {
+                                    adhanAudiosList.forEach { audioItem ->
+                                        val isSelected = selectedPreviewAudioId == audioItem.id
+                                        val isThisPlaying = playbackState.isPlaying && playbackState.currentTitle == audioItem.nameAr
+                                        Surface(
+                                            onClick = { selectedPreviewAudioId = audioItem.id },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected || isThisPlaying) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("sound_tester_audio_${audioItem.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    RadioButton(
+                                                        selected = isSelected,
+                                                        onClick = { selectedPreviewAudioId = audioItem.id }
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = audioItem.nameAr,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = if (isSelected || isThisPlaying) FontWeight.Bold else FontWeight.Normal,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (audioItem.descriptionAr.isNotBlank()) {
+                                                            Text(
+                                                                text = audioItem.descriptionAr,
+                                                                fontSize = 10.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        if (isThisPlaying) {
+                                                            onStopAudio()
+                                                        } else {
+                                                            selectedPreviewAudioId = audioItem.id
+                                                            onStopAdhanReminder()
+                                                            onTestAudio(audioItem.audioUrl, audioItem.nameAr)
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("sound_tester_play_stop_${audioItem.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isThisPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                                        contentDescription = if (isThisPlaying) "إيقاف" else "تشغيل",
+                                                        tint = MaterialTheme.colorScheme.onSurface
                                                     )
                                                 }
                                             }
@@ -1352,10 +1323,10 @@ fun UnifiedAdhanReminderScreen(
                             // Sound Selection
                             Text(text = "اختر صوت التنبيه المعتمد:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             val salawatVoiceOptions = listOf(
-                                Triple("tts_calm", "صوت هادئ خاشع", "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"),
-                                Triple("tts_reverent", "صوت وقور مبجل مع الآل والصحب", "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى سَيِّدِنَا مُحَمَّدٍ وَآلِهِ"),
-                                Triple("voice_haram_makkah", "صوت الحرم المكي الشريف", "الصَّلَاةُ وَالسَّلَامُ عَلَيْكَ يَا رَسُولَ اللهِ"),
-                                Triple("chime_gentle", "رنين هادئ", "نغمة أثيرية إسلامية مريحة للقلب")
+                                Triple("chime_madinah", "نغمة الروضة الشريفة", "رنين هادئ لطيف للتذكير بالصلاة على النبي ﷺ"),
+                                Triple("chime_gentle", "رنين إسلامي عذب", "نغمة أثيرية إسلامية مريحة للقلب"),
+                                Triple("adhan_reminder_makkah", "نغمة الحرم المكي", "نغمة مستوحاة من رحاب الحرم الشريف"),
+                                Triple("vibrate_only", "اهتزاز لطيف فقط", "تنبيه صامت باهتزاز لطيف دون صوت")
                             )
 
                             salawatVoiceOptions.forEach { (soundKey, soundTitle, soundDesc) ->

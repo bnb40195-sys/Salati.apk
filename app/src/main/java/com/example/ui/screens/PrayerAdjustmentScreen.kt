@@ -375,10 +375,9 @@ fun PrayerAdjustmentScreen(
                         )
 
                         val sounds = listOf(
-                            "tts_calm" to "التلاوة الذكية الهادئة",
-                            "tts_reverent" to "صوت خاشع وندي",
                             "chime_madinah" to "نغمة الروضة الشريفة",
                             "chime_gentle" to "رنين إسلامي عذب",
+                            "adhan_reminder_makkah" to "نغمة الحرم المكي",
                             "vibrate_only" to "اهتزاز لطيف"
                         )
 

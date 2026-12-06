@@ -54,17 +54,18 @@ fun AsmaulHusnaDetailReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allEntries) { allEntries.toAsmaReaderItems() }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -174,16 +175,7 @@ fun AsmaulHusnaDetailReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             IslamicReaderActionsRow(
                 isSpeaking = isSpeaking,
@@ -288,17 +280,18 @@ fun RuqyahDetailReaderView(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var showFullUnifiedPlayer by remember { mutableStateOf(false) }
-
     val queueItems = remember(allEntries) { allEntries.toRuqyahReaderItems() }
-    if (showFullUnifiedPlayer && appPreferences != null && readerController != null) {
+    if (appPreferences != null && readerController != null) {
         UnifiedContentReaderScreen(
             items = queueItems,
             initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
-            onBack = { showFullUnifiedPlayer = false },
+            onBack = {
+                onStopSpeaking()
+                onBackToList()
+            },
             modifier = modifier
         )
         return
@@ -420,16 +413,7 @@ fun RuqyahDetailReaderView(
                 }
             }
 
-            if (appPreferences != null && readerController != null) {
-                EmbeddedReaderControlBar(
-                    queueItems = queueItems,
-                    currentIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
-                    digitType = digitType,
-                    appPreferences = appPreferences,
-                    readerController = readerController,
-                    onOpenFullPlayer = { showFullUnifiedPlayer = true }
-                )
-            }
+            // (Direct unified reader is active when appPreferences and readerController are present)
 
             IslamicReaderActionsRow(
                 isSpeaking = isSpeaking,
@@ -732,11 +716,10 @@ private fun IslamicReaderBottomBar(
                 Text(nextLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
 
-            Button(
+            OutlinedButton(
                 onClick = { onPrevious?.invoke() },
                 enabled = onPrevious != null,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF0A261E)),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             ) {
                 Text(previousLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold)

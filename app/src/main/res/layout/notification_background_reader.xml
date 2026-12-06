@@ -45,7 +45,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="الشيخ حمد الدريهم"
+                android:text="الشيخ مشاري العفاسي"
                 android:textColor="#D4AF37"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -80,7 +80,7 @@
         android:layout_marginTop="10dp"
         android:max="100"
         android:progress="35"
-        android:progressTint="#D87054"
+        android:progressTint="#FFFFFF"
         android:progressBackgroundTint="#3A3C42" />
 
     <LinearLayout
@@ -97,7 +97,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="التالي"
             android:src="@android:drawable/ic_media_previous"
-            android:tint="#D87054" />
+            android:tint="#FFFFFF" />
 
         <ImageButton
             android:id="@+id/notif_btn_play_pause"
@@ -107,7 +107,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="تشغيل أو إيقاف"
             android:src="@android:drawable/ic_media_pause"
-            android:tint="#D87054" />
+            android:tint="#FFFFFF" />
 
         <ImageButton
             android:id="@+id/notif_btn_prev"
@@ -116,7 +116,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="السابق"
             android:src="@android:drawable/ic_media_next"
-            android:tint="#D87054" />
+            android:tint="#FFFFFF" />
 
         <ImageButton
             android:id="@+id/notif_btn_stop"
@@ -126,7 +126,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="إغلاق المشغل"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:tint="#9CA3AF" />
+            android:tint="#BDBDBD" />
     </LinearLayout>
 
 </LinearLayout>

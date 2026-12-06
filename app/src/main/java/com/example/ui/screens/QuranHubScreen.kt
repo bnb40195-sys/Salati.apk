@@ -47,7 +47,6 @@ enum class QuranHubSection {
     IRAB,                 // إعراب القرآن الكريم
     TAFSIR,               // تفسير القرآن الكريم
     TRANSLATION,          // ترجمة القرآن الكريم
-    SMART_RECITATION,     // تلاوة ذكية
     SUNNAH                // السنة النبوية
 }
 
@@ -66,7 +65,6 @@ enum class HubBadgeType {
     PEN,
     CHAT,
     TRANSLATE,
-    MIC_AI,
     MOSQUE
 }
 
@@ -130,21 +128,12 @@ fun QuranHubScreen(
         )
     )
 
-    val extraTwoCards = listOf(
-        QuranHubCardItem(
-            section = QuranHubSection.SMART_RECITATION,
-            titleAr = "تلاوة ذكية",
-            subtitleAr = "المصحح الصوتي وتقييم التلاوة",
-            badgeType = HubBadgeType.MIC_AI,
-            testTag = "hub_card_smart_recitation"
-        ),
-        QuranHubCardItem(
-            section = QuranHubSection.SUNNAH,
-            titleAr = "السنة النبوية",
-            subtitleAr = "الأحاديث النبوية الشريفة",
-            badgeType = HubBadgeType.MOSQUE,
-            testTag = "hub_card_sunnah"
-        )
+    val sunnahCard = QuranHubCardItem(
+        section = QuranHubSection.SUNNAH,
+        titleAr = "السنة النبوية",
+        subtitleAr = "الأحاديث النبوية الشريفة",
+        badgeType = HubBadgeType.MOSQUE,
+        testTag = "hub_card_sunnah"
     )
 
     Column(
@@ -207,7 +196,7 @@ fun QuranHubScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "المصحف الشريف • التلاوة الذكية • السنة النبوية",
+                            text = "المصحف الشريف • السنة النبوية",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -288,19 +277,12 @@ fun QuranHubScreen(
                     }
                 }
 
-                // Row 3 (2 balanced cards): تلاوة ذكية | السنة النبوية
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    extraTwoCards.forEach { item ->
-                        QuranHubWideCard(
-                            item = item,
-                            onClick = { onSelectSection(item.section) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+                // Row 3: السنة النبوية
+                QuranHubWideCard(
+                    item = sunnahCard,
+                    onClick = { onSelectSection(sunnahCard.section) },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(modifier = Modifier.height(80.dp))
             }
@@ -381,11 +363,7 @@ fun QuranHubWideCard(
     val topBg = Brush.verticalGradient(
         colors = listOf(cardBase, topBase)
     )
-    val accentBorder = if (item.section == QuranHubSection.SMART_RECITATION) {
-        EmeraldLight.copy(alpha = 0.65f)
-    } else {
-        GoldAccent.copy(alpha = 0.65f)
-    }
+    val accentBorder = GoldAccent.copy(alpha = 0.65f)
 
     Card(
         modifier = modifier
@@ -430,7 +408,7 @@ fun QuranHubWideCard(
                 Text(
                     text = item.subtitleAr,
                     fontSize = 9.5.sp,
-                    color = if (item.section == QuranHubSection.SMART_RECITATION) EmeraldLight else GoldAccent,
+                    color = GoldAccent,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
@@ -661,26 +639,6 @@ fun QuranHubCardIcon(
                         Box(contentAlignment = Alignment.Center) {
                             Text("A", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
-                    }
-                }
-            }
-            HubBadgeType.MIC_AI -> {
-                Surface(
-                    shape = CircleShape,
-                    color = EmeraldLight,
-                    border = BorderStroke(1.4.dp, Color.White),
-                    modifier = Modifier
-                        .size(25.dp)
-                        .align(Alignment.TopCenter)
-                        .offset(y = (-1).dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Mic,
-                            contentDescription = "تلاوة ذكية",
-                            tint = Color.Black,
-                            modifier = Modifier.size(15.dp)
-                        )
                     }
                 }
             }

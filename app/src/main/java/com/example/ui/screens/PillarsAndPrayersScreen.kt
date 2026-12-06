@@ -460,46 +460,6 @@ fun PillarsAndPrayersScreen(
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f), thickness = 1.dp)
 
-        if (appPreferences != null && readerController != null) {
-            val activeQueue = when (selectedTab) {
-                0 -> pillars.toPillarReaderItems("أركان الإسلام")
-                1 -> imanList.toPillarReaderItems("أركان الإيمان")
-                2 -> filteredPrayers.toPrayerDefReaderItems()
-                3 -> filteredAsma.toAsmaReaderItems()
-                else -> filteredRuqyah.toRuqyahReaderItems()
-            }
-            if (activeQueue.isNotEmpty()) {
-                Surface(
-                    onClick = {
-                        readerController.openQueue(activeQueue, 0, autoPlay = true)
-                        directPlayerQueue = activeQueue to 0
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFA05944),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                        .heightIn(min = 44.dp)
-                        .testTag("islamic_info_open_unified_player_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "تشغيل القسم في المشغل الصوتي بالخلفيات (حمد الدريهم)",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-
         when (selectedTab) {
             0 -> {
                 LazyColumn(
