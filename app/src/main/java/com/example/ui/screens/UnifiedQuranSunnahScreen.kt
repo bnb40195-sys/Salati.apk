@@ -9,11 +9,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppPreferences
 import com.example.data.local.QuranRiwayahsDataset
 import com.example.data.models.Ayah
 import com.example.data.models.Hadith
 import com.example.data.models.Qari
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
+import com.example.data.services.BackgroundReaderController
 import com.example.data.services.PlaybackState
 
 @Composable
@@ -64,11 +68,18 @@ fun UnifiedQuranSunnahScreen(
     initialMainTab: Int = 0,
     initialQuranSubTab: Int = 0,
     initialSection: QuranHubSection = if (initialMainTab == 1) QuranHubSection.SUNNAH else QuranHubSection.HUB,
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
     var activeSection by remember { mutableStateOf(initialSection) }
     var pendingSurahToOpen by remember { mutableStateOf<Surah?>(null) }
     var showHubKhatmDua by remember { mutableStateOf(false) }
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    val prefFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val effectiveFontId = if (appPreferences != null) prefFontId else localFontId
 
     val currentRiwayah = remember(selectedRiwayahId) {
         QuranRiwayahsDataset.getRiwayah(selectedRiwayahId)
@@ -142,6 +153,11 @@ fun UnifiedQuranSunnahScreen(
                         onToggleTranslationVisibility = onToggleTranslationVisibility,
                         savedFontSize = savedFontSize,
                         onUpdateFontSize = onUpdateFontSize,
+                        selectedFontId = effectiveFontId,
+                        onSelectFontId = { fontId ->
+                            if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                            else localFontId = fontId
+                        },
                         digitType = digitType,
                         quranReaderMode = quranReaderMode,
                         onUpdateQuranReaderMode = onUpdateQuranReaderMode,
@@ -223,6 +239,8 @@ fun UnifiedQuranSunnahScreen(
                         onStopSpeaking = onStopSpeaking,
                         isSpeaking = isSpeaking,
                         onBack = { activeSection = QuranHubSection.HUB },
+                        appPreferences = appPreferences,
+                        readerController = readerController,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

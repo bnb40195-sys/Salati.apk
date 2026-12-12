@@ -37,7 +37,8 @@ fun List<DhikrItem>.toReaderPlayableItems(
 
 fun List<ProphetStory>.toProphetReaderItems(): List<ReaderPlayableItem> {
     return map { p ->
-        val miracles = ProphetMiraclesData.getMiraclesForProphet(p.id)?.miraclesList
+        val miracleItem = ProphetMiraclesData.getMiraclesForProphet(p.id)
+        val miracles = miracleItem?.miraclesList
             ?: p.miraclesAr.split("،", "\n").map { it.trim() }.filter { it.isNotBlank() }
         val sections = buildList {
             if (miracles.isNotEmpty()) {
@@ -45,6 +46,9 @@ fun List<ProphetStory>.toProphetReaderItems(): List<ReaderPlayableItem> {
                     "المعجزات المؤيدة من الله (${miracles.size})" to
                         miracles.mapIndexed { idx, m -> "${idx + 1}. $m" }.joinToString("\n")
                 )
+            }
+            if (!miracleItem?.quranEvidenceAr.isNullOrBlank()) {
+                add("الشواهد القرآنية على المعجزات" to miracleItem!!.quranEvidenceAr.trim())
             }
             if (p.keyLessons.isNotBlank()) {
                 add("الدروس والعبر المستفادة" to p.keyLessons.trim())
@@ -182,6 +186,92 @@ fun List<RuqyahEntry>.toRuqyahReaderItems(): List<ReaderPlayableItem> {
             extraSections = if (ruqyah.explanationAndBenefitAr.isNotBlank()) {
                 listOf("الشرح والفضل والهدي النبوي" to ruqyah.explanationAndBenefitAr)
             } else emptyList()
+        )
+    }
+}
+
+fun List<Hadith>.toHadithReaderItems(): List<ReaderPlayableItem> {
+    return map { h ->
+        val sections = buildList {
+            if (h.explanationAr.isNotBlank()) {
+                add("الشرح والفوائد المستفادة" to h.explanationAr.trim())
+            }
+        }
+        ReaderPlayableItem(
+            id = "hadith_${h.id}",
+            domain = ReaderContentDomain.ISLAMIC_INFO,
+            categoryTitleAr = "السنة النبوية (${h.chapterAr})",
+            openingBannerAr = h.chapterAr,
+            titleAr = h.narratorAr,
+            textAr = h.textAr.trim(),
+            citationAr = "[${h.bookAr} • ${h.gradeAr}]",
+            virtueOrNoteAr = h.explanationAr,
+            targetRepeat = 1,
+            sharePayload = "${h.textAr}\n\n[${h.bookAr} • ${h.gradeAr}]\n${h.explanationAr}",
+            extraSections = sections
+        )
+    }
+}
+
+fun List<BattleInfo>.toBattleReaderItems(
+    sectionTitleAr: String = "غزوات النبي والمعارك الإسلامية"
+): List<ReaderPlayableItem> {
+    return map { b ->
+        val sections = buildList {
+            if (b.causesAr.isNotBlank()) add("أسباب الغزوة وسياقها" to b.causesAr.trim())
+            if (b.eventsAr.isNotBlank()) add("أحداث ومجريات المعركة" to b.eventsAr.trim())
+            if (b.resultAr.isNotBlank()) add("النتيجة والفتح" to b.resultAr.trim())
+            if (b.lessonsAr.isNotBlank()) add("الدروس والعبر المستفادة" to b.lessonsAr.trim())
+            if (b.quranVerses.isNotBlank()) add("الآيات القرآنية المرتبطة" to b.quranVerses.trim())
+        }
+        ReaderPlayableItem(
+            id = "battle_${b.id}",
+            domain = ReaderContentDomain.ISLAMIC_INFO,
+            categoryTitleAr = sectionTitleAr,
+            openingBannerAr = "${b.nameAr} (${b.yearH})",
+            titleAr = b.nameAr,
+            textAr = b.detailsAr.trim(),
+            citationAr = "[القائد: ${b.leaderMuslims} • ${b.sidesAr}]",
+            virtueOrNoteAr = b.resultAr,
+            targetRepeat = 1,
+            sharePayload = buildString {
+                append("${b.nameAr} — ${b.yearH} (${b.yearG})\n")
+                append("القائد: ${b.leaderMuslims} | الأطراف: ${b.sidesAr}\n\n")
+                append(b.detailsAr)
+                if (b.resultAr.isNotBlank()) append("\n\nالنتيجة: ${b.resultAr}")
+                if (b.lessonsAr.isNotBlank()) append("\n\nالدروس المستفادة: ${b.lessonsAr}")
+            },
+            extraSections = sections
+        )
+    }
+}
+
+fun List<InventionInfo>.toInventionReaderItems(
+    sectionTitleAr: String = "اختراعات المسلمين"
+): List<ReaderPlayableItem> {
+    return map { inv ->
+        val sections = buildList {
+            if (inv.impactAr.isNotBlank()) {
+                add("الأثر العالمي والحضاري" to inv.impactAr.trim())
+            }
+        }
+        ReaderPlayableItem(
+            id = "invention_${inv.id}",
+            domain = ReaderContentDomain.ISLAMIC_INFO,
+            categoryTitleAr = sectionTitleAr,
+            openingBannerAr = "${inv.nameAr} — ${inv.fieldAr}",
+            titleAr = inv.nameAr,
+            textAr = inv.howItWorksAr.trim(),
+            citationAr = "[المبتكر: ${inv.inventorAr} • ${inv.placeAndEraAr}]",
+            virtueOrNoteAr = inv.impactAr.trim(),
+            targetRepeat = 1,
+            sharePayload = buildString {
+                append("${inv.nameAr} (${inv.fieldAr})\n")
+                append("المبتكر: ${inv.inventorAr} • ${inv.placeAndEraAr}\n\n")
+                append(inv.howItWorksAr)
+                if (inv.impactAr.isNotBlank()) append("\n\nالأثر الحضاري: ${inv.impactAr}")
+            },
+            extraSections = sections
         )
     }
 }

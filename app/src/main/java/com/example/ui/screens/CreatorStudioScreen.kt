@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,12 +33,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
+import com.example.data.local.CreatorPhoneReminder
 import com.example.data.local.CustomContentManager
 import com.example.data.local.EditableAppTexts
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.IslamicStoryEntry
 import com.example.data.local.PrayerDefinitionEntry
 import com.example.data.local.RuqyahEntry
+import com.example.data.services.AudioFileImportHelper
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.AppSectionModel
 import com.example.data.models.DhikrItem
@@ -123,6 +127,11 @@ fun CreatorStudioScreen(
     ruqyahItemsList: List<RuqyahEntry> = emptyList(),
     qarisList: List<Qari> = emptyList(),
     onPlayQariSample: ((Qari) -> Unit)? = null,
+    creatorRemindersList: List<CreatorPhoneReminder> = emptyList(),
+    onAddCreatorReminder: ((String, String, String, String, String) -> Unit)? = null,
+    onUpdateCreatorReminder: ((String, String, String, String, String, String, Boolean) -> Unit)? = null,
+    onToggleCreatorReminder: ((String, Boolean) -> Unit)? = null,
+    onDeleteCreatorReminder: ((String) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -210,12 +219,58 @@ fun CreatorStudioScreen(
     // Delete Sound Dialog
     var soundToDelete by remember { mutableStateOf<AdhanAudioModel?>(null) }
 
+    // Edit Sound Dialog
+    var soundToEdit by remember { mutableStateOf<AdhanAudioModel?>(null) }
+    var editSoundName by remember { mutableStateOf("") }
+    var editSoundDesc by remember { mutableStateOf("") }
+    var editSoundUrl by remember { mutableStateOf("") }
+    var editSoundCategory by remember { mutableStateOf("adhan") }
+
     // Add Sound Dialog
     var showAddSoundDialog by remember { mutableStateOf(false) }
     var newSoundName by remember { mutableStateOf("") }
     var newSoundDesc by remember { mutableStateOf("") }
     var newSoundUrl by remember { mutableStateOf("") }
     var newSoundCategory by remember { mutableStateOf("adhan") }
+
+    // Custom Phone Reminders (exclusively in Creator Studio)
+    var showReminderDialog by remember { mutableStateOf(false) }
+    var reminderToEdit by remember { mutableStateOf<CreatorPhoneReminder?>(null) }
+    var remTitle by remember { mutableStateOf("") }
+    var remMessage by remember { mutableStateOf("") }
+    var remTime by remember { mutableStateOf("08:00") }
+    var remSoundName by remember { mutableStateOf("صلِّ على محمد ﷺ") }
+    var remAudioUrl by remember { mutableStateOf("android.resource://com.example/raw/salawat_muhammad") }
+    var reminderToDelete by remember { mutableStateOf<CreatorPhoneReminder?>(null) }
+
+    val studioSoundPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val imported = AudioFileImportHelper.importAudioToInternalStorage(context, uri)
+            if (imported != null) {
+                if (soundToEdit != null) {
+                    editSoundUrl = imported.storedPathOrUri
+                    if (editSoundName.isBlank()) editSoundName = imported.displayName
+                } else {
+                    newSoundUrl = imported.storedPathOrUri
+                    if (newSoundName.isBlank()) newSoundName = imported.displayName
+                }
+            }
+        }
+    }
+
+    val studioReminderSoundPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val imported = AudioFileImportHelper.importAudioToInternalStorage(context, uri)
+            if (imported != null) {
+                remAudioUrl = imported.storedPathOrUri
+                remSoundName = imported.displayName
+            }
+        }
+    }
 
     // Change Email Dialog
     var showChangeEmailDialog by remember { mutableStateOf(false) }
@@ -993,7 +1048,8 @@ fun CreatorStudioScreen(
                                     }
                                     Button(
                                         onClick = { showAddSoundDialog = true },
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("studio_add_sound_btn")
                                     ) {
                                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -1081,9 +1137,145 @@ fun CreatorStudioScreen(
                                                 Icon(Icons.Filled.PlayArrow, contentDescription = "استماع", tint = GoldAccent)
                                             }
 
+                                            // Edit sound button
+                                            IconButton(
+                                                onClick = {
+                                                    soundToEdit = audio
+                                                    editSoundName = audio.nameAr
+                                                    editSoundDesc = audio.descriptionAr
+                                                    editSoundUrl = audio.audioUrl
+                                                    editSoundCategory = audio.category
+                                                },
+                                                modifier = Modifier.testTag("studio_edit_sound_${audio.id}")
+                                            ) {
+                                                Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = MaterialTheme.colorScheme.primary)
+                                            }
+
                                             // Delete sound button
                                             IconButton(onClick = { soundToDelete = audio }) {
                                                 Icon(Icons.Filled.Delete, contentDescription = "حذف الصوت", tint = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            item {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "تذكيرات الهاتف المخصصة من صانع التطبيق (${creatorRemindersList.size})",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "إضافة تذكير بوقت محدد مع اختيار صوت من الهاتف",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            reminderToEdit = null
+                                            remTitle = ""
+                                            remMessage = ""
+                                            remTime = "08:00"
+                                            remSoundName = "صلِّ على محمد ﷺ"
+                                            remAudioUrl = "android.resource://com.example/raw/salawat_muhammad"
+                                            showReminderDialog = true
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("studio_add_phone_reminder_btn")
+                                    ) {
+                                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("إضافة تذكير من الهاتف", fontSize = 11.sp)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+
+                            if (creatorRemindersList.isEmpty()) {
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    ) {
+                                        Text(
+                                            text = "لا توجد تذكيرات مخصصة من الهاتف حالياً. اضغط \"إضافة تذكير من الهاتف\" لإنشاء تذكير جديد.",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(14.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(creatorRemindersList, key = { it.id }) { rem ->
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("studio_phone_reminder_${rem.id}"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${rem.titleAr} • ${rem.timeHHmm}",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = rem.messageAr,
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "الصوت: ${rem.soundNameAr}",
+                                                    fontSize = 10.sp,
+                                                    color = GoldAccent
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Switch(
+                                                    checked = rem.isEnabled,
+                                                    onCheckedChange = { onToggleCreatorReminder?.invoke(rem.id, it) }
+                                                )
+                                                IconButton(onClick = { onPlayAudio?.invoke(rem.audioUrl, rem.titleAr) }) {
+                                                    Icon(Icons.Filled.PlayArrow, contentDescription = "استماع", tint = GoldAccent)
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        reminderToEdit = rem
+                                                        remTitle = rem.titleAr
+                                                        remMessage = rem.messageAr
+                                                        remTime = rem.timeHHmm
+                                                        remSoundName = rem.soundNameAr
+                                                        remAudioUrl = rem.audioUrl
+                                                        showReminderDialog = true
+                                                    }
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل التذكير", tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                                IconButton(onClick = { reminderToDelete = rem }) {
+                                                    Icon(Icons.Filled.Delete, contentDescription = "حذف التذكير", tint = MaterialTheme.colorScheme.error)
+                                                }
                                             }
                                         }
                                     }
@@ -1757,36 +1949,53 @@ fun CreatorStudioScreen(
                         label = { Text("وصف التسجيل أو المسجد") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedButton(
+                        onClick = { studioSoundPickerLauncher.launch(arrayOf("audio/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_pick_phone_audio_btn")
+                    ) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("اختيار ملف صوتي من الهاتف", fontSize = 12.sp)
+                    }
                     OutlinedTextField(
                         value = newSoundUrl,
                         onValueChange = { newSoundUrl = it },
-                        label = { Text("رابط ملف الصوت (MP3)") },
-                        placeholder = { Text("https://cdn.aladhan.com/audio/...") },
+                        label = { Text("رابط أو مسار ملف الصوت") },
+                        placeholder = { Text("https://... أو مسار صوتي محلي") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Text("التصنيف:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("adhan" to "أذان", "friday" to "جمعة", "iqama" to "إقامة", "reminder" to "تنبيه").forEach { (cat, label) ->
-                            val isSel = newSoundCategory == cat
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { newSoundCategory = cat }
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(vertical = 6.dp)
-                                )
+                    val categoryOptions = listOf(
+                        listOf("adhan" to "أذان", "friday" to "جمعة", "iqama" to "إقامة"),
+                        listOf("reminder" to "تنبيه", "salawat" to "صلاة على النبي", "athkar" to "أذكار")
+                    )
+                    categoryOptions.forEach { rowCats ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowCats.forEach { (cat, label) ->
+                                val isSel = newSoundCategory == cat
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { newSoundCategory = cat }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1796,10 +2005,15 @@ fun CreatorStudioScreen(
                 Button(
                     onClick = {
                         if (newSoundName.isNotBlank()) {
+                            val fallbackUrl = if (newSoundCategory == "salawat") {
+                                "android.resource://com.example/raw/salawat_muhammad"
+                            } else {
+                                "android.resource://com.example/raw/adhan_complete"
+                            }
                             onAddSound?.invoke(
                                 newSoundName.trim(),
-                                newSoundDesc.trim().ifEmpty { "صوت مضاف عبر صانع التطبيق" },
-                                newSoundUrl.trim().ifEmpty { "https://cdn.aladhan.com/audio/adhans/makkah.mp3" },
+                                newSoundDesc.trim().ifEmpty { "صوت مضاف من صانع التطبيق" },
+                                newSoundUrl.trim().ifEmpty { fallbackUrl },
                                 newSoundCategory
                             )
                             newSoundName = ""
@@ -1816,6 +2030,248 @@ fun CreatorStudioScreen(
                 TextButton(onClick = { showAddSoundDialog = false }) {
                     Text("إلغاء")
                 }
+            }
+        )
+    }
+
+    // 8b. Edit Sound Dialog
+    if (soundToEdit != null) {
+        val editingSound = soundToEdit!!
+        AlertDialog(
+            onDismissRequest = { soundToEdit = null },
+            title = { Text("تعديل الصوت في صانع التطبيق", fontWeight = FontWeight.Bold, color = GoldAccent) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editSoundName,
+                        onValueChange = { editSoundName = it },
+                        label = { Text("اسم الصوت / المؤذن") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editSoundDesc,
+                        onValueChange = { editSoundDesc = it },
+                        label = { Text("وصف التسجيل") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick = { studioSoundPickerLauncher.launch(arrayOf("audio/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_edit_pick_phone_audio_btn")
+                    ) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("استبدال الصوت بملف من الهاتف", fontSize = 12.sp)
+                    }
+                    OutlinedTextField(
+                        value = editSoundUrl,
+                        onValueChange = { editSoundUrl = it },
+                        label = { Text("رابط أو مسار ملف الصوت") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("التصنيف:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    val categoryOptions = listOf(
+                        listOf("adhan" to "أذان", "friday" to "جمعة", "iqama" to "إقامة"),
+                        listOf("reminder" to "تنبيه", "salawat" to "صلاة على النبي", "athkar" to "أذكار")
+                    )
+                    categoryOptions.forEach { rowCats ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowCats.forEach { (cat, label) ->
+                                val isSel = editSoundCategory == cat
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { editSoundCategory = cat }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editSoundName.isNotBlank()) {
+                            onUpdateSound?.invoke(
+                                editingSound.id,
+                                editSoundName.trim(),
+                                editSoundDesc.trim().ifEmpty { editingSound.descriptionAr },
+                                editSoundUrl.trim().ifEmpty { editingSound.audioUrl },
+                                editSoundCategory
+                            )
+                            soundToEdit = null
+                        }
+                    }
+                ) {
+                    Text("حفظ التعديلات")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { soundToEdit = null }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // 8c. Add / Edit Phone Reminder Dialog (Creator Studio only)
+    if (showReminderDialog) {
+        val isEditing = reminderToEdit != null
+        AlertDialog(
+            onDismissRequest = { showReminderDialog = false },
+            title = {
+                Text(
+                    text = if (isEditing) "تعديل تذكير الهاتف" else "إضافة تذكير من الهاتف",
+                    fontWeight = FontWeight.Bold,
+                    color = GoldAccent
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = remTitle,
+                        onValueChange = { remTitle = it },
+                        label = { Text("عنوان التذكير") },
+                        placeholder = { Text("مثال: تذكير الاستغفار أو الورد اليومي") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = remMessage,
+                        onValueChange = { remMessage = it },
+                        label = { Text("نص الإشعار") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = remTime,
+                        onValueChange = { remTime = it },
+                        label = { Text("الوقت (HH:mm مثل 08:30 أو 20:00)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick = { studioReminderSoundPickerLauncher.launch(arrayOf("audio/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_pick_reminder_phone_audio_btn")
+                    ) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("اختيار صوت من الهاتف ($remSoundName)", fontSize = 12.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            Triple("صلاة على النبي ﷺ", "android.resource://com.example/raw/salawat_muhammad", "صلِّ على محمد ﷺ"),
+                            Triple("تكبيرات هادئة", "android.resource://com.example/raw/takbirat_eid", "تكبيرات")
+                        ).forEach { (chipLabel, chipUrl, chipSoundName) ->
+                            val selected = remAudioUrl == chipUrl
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        remAudioUrl = chipUrl
+                                        remSoundName = chipSoundName
+                                    }
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (remTitle.isNotBlank()) {
+                            val existing = reminderToEdit
+                            if (existing != null) {
+                                onUpdateCreatorReminder?.invoke(
+                                    existing.id,
+                                    remTitle.trim(),
+                                    remMessage.trim().ifEmpty { remTitle.trim() },
+                                    remTime.trim().ifEmpty { "08:00" },
+                                    remSoundName,
+                                    remAudioUrl,
+                                    existing.isEnabled
+                                )
+                            } else {
+                                onAddCreatorReminder?.invoke(
+                                    remTitle.trim(),
+                                    remMessage.trim().ifEmpty { remTitle.trim() },
+                                    remTime.trim().ifEmpty { "08:00" },
+                                    remSoundName,
+                                    remAudioUrl
+                                )
+                            }
+                            showReminderDialog = false
+                            reminderToEdit = null
+                        }
+                    }
+                ) {
+                    Text(if (isEditing) "حفظ التعديلات" else "حفظ التذكير")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showReminderDialog = false
+                        reminderToEdit = null
+                    }
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    // 8d. Delete Phone Reminder Dialog
+    if (reminderToDelete != null) {
+        val rem = reminderToDelete!!
+        AlertDialog(
+            onDismissRequest = { reminderToDelete = null },
+            title = { Text("تأكيد حذف التذكير", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+            text = { Text("هل أنت متأكد من حذف تذكير \"${rem.titleAr}\" نهائياً؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteCreatorReminder?.invoke(rem.id)
+                        reminderToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("حذف التذكير")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reminderToDelete = null }) { Text("إلغاء") }
             }
         )
     }

@@ -16,16 +16,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,8 +52,8 @@ fun UnifiedAdhanReminderScreen(
     fridaySecondAdhan: Boolean,
     fridaySoundOnly: Boolean,
     onUpdateFridaySettings: (Boolean, Boolean, Boolean) -> Unit,
-    fridayFirstAdhanSoundId: String = "friday_1",
-    fridaySecondAdhanSoundId: String = "friday_2",
+    fridayFirstAdhanSoundId: String = "raw_adhan_nasser_qatami",
+    fridaySecondAdhanSoundId: String = "raw_adhan_complete",
     onUpdateFridayFirstSound: (String) -> Unit = {},
     onUpdateFridaySecondSound: (String) -> Unit = {},
     prePrayerBigMessage: Boolean,
@@ -71,17 +67,17 @@ fun UnifiedAdhanReminderScreen(
     morningAthkarReminder: Boolean,
     morningAthkarTime: String,
     onUpdateMorningAthkar: (Boolean, String) -> Unit,
-    morningAthkarSoundId: String = "athkar_morning_voice",
+    morningAthkarSoundId: String = "raw_athkar_wakeup",
     onUpdateMorningAthkarSound: (String) -> Unit = {},
     eveningAthkarReminder: Boolean,
     eveningAthkarTime: String,
     onUpdateEveningAthkar: (Boolean, String) -> Unit,
-    eveningAthkarSoundId: String = "athkar_evening_voice",
+    eveningAthkarSoundId: String = "raw_adhan_fajr_khashi",
     onUpdateEveningAthkarSound: (String) -> Unit = {},
     postPrayerAthkarReminder: Boolean = true,
     postPrayerAthkarTime: String = "05:00",
     onUpdatePostPrayerAthkar: (Boolean, String) -> Unit = { _, _ -> },
-    postPrayerAthkarSoundId: String = "athkar_morning_voice",
+    postPrayerAthkarSoundId: String = "raw_athkar_wakeup",
     onUpdatePostPrayerAthkarSound: (String) -> Unit = {},
     salawatIntervalMinutes: Int,
     salawatSoundType: String,
@@ -102,11 +98,11 @@ fun UnifiedAdhanReminderScreen(
     onUpdatePostPrayerCustomText: (String) -> Unit = {},
     prePrayerDuaCustomText: String = "اللهم إني أسألك الهدى والتقى والعفاف والغنى",
     onUpdatePrePrayerDuaCustomText: (String) -> Unit = {},
-    fajrAdhanSound: String = "makkah",
-    dhuhrAdhanSound: String = "makkah",
-    asrAdhanSound: String = "makkah",
-    maghribAdhanSound: String = "makkah",
-    ishaAdhanSound: String = "makkah",
+    fajrAdhanSound: String = "raw_adhan_fajr_afasy",
+    dhuhrAdhanSound: String = "raw_adhan_complete",
+    asrAdhanSound: String = "raw_adhan_complete",
+    maghribAdhanSound: String = "raw_adhan_complete",
+    ishaAdhanSound: String = "raw_adhan_complete",
     onUpdatePrayerAdhanSound: (PrayerType, String) -> Unit = { _, _ -> },
     morningAthkarSoundEnabled: Boolean = true,
     onToggleMorningAthkarSound: (Boolean) -> Unit = {},
@@ -116,7 +112,13 @@ fun UnifiedAdhanReminderScreen(
     onSetOffset: (PrayerType, Int) -> Unit,
     onResetOffsets: () -> Unit,
     onAddSound: (String, String, String, String) -> Unit,
+    onAddCustomSalawatSound: (String, String, String) -> String = { name, desc, url ->
+        onAddSound(name, desc, url, "salawat")
+        "raw_salawat_muhammad"
+    },
+    onUpdateSound: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
     onDeleteSound: (String) -> Unit = {},
+    onStopSalawatTest: () -> Unit = {},
     onOpenCreatorStudio: () -> Unit = {},
     isDeveloperUnlocked: Boolean = false,
     onSendCenterNotification: () -> Unit = {},
@@ -124,7 +126,7 @@ fun UnifiedAdhanReminderScreen(
     postPrayerDelayMinutes: Int = 5,
     onUpdatePostPrayerDelayMinutes: (Int) -> Unit = {},
     adhanReminderSoundEnabled: Boolean = true,
-    adhanReminderSoundId: String = "adhan_reminder_takbeer",
+    adhanReminderSoundId: String = "raw_adhan_fajr_afasy",
     onUpdateAdhanReminder: (Boolean, String) -> Unit = { _, _ -> },
     onPlayAdhanReminderTest: (String) -> Unit = {},
     isAdhanReminderPlaying: Boolean = false,
@@ -144,6 +146,18 @@ fun UnifiedAdhanReminderScreen(
     onUpdateWakeupAthkar: (Boolean, String) -> Unit = { _, _ -> },
     wakeupAthkarCustomText: String = "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور",
     onUpdateWakeupAthkarCustomText: (String) -> Unit = {},
+    wakeupAthkarSoundEnabled: Boolean = true,
+    onToggleWakeupAthkarSound: (Boolean) -> Unit = {},
+    wakeupAthkarSoundId: String = "raw_athkar_wakeup",
+    onUpdateWakeupAthkarSound: (String) -> Unit = {},
+    sleepAthkarSoundEnabled: Boolean = true,
+    onToggleSleepAthkarSound: (Boolean) -> Unit = {},
+    sleepAthkarSoundId: String = "raw_adhan_fajr_khashi",
+    onUpdateSleepAthkarSound: (String) -> Unit = {},
+    isAthkarAlertPlaying: Boolean = false,
+    activeAthkarAlertSoundId: String? = null,
+    onPlayAthkarAlertTest: (String) -> Unit = {},
+    onStopAthkarAlert: () -> Unit = {},
     headerTitle: String = "الأذان والتنبيهات",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -154,20 +168,15 @@ fun UnifiedAdhanReminderScreen(
     var showPrayerSoundDialog by remember { mutableStateOf(false) }
     var selectedPrayerForSoundDialog by remember { mutableStateOf(PrayerType.FAJR) }
 
-    // Dialog for adding custom sound
-    var showAddSoundDialog by remember { mutableStateOf(false) }
-    var newSoundName by remember { mutableStateOf("") }
-    var newSoundDesc by remember { mutableStateOf("") }
-    var newSoundUrl by remember { mutableStateOf("") }
-    var newSoundCategory by remember { mutableStateOf("reminder") }
-
     // Dialogs for picking Friday Adhan sounds
     var showFridayFirstSoundPicker by remember { mutableStateOf(false) }
     var showFridaySecondSoundPicker by remember { mutableStateOf(false) }
 
-    // Dialogs for picking Morning, Evening, and Pre-Prayer reminder sounds
+    // Dialogs for picking Morning, Evening, Wakeup, Sleep, and Pre-Prayer reminder sounds
     var showMorningSoundPicker by remember { mutableStateOf(false) }
     var showEveningSoundPicker by remember { mutableStateOf(false) }
+    var showWakeupSoundPicker by remember { mutableStateOf(false) }
+    var showSleepSoundPicker by remember { mutableStateOf(false) }
     var showPostPrayerSoundPicker by remember { mutableStateOf(false) }
     var showPrePrayerSoundPicker by remember { mutableStateOf(false) }
 
@@ -228,37 +237,20 @@ fun UnifiedAdhanReminderScreen(
     var showSleepTextDialog by remember { mutableStateOf(false) }
     var sleepTextInput by remember(sleepAthkarCustomText) { mutableStateOf(sleepAthkarCustomText) }
 
-    val context = LocalContext.current
-    val customAudioFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
-            newSoundUrl = uri.toString()
-            if (newSoundName.isBlank()) {
-                newSoundName = "أذان مخصص من الجهاز"
-            }
-            if (newSoundDesc.isBlank()) {
-                newSoundDesc = "ملف صوتي مخصص من الهاتف"
-            }
-        }
-    }
+    var editingSalawatSound by remember { mutableStateOf<AdhanAudioModel?>(null) }
+    var editSalawatSoundName by remember { mutableStateOf("") }
+    var editSalawatSoundDesc by remember { mutableStateOf("") }
+    var editSalawatSoundUrl by remember { mutableStateOf("") }
 
     // Per-prayer timing configurations (الفجر 5د، الظهر 10د، الإقامة، وتذكير قبل الصلاة)
     var prayerScheduleMap by remember {
         mutableStateOf(
             mapOf(
-                "الفجر" to PrayerScheduleItem("الفجر", preMinutes = 10, preEnabled = true, iqamaMinutes = 20, iqamaEnabled = true, postAthkarMinutes = 5, postAthkarEnabled = true, duaSoundId = "dua_pre_athan", iqamaSoundId = "iqama_makkah"),
-                "الظهر" to PrayerScheduleItem("الظهر", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "pre_prayer_ayah", iqamaSoundId = "iqama_takbeer"),
-                "العصر" to PrayerScheduleItem("العصر", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "pre_prayer_ayah", iqamaSoundId = "iqama_takbeer"),
-                "المغرب" to PrayerScheduleItem("المغرب", preMinutes = 5, preEnabled = true, iqamaMinutes = 10, iqamaEnabled = true, postAthkarMinutes = 5, postAthkarEnabled = true, duaSoundId = "dua_waseela", iqamaSoundId = "iqama_calm"),
-                "العشاء" to PrayerScheduleItem("العشاء", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "dua_tasbeeh", iqamaSoundId = "iqama_madinah")
+                "الفجر" to PrayerScheduleItem("الفجر", preMinutes = 10, preEnabled = true, iqamaMinutes = 20, iqamaEnabled = true, postAthkarMinutes = 5, postAthkarEnabled = true, duaSoundId = "raw_athkar_wakeup", iqamaSoundId = "raw_adhan_complete"),
+                "الظهر" to PrayerScheduleItem("الظهر", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "raw_adhan_fajr_afasy", iqamaSoundId = "raw_adhan_fajr_khashi"),
+                "العصر" to PrayerScheduleItem("العصر", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "raw_adhan_fajr_afasy", iqamaSoundId = "raw_adhan_fajr_khashi"),
+                "المغرب" to PrayerScheduleItem("المغرب", preMinutes = 5, preEnabled = true, iqamaMinutes = 10, iqamaEnabled = true, postAthkarMinutes = 5, postAthkarEnabled = true, duaSoundId = "raw_athkar_wakeup", iqamaSoundId = "raw_adhan_fajr_khashi"),
+                "العشاء" to PrayerScheduleItem("العشاء", preMinutes = 5, preEnabled = true, iqamaMinutes = 15, iqamaEnabled = true, postAthkarMinutes = 10, postAthkarEnabled = true, duaSoundId = "raw_salawat_muhammad", iqamaSoundId = "raw_adhan_complete")
             )
         )
     }
@@ -792,7 +784,7 @@ fun UnifiedAdhanReminderScreen(
                 // Tab 1 starts directly with active playback banner or Sound Experience card
 
                 // Active Adhan Reminder Playback Banner in Tab 1
-                if (isAdhanReminderPlaying || playbackState.isPlaying) {
+                if (isAdhanReminderPlaying || isAthkarAlertPlaying || playbackState.isPlaying) {
                     item {
                         Card(
                             modifier = Modifier
@@ -821,8 +813,11 @@ fun UnifiedAdhanReminderScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = if (isAdhanReminderPlaying) "تذكير الأذان يعمل الآن"
-                                            else playbackState.currentTitle.ifEmpty { "التنبيه الصوتي يعمل الآن" },
+                                            text = when {
+                                                isAdhanReminderPlaying -> "تذكير الأذان يعمل الآن"
+                                                isAthkarAlertPlaying -> "إشعار الأذكار الصوتي يعمل الآن"
+                                                else -> playbackState.currentTitle.ifEmpty { "التنبيه الصوتي يعمل الآن" }
+                                            },
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -837,6 +832,7 @@ fun UnifiedAdhanReminderScreen(
                                 Button(
                                     onClick = {
                                         onStopAdhanReminder()
+                                        onStopAthkarAlert()
                                         onStopAudio()
                                     },
                                     shape = RoundedCornerShape(10.dp),
@@ -848,7 +844,7 @@ fun UnifiedAdhanReminderScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag("adhan_reminder_banner_stop_button")
                                 ) {
-                                    Icon(Icons.Filled.Stop, contentDescription = "إيقاف تذكير الأذان", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Stop, contentDescription = "إيقاف الصوت", modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("إيقاف", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -861,9 +857,12 @@ fun UnifiedAdhanReminderScreen(
                 item {
                     var soundCategoryFilter by remember { mutableStateOf("all") } // "all", "alerts", "adhan"
                     var selectedPreviewAudioId by remember { mutableStateOf<String?>(null) }
-                    val isAnySoundPlaying = isAdhanReminderPlaying || playbackState.isPlaying
+                    val isAnySoundPlaying = isAdhanReminderPlaying || isAthkarAlertPlaying || playbackState.isPlaying
 
                     val alertSounds = remember { com.example.data.local.AlertSoundsCatalog.builtInAlertSounds }
+                    val customOnlyAudios = remember(adhanAudiosList) {
+                        adhanAudiosList.filter { it.id.startsWith("custom_snd_") }
+                    }
 
                     Card(
                         modifier = Modifier
@@ -1022,7 +1021,7 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 listOf(
-                                    "all" to "الكل (${alertSounds.size + adhanAudiosList.size})",
+                                    "all" to "الكل (${alertSounds.size + customOnlyAudios.size})",
                                     "alerts" to "التنبيهات (${alertSounds.size})",
                                     "adhan" to "الأذان (${adhanAudiosList.size})"
                                 ).forEach { (catId, label) ->
@@ -1134,7 +1133,8 @@ fun UnifiedAdhanReminderScreen(
                                 }
 
                                 if (soundCategoryFilter == "all" || soundCategoryFilter == "adhan") {
-                                    adhanAudiosList.forEach { audioItem ->
+                                    val displayedAdhanAudios = if (soundCategoryFilter == "all") customOnlyAudios else adhanAudiosList
+                                    displayedAdhanAudios.forEach { audioItem ->
                                         val isSelected = selectedPreviewAudioId == audioItem.id
                                         val isThisPlaying = playbackState.isPlaying && playbackState.currentTitle == audioItem.nameAr
                                         Surface(
@@ -1248,14 +1248,22 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
 
-                                FilledTonalButton(
-                                    onClick = { onPlaySalawatTest(salawatSoundType) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("تجربة الصوت", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(
+                                        onClick = { onPlaySalawatTest(salawatSoundType) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("تجربة", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(
+                                        onClick = { onStopSalawatTest() },
+                                        modifier = Modifier.size(34.dp).testTag("unified_stop_salawat_btn")
+                                    ) {
+                                        Icon(Icons.Filled.StopCircle, contentDescription = "إيقاف الصوت", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                    }
                                 }
                             }
 
@@ -1320,17 +1328,25 @@ fun UnifiedAdhanReminderScreen(
                                 }
                             }
 
-                            // Sound Selection
-                            Text(text = "اختر صوت التنبيه المعتمد:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            // Sound Selection & Editing (Built-in + Creator Studio sounds)
+                            Text(text = "اختر صوت التنبيه أو عدّله:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             val salawatVoiceOptions = listOf(
-                                Triple("chime_madinah", "نغمة الروضة الشريفة", "رنين هادئ لطيف للتذكير بالصلاة على النبي ﷺ"),
-                                Triple("chime_gentle", "رنين إسلامي عذب", "نغمة أثيرية إسلامية مريحة للقلب"),
-                                Triple("adhan_reminder_makkah", "نغمة الحرم المكي", "نغمة مستوحاة من رحاب الحرم الشريف"),
+                                Triple("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت"),
+                                Triple("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للتذكير بالصلاة على النبي ﷺ"),
+                                Triple("raw_adhan_complete", "الأذان الكامل", "تسجيل الأذان الكامل بدون نت"),
                                 Triple("vibrate_only", "اهتزاز لطيف فقط", "تنبيه صامت باهتزاز لطيف دون صوت")
                             )
+                            val builtInSalawatIds = setOf("raw_salawat_muhammad", "raw_adhan_fajr_khashi", "raw_adhan_complete")
+                            val studioSalawatAudios = remember(adhanAudiosList) {
+                                adhanAudiosList.filter { (!it.isPreset || it.category == "salawat") && it.id !in builtInSalawatIds }
+                                    .distinctBy { it.id }
+                            }
 
-                            salawatVoiceOptions.forEach { (soundKey, soundTitle, soundDesc) ->
+                            salawatVoiceOptions.forEach { (soundKey, defaultTitle, defaultDesc) ->
                                 val isSelected = salawatSoundType == soundKey
+                                val storedModel = adhanAudiosList.find { it.id == soundKey }
+                                val soundTitle = storedModel?.nameAr?.takeIf { it.isNotBlank() } ?: defaultTitle
+                                val soundDesc = storedModel?.descriptionAr?.takeIf { it.isNotBlank() } ?: defaultDesc
                                 Surface(
                                     onClick = { onUpdateSalawatSettings(salawatIntervalMinutes, soundKey) },
                                     shape = RoundedCornerShape(8.dp),
@@ -1354,8 +1370,91 @@ fun UnifiedAdhanReminderScreen(
                                                 Text(text = soundDesc, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
-                                        IconButton(onClick = { onPlaySalawatTest(soundKey) }, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = EmeraldLight, modifier = Modifier.size(16.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (soundKey != "vibrate_only") {
+                                                IconButton(
+                                                    onClick = {
+                                                        val target = storedModel ?: AdhanAudioModel(
+                                                            id = soundKey,
+                                                            nameAr = soundTitle,
+                                                            descriptionAr = soundDesc,
+                                                            audioUrl = "android.resource://com.example/raw/${soundKey.removePrefix("raw_")}",
+                                                            category = "salawat",
+                                                            isPreset = true
+                                                        )
+                                                        editingSalawatSound = target
+                                                        editSalawatSoundName = target.nameAr
+                                                        editSalawatSoundDesc = target.descriptionAr
+                                                        editSalawatSoundUrl = target.audioUrl
+                                                    },
+                                                    modifier = Modifier.size(34.dp).testTag("unified_edit_salawat_$soundKey")
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                            IconButton(onClick = { onPlaySalawatTest(soundKey) }, modifier = Modifier.size(32.dp)) {
+                                                Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = EmeraldLight, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            studioSalawatAudios.forEach { customAudio ->
+                                val isSelected = salawatSoundType == customAudio.id
+                                Surface(
+                                    onClick = { onUpdateSalawatSettings(salawatIntervalMinutes, customAudio.id) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isSelected) EmeraldLight.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = if (isSelected) BorderStroke(1.dp, EmeraldLight) else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                        .testTag("unified_salawat_custom_${customAudio.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            RadioButton(
+                                                selected = isSelected,
+                                                onClick = { onUpdateSalawatSettings(salawatIntervalMinutes, customAudio.id) },
+                                                colors = RadioButtonDefaults.colors(selectedColor = EmeraldLight)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = customAudio.nameAr,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = customAudio.descriptionAr.ifBlank { "صوت مضاف من قسم صانع التطبيق" },
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = {
+                                                    editingSalawatSound = customAudio
+                                                    editSalawatSoundName = customAudio.nameAr
+                                                    editSalawatSoundDesc = customAudio.descriptionAr
+                                                    editSalawatSoundUrl = customAudio.audioUrl
+                                                },
+                                                modifier = Modifier.size(34.dp).testTag("unified_edit_salawat_${customAudio.id}")
+                                            ) {
+                                                Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(16.dp))
+                                            }
+                                            IconButton(onClick = { onPlaySalawatTest(customAudio.id) }, modifier = Modifier.size(34.dp)) {
+                                                Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = EmeraldLight, modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -2356,6 +2455,113 @@ fun UnifiedAdhanReminderScreen(
                                         )
                                     }
                                 }
+
+                                // Sound Notification Toggle Switch for Wakeup Athkar
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "تشغيل الإشعار الصوتي لأذكار الاستيقاظ",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (wakeupAthkarSoundEnabled) "مفعّل: تشغيل الصوت مع الإشعار مع إمكانية الإلغاء" else "ملغى / صامت: تذكير بالنص فقط دون صوت",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = wakeupAthkarSoundEnabled,
+                                            onCheckedChange = { enabled ->
+                                                onToggleWakeupAthkarSound(enabled)
+                                                if (!enabled) onStopAthkarAlert()
+                                            },
+                                            modifier = Modifier.testTag("wakeup_sound_switch")
+                                        )
+                                    }
+                                }
+
+                                if (wakeupAthkarSoundEnabled) {
+                                    val currentWakeupAudio = adhanAudiosList.find { it.id == wakeupAthkarSoundId }
+                                        ?: adhanAudiosList.find { it.id == "raw_athkar_wakeup" }
+                                        ?: adhanAudiosList.firstOrNull()
+                                    val isWakeupPlaying = isAthkarAlertPlaying && activeAthkarAlertSoundId == wakeupAthkarSoundId
+
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(text = "صوت أذكار الاستيقاظ المعتمد:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        text = currentWakeupAudio?.nameAr
+                                                            ?: com.example.data.local.AlertSoundsCatalog.resolveSoundName(wakeupAthkarSoundId, adhanAudiosList),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showWakeupSoundPicker = true },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("wakeup_pick_sound_btn")
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("تعديل الصوت", fontSize = 11.sp)
+                                                }
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (isWakeupPlaying) {
+                                                        onStopAthkarAlert()
+                                                    } else {
+                                                        onPlayAthkarAlertTest(wakeupAthkarSoundId)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("wakeup_play_stop_btn")
+                                            ) {
+                                                Icon(
+                                                    if (isWakeupPlaying) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                                    contentDescription = if (isWakeupPlaying) "إيقاف الصوت" else "تشغيل الصوت",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (isWakeupPlaying) "إيقاف الصوت" else "تشغيل وتجربة الصوت",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -2467,6 +2673,113 @@ fun UnifiedAdhanReminderScreen(
                                         )
                                     }
                                 }
+
+                                // Sound Notification Toggle Switch for Sleep Athkar
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "تشغيل الإشعار الصوتي لأذكار النوم",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (sleepAthkarSoundEnabled) "مفعّل: تشغيل الصوت مع الإشعار مع إمكانية الإلغاء" else "ملغى / صامت: تذكير بالنص فقط دون صوت",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = sleepAthkarSoundEnabled,
+                                            onCheckedChange = { enabled ->
+                                                onToggleSleepAthkarSound(enabled)
+                                                if (!enabled) onStopAthkarAlert()
+                                            },
+                                            modifier = Modifier.testTag("sleep_sound_switch")
+                                        )
+                                    }
+                                }
+
+                                if (sleepAthkarSoundEnabled) {
+                                    val currentSleepAudio = adhanAudiosList.find { it.id == sleepAthkarSoundId }
+                                        ?: adhanAudiosList.find { it.id == "raw_adhan_fajr_khashi" }
+                                        ?: adhanAudiosList.firstOrNull()
+                                    val isSleepPlaying = isAthkarAlertPlaying && activeAthkarAlertSoundId == sleepAthkarSoundId
+
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(text = "صوت أذكار النوم المعتمد:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        text = currentSleepAudio?.nameAr
+                                                            ?: com.example.data.local.AlertSoundsCatalog.resolveSoundName(sleepAthkarSoundId, adhanAudiosList),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showSleepSoundPicker = true },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("sleep_pick_sound_btn")
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("تعديل الصوت", fontSize = 11.sp)
+                                                }
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (isSleepPlaying) {
+                                                        onStopAthkarAlert()
+                                                    } else {
+                                                        onPlayAthkarAlertTest(sleepAthkarSoundId)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("sleep_play_stop_btn")
+                                            ) {
+                                                Icon(
+                                                    if (isSleepPlaying) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                                    contentDescription = if (isSleepPlaying) "إيقاف الصوت" else "تشغيل الصوت",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (isSleepPlaying) "إيقاف الصوت" else "تشغيل وتجربة الصوت",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -2566,104 +2879,6 @@ fun UnifiedAdhanReminderScreen(
     // ==========================================
     // DIALOGS
     // ==========================================
-
-    // 1. Add Sound Dialog
-    if (showAddSoundDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddSoundDialog = false },
-            title = { Text("إضافة صوت جديد للتطبيق", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newSoundName,
-                        onValueChange = { newSoundName = it },
-                        label = { Text("اسم الصوت أو المؤذن") },
-                        placeholder = { Text("مثلاً: أذان الحرم المكي أو صوت الإقامة") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = newSoundDesc,
-                        onValueChange = { newSoundDesc = it },
-                        label = { Text("وصف الصوت") },
-                        placeholder = { Text("مثلاً: صوت ندي خاشع") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = newSoundUrl,
-                        onValueChange = { newSoundUrl = it },
-                        label = { Text("رابط أو مسار الملف الصوتي (MP3)") },
-                        placeholder = { Text("https://... أو اختر ملفاً من الهاتف") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedButton(
-                        onClick = { customAudioFileLauncher.launch(arrayOf("audio/*")) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                    ) {
-                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("اختيار ملف صوتي من الجهاز", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Text(text = "تصنيف الصوت:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "adhan" to "أذان",
-                            "reminder" to "قبل الصلاة",
-                            "iqama" to "إقامة",
-                            "athkar" to "أذكار"
-                        ).forEach { (cat, label) ->
-                            val isSel = newSoundCategory == cat
-                            Surface(
-                                onClick = { newSoundCategory = cat },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newSoundName.isNotBlank()) {
-                            onAddSound(
-                                newSoundName,
-                                newSoundDesc.ifEmpty { "صوت مضاف بواسطة المستخدم" },
-                                newSoundUrl.ifEmpty { "https://cdn.aladhan.com/audio/adhans/makkah.mp3" },
-                                newSoundCategory
-                            )
-                            showAddSoundDialog = false
-                            newSoundName = ""
-                            newSoundDesc = ""
-                            newSoundUrl = ""
-                        }
-                    }
-                ) {
-                    Text("حفظ وإضافة")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddSoundDialog = false }) {
-                    Text("إلغاء")
-                }
-            }
-        )
-    }
 
     // 2. Pick Sound Dialog for Friday First Adhan
     if (showFridayFirstSoundPicker) {
@@ -2911,6 +3126,128 @@ fun UnifiedAdhanReminderScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showEveningSoundPicker = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    // Wakeup Athkar Sound Picker Dialog
+    if (showWakeupSoundPicker) {
+        AlertDialog(
+            onDismissRequest = { showWakeupSoundPicker = false },
+            title = { Text("اختيار صوت أذكار الاستيقاظ من النوم", fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+                    items(adhanAudiosList, key = { it.id }) { audio ->
+                        val isSelected = wakeupAthkarSoundId == audio.id
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clickable {
+                                    onUpdateWakeupAthkarSound(audio.id)
+                                    showWakeupSoundPicker = false
+                                },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onUpdateWakeupAthkarSound(audio.id)
+                                            showWakeupSoundPicker = false
+                                        }
+                                    )
+                                    Column {
+                                        Text(text = audio.nameAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = audio.descriptionAr, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                IconButton(onClick = { onTestAudio(audio.audioUrl, audio.nameAr) }) {
+                                    Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = GoldAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWakeupSoundPicker = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    // Sleep Athkar Sound Picker Dialog
+    if (showSleepSoundPicker) {
+        AlertDialog(
+            onDismissRequest = { showSleepSoundPicker = false },
+            title = { Text("اختيار صوت أذكار النوم", fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+                    items(adhanAudiosList, key = { it.id }) { audio ->
+                        val isSelected = sleepAthkarSoundId == audio.id
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clickable {
+                                    onUpdateSleepAthkarSound(audio.id)
+                                    showSleepSoundPicker = false
+                                },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onUpdateSleepAthkarSound(audio.id)
+                                            showSleepSoundPicker = false
+                                        }
+                                    )
+                                    Column {
+                                        Text(text = audio.nameAr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = audio.descriptionAr, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                IconButton(onClick = { onTestAudio(audio.audioUrl, audio.nameAr) }) {
+                                    Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = GoldAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepSoundPicker = false }) {
                     Text("إغلاق")
                 }
             }
@@ -3289,7 +3626,7 @@ fun UnifiedAdhanReminderScreen(
     // Modal: Choose sound for Pre-Prayer Dua
     if (showDuaSoundPicker) {
         var applyDuaToAll by remember { mutableStateOf(false) }
-        val currentSoundId = prayerScheduleMap[selectedPrayerForSoundModal]?.duaSoundId ?: "dua_pre_athan"
+        val currentSoundId = prayerScheduleMap[selectedPrayerForSoundModal]?.duaSoundId ?: "raw_athkar_wakeup"
         val availableDuaAudios = adhanAudiosList.filter {
             it.category == "dua" || it.category == "reminder" || it.category == "athkar" || it.category == "adhan"
         }.ifEmpty { adhanAudiosList }
@@ -3415,7 +3752,7 @@ fun UnifiedAdhanReminderScreen(
     // Modal: Choose sound for Iqama
     if (showIqamaSoundPicker) {
         var applyIqamaToAll by remember { mutableStateOf(false) }
-        val currentSoundId = prayerScheduleMap[selectedPrayerForSoundModal]?.iqamaSoundId ?: "iqama_takbeer"
+        val currentSoundId = prayerScheduleMap[selectedPrayerForSoundModal]?.iqamaSoundId ?: "raw_adhan_fajr_khashi"
         val availableIqamaAudios = adhanAudiosList.filter {
             it.category == "iqama" || it.category == "reminder" || it.category == "adhan"
         }.ifEmpty { adhanAudiosList }
@@ -4012,25 +4349,90 @@ fun UnifiedAdhanReminderScreen(
                             }
                         }
                     }
-
-                    FilledTonalButton(
-                        onClick = {
-                            showPrayerSoundDialog = false
-                            newSoundCategory = "adhan"
-                            showAddSoundDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("إضافة صوت أذان مخصص", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showPrayerSoundDialog = false }) {
                     Text("إغلاق")
+                }
+            }
+        )
+    }
+
+    editingSalawatSound?.let { targetSound ->
+        AlertDialog(
+            onDismissRequest = { editingSalawatSound = null },
+            title = { Text("تعديل صوت تذكير الصلاة على النبي ﷺ", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editSalawatSoundName,
+                        onValueChange = { editSalawatSoundName = it },
+                        label = { Text("اسم الصوت") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editSalawatSoundDesc,
+                        onValueChange = { editSalawatSoundDesc = it },
+                        label = { Text("وصف الصوت") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { onPlaySalawatTest(targetSound.id) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تجربة", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onStopSalawatTest() },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("إيقاف", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!targetSound.isPreset) {
+                        TextButton(
+                            onClick = {
+                                if (salawatSoundType == targetSound.id) {
+                                    onUpdateSalawatSettings(salawatIntervalMinutes, "raw_salawat_muhammad")
+                                }
+                                onDeleteSound(targetSound.id)
+                                editingSalawatSound = null
+                            }
+                        ) {
+                            Text("حذف", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            onUpdateSound(
+                                targetSound.id,
+                                editSalawatSoundName.ifBlank { targetSound.nameAr },
+                                editSalawatSoundDesc.ifBlank { targetSound.descriptionAr },
+                                editSalawatSoundUrl.ifBlank { targetSound.audioUrl },
+                                targetSound.category
+                            )
+                            editingSalawatSound = null
+                        }
+                    ) {
+                        Text("حفظ التعديل")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSalawatSound = null }) {
+                    Text("إلغاء")
                 }
             }
         )
@@ -4045,8 +4447,8 @@ data class PrayerScheduleItem(
     val iqamaEnabled: Boolean = true,
     val postAthkarMinutes: Int = 5,
     val postAthkarEnabled: Boolean = true,
-    val duaSoundId: String = "pre_prayer_ayah",
-    val iqamaSoundId: String = "iqama_takbeer",
+    val duaSoundId: String = "raw_adhan_fajr_afasy",
+    val iqamaSoundId: String = "raw_adhan_fajr_khashi",
     val volume: Float = 0.85f,
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
     val customDuaText: String = "اللهم إني أسألك الهدى والتقى والعفاف والغنى",

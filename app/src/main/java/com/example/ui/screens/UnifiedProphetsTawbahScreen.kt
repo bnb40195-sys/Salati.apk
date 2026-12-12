@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,27 +20,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.IslamicStoryEntry
 import com.example.data.local.ProphetMiraclesData
 import com.example.data.local.QuranStoriesData
 import com.example.data.local.SahabaStoriesData
 import com.example.data.models.ProphetStory
+import com.example.data.models.ReaderBackgroundsCatalog
+import com.example.data.models.ReaderContentDomain
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.ReaderPlayableItem
+import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.models.TawbahStory
 import com.example.data.models.toProphetReaderItems
 import com.example.data.models.toStoryReaderItems
 import com.example.data.services.BackgroundReaderController
+import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ScreenshotListPillRow
+import com.example.ui.components.ScreenshotRowAccentBlue
 import com.example.ui.components.UnifiedContentReaderScreen
+import com.example.ui.components.VoiceSelectorBottomSheet
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -65,17 +79,56 @@ fun UnifiedProphetsTawbahScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 3)) }
-    var prophetsSubMode by remember { mutableStateOf(0) } // 0 = القصص, 1 = كل المعجزات
     var searchQuery by remember { mutableStateOf("") }
     var selectedProphet by remember { mutableStateOf<ProphetStory?>(null) }
     var selectedStory by remember { mutableStateOf<IslamicStoryEntry?>(null) }
     var selectedStoryTab by remember { mutableStateOf(2) } // 1 = التوبة, 2 = الصحابة, 3 = القرآن
-    var directPlayerQueue by remember { mutableStateOf<List<ReaderPlayableItem>?>(null) }
+    var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
+
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    var localFontDelta by remember { mutableIntStateOf(0) }
+    var localBgId by remember { mutableStateOf(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID) }
+    var fallbackPlayingItemId by remember { mutableStateOf<String?>(null) }
+
+    val prefFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val prefBgId by (appPreferences?.readerBackgroundId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
+    }).collectAsStateWithLifecycle()
+    val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+    }).collectAsStateWithLifecycle()
+    val playbackState by (readerController?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
+    }).collectAsStateWithLifecycle()
+
+    val effectiveFontId = if (appPreferences != null) prefFontId else localFontId
+    val effectiveFontDelta = if (appPreferences != null) prefFontDelta else localFontDelta
+    val effectiveBgId = if (appPreferences != null) prefBgId else localBgId
+    val readerFontFamily = remember(effectiveFontId) { ReaderFontsCatalog.resolveFontFamily(effectiveFontId) }
+    val activeVoice = remember(selectedVoiceId) {
+        ReaderVoicesCatalog.resolveEffectiveVoiceForItem(
+            voiceId = selectedVoiceId,
+            item = ReaderPlayableItem(
+                id = "stories_probe",
+                domain = ReaderContentDomain.STORIES,
+                categoryTitleAr = "قصص الأنبياء",
+                textAr = ""
+            )
+        )
+    }
 
     if (directPlayerQueue != null && appPreferences != null && readerController != null) {
+        val (queue, startIdx) = directPlayerQueue!!
         UnifiedContentReaderScreen(
-            items = directPlayerQueue!!,
-            initialIndex = 0,
+            items = queue,
+            initialIndex = startIdx.coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
             digitType = digitType,
             appPreferences = appPreferences,
             readerController = readerController,
@@ -99,29 +152,19 @@ fun UnifiedProphetsTawbahScreen(
         }
     }
 
-    val allMiracles = ProphetMiraclesData.allProphetMiracles
-
     val filteredProphets = remember(prophets, searchQuery) {
         if (searchQuery.isBlank()) prophets
         else prophets.filter {
-            val miraclesText = ProphetMiraclesData.getMiraclesForProphet(it.id)
-                ?.miraclesList?.joinToString(" ") ?: it.miraclesAr
+            val miracleEntry = ProphetMiraclesData.getMiraclesForProphet(it.id)
+            val miraclesText = miracleEntry?.miraclesList?.joinToString(" ") ?: it.miraclesAr
+            val evidenceText = miracleEntry?.quranEvidenceAr ?: ""
             it.nameAr.contains(searchQuery, ignoreCase = true) ||
                 it.titleAr.contains(searchQuery, ignoreCase = true) ||
                 it.summaryAr.contains(searchQuery, ignoreCase = true) ||
                 it.fullStoryAr.contains(searchQuery, ignoreCase = true) ||
                 it.keyLessons.contains(searchQuery, ignoreCase = true) ||
-                miraclesText.contains(searchQuery, ignoreCase = true)
-        }
-    }
-
-    val filteredMiracles = remember(allMiracles, searchQuery) {
-        if (searchQuery.isBlank()) allMiracles
-        else allMiracles.filter { m ->
-            m.prophetNameAr.contains(searchQuery, ignoreCase = true) ||
-                m.titleAr.contains(searchQuery, ignoreCase = true) ||
-                m.quranEvidenceAr.contains(searchQuery, ignoreCase = true) ||
-                m.miraclesList.any { it.contains(searchQuery, ignoreCase = true) }
+                miraclesText.contains(searchQuery, ignoreCase = true) ||
+                evidenceText.contains(searchQuery, ignoreCase = true)
         }
     }
 
@@ -216,10 +259,70 @@ fun UnifiedProphetsTawbahScreen(
         return
     }
 
+    val toggleImage3And4: () -> Unit = {
+        val nextBg = if (effectiveBgId == "emerald_lantern") "sunset_lavender" else "emerald_lantern"
+        if (appPreferences != null) {
+            appPreferences.setReaderBackgroundId(nextBg)
+        } else {
+            localBgId = nextBg
+        }
+    }
+
+    val increaseFont: () -> Unit = {
+        if (appPreferences != null) {
+            appPreferences.setReaderFontSizeDelta(effectiveFontDelta + 2)
+        } else {
+            localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+        }
+    }
+
+    val decreaseFont: () -> Unit = {
+        if (appPreferences != null) {
+            appPreferences.setReaderFontSizeDelta(effectiveFontDelta - 2)
+        } else {
+            localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+        }
+    }
+
+    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { queue, idx ->
+        if (queue.isNotEmpty() && appPreferences != null && readerController != null) {
+            onStopSpeaking()
+            fallbackPlayingItemId = null
+            val safeIdx = idx.coerceIn(0, queue.lastIndex)
+            appPreferences.setReaderImmersiveMode(true)
+            readerController.openQueue(queue, safeIdx, autoPlay = true)
+            directPlayerQueue = queue to safeIdx
+        }
+    }
+
+    val playPauseQueueItem: (List<ReaderPlayableItem>, Int, String) -> Unit = { queue, idx, fallbackSpeech ->
+        val item = queue.getOrNull(idx)
+        if (item != null) {
+            if (readerController != null) {
+                onStopSpeaking()
+                fallbackPlayingItemId = null
+                val state = readerController.state.value
+                if (state.isPlaying && state.currentItem?.id == item.id) {
+                    readerController.pause()
+                } else {
+                    readerController.openQueue(queue, idx.coerceIn(0, queue.lastIndex), autoPlay = true)
+                }
+            } else {
+                if (fallbackPlayingItemId == item.id) {
+                    onStopSpeaking()
+                    fallbackPlayingItemId = null
+                } else {
+                    fallbackPlayingItemId = item.id
+                    onSpeakText(fallbackSpeech)
+                }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color(0xFF101012))
             .testTag("unified_prophets_tawbah_screen")
     ) {
         // Redesigned Emerald-Gold Islamic Header
@@ -279,11 +382,10 @@ fun UnifiedProphetsTawbahScreen(
                             .padding(horizontal = 10.dp),
                         horizontalAlignment = Alignment.End
                     ) {
-                        val badgeLabel = when {
-                            selectedTab == 0 && prophetsSubMode == 1 -> "دلائل النبوة والمعجزات"
-                            selectedTab == 0 -> "سير أنبياء الله ورسله"
-                            selectedTab == 1 -> "الرجوع والإنابة إلى الله"
-                            selectedTab == 2 -> "سير الأصحاب الكرام"
+                        val badgeLabel = when (selectedTab) {
+                            0 -> "السير والمعجزات المؤيدة من الله"
+                            1 -> "الرجوع والإنابة إلى الله"
+                            2 -> "سير الأصحاب الكرام"
                             else -> "قصص الذكر الحكيم"
                         }
                         Surface(
@@ -300,11 +402,10 @@ fun UnifiedProphetsTawbahScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        val headerTitle = when {
-                            selectedTab == 0 && prophetsSubMode == 1 -> "معجزات الأنبياء"
-                            selectedTab == 0 -> "قصص الأنبياء"
-                            selectedTab == 1 -> "قصص التوبة"
-                            selectedTab == 2 -> "قصص الصحابة"
+                        val headerTitle = when (selectedTab) {
+                            0 -> "قصص ومعجزات الأنبياء"
+                            1 -> "قصص التوبة"
+                            2 -> "قصص الصحابة"
                             else -> "قصص القرآن"
                         }
                         Text(
@@ -316,7 +417,7 @@ fun UnifiedProphetsTawbahScreen(
                         )
                         Text(
                             text = DigitFormatter.format(
-                                "الأنبياء (${prophets.size}) • التوبة (${tawbahStories.size}) • الصحابة (${sahabaStories.size}) • القرآن (${quranStories.size})",
+                                "الأنبياء والمعجزات (${prophets.size}) • التوبة (${tawbahStories.size}) • الصحابة (${sahabaStories.size}) • القرآن (${quranStories.size})",
                                 digitType
                             ),
                             fontSize = 11.sp,
@@ -330,7 +431,7 @@ fun UnifiedProphetsTawbahScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 4-Tab Unified ScrollableTabRow
+                // 4-Tab Unified ScrollableTabRow (Prophets Stories & Miracles unified in Tab 0)
                 ScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     edgePadding = 6.dp,
@@ -346,7 +447,7 @@ fun UnifiedProphetsTawbahScreen(
                         modifier = Modifier.testTag("stories_tab_prophets"),
                         text = {
                             Text(
-                                DigitFormatter.format("قصص الأنبياء (${filteredProphets.size})", digitType),
+                                DigitFormatter.format("قصص ومعجزات الأنبياء (${filteredProphets.size})", digitType),
                                 fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 12.sp
                             )
@@ -403,7 +504,7 @@ fun UnifiedProphetsTawbahScreen(
                     placeholder = {
                         Text(
                             when (selectedTab) {
-                                0 -> "ابحث عن نبي، معجزة، أو درس..."
+                                0 -> "ابحث عن نبي، قصة، معجزة، أو شاهد قرآني..."
                                 1 -> "ابحث عن قصة توبة أو عبرة..."
                                 2 -> "ابحث في قصص الصحابة رضي الله عنهم..."
                                 else -> "ابحث في قصص القرآن الكريم..."
@@ -426,91 +527,112 @@ fun UnifiedProphetsTawbahScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ReaderFontAndZoomToolbar(
+                    selectedFontId = effectiveFontId,
+                    fontSizeDelta = effectiveFontDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
+                )
             }
         }
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f), thickness = 1.dp)
 
+        val activePlayingId = if (playbackState.isPlaying) {
+            playbackState.currentItem?.id
+        } else {
+            fallbackPlayingItemId
+        }
+
         // Tab Content
         when (selectedTab) {
             0 -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = prophetsSubMode == 0,
-                            onClick = { prophetsSubMode = 0 },
-                            label = {
-                                Text(
-                                    DigitFormatter.format("قصص الأنبياء (${filteredProphets.size})", digitType),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("prophets_mode_stories")
-                        )
-                        FilterChip(
-                            selected = prophetsSubMode == 1,
-                            onClick = { prophetsSubMode = 1 },
-                            label = {
-                                Text(
-                                    DigitFormatter.format("كل معجزات الأنبياء (${filteredMiracles.size})", digitType),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("prophets_mode_miracles")
-                        )
-                    }
-
-                    if (prophetsSubMode == 0) {
-                        ProphetStoryButtonsList(
-                            prophets = filteredProphets,
-                            digitType = digitType,
-                            onProphetClick = { selectedProphet = it }
-                        )
-                    } else {
-                        ProphetMiraclesListView(
-                            miracles = filteredMiracles,
-                            digitType = digitType,
-                            onSpeakText = onSpeakText,
-                            onStopSpeaking = onStopSpeaking
-                        )
-                    }
-                }
+                val prophetQueue = remember(filteredProphets) { filteredProphets.toProphetReaderItems() }
+                UnifiedProphetsWithMiraclesList(
+                    prophets = filteredProphets,
+                    readerQueue = prophetQueue,
+                    digitType = digitType,
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = effectiveFontDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = effectiveBgId,
+                    activePlayingItemId = activePlayingId,
+                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = playPauseQueueItem,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    onProphetClick = { selectedProphet = it }
+                )
             }
 
             1 -> {
-                TawbahStoryButtonsList(
-                    tawbahStories = filteredTawbah,
+                val tawbahQueue = remember(tawbahAsEntries) {
+                    tawbahAsEntries.toStoryReaderItems("قصص التوبة")
+                }
+                UnifiedStoryEntriesList(
+                    entries = tawbahAsEntries,
+                    readerQueue = tawbahQueue,
+                    bannerTitleAr = "استمع لقصص التوبة كاملة",
+                    tagPrefix = "tawbah_story_card",
+                    accentColor = Color(0xFF34D399),
                     digitType = digitType,
-                    onStoryClick = { t ->
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = effectiveFontDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = effectiveBgId,
+                    activePlayingItemId = activePlayingId,
+                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = playPauseQueueItem,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    onStoryClick = { entry ->
                         selectedStoryTab = 1
-                        selectedStory = t.toIslamicStoryEntry()
+                        selectedStory = entry
                     }
                 )
             }
 
             2 -> {
-                StyledStoryCardsList(
-                    stories = filteredSahaba,
+                val sahabaQueue = remember(filteredSahaba) {
+                    filteredSahaba.toStoryReaderItems("قصص الصحابة")
+                }
+                UnifiedStoryEntriesList(
+                    entries = filteredSahaba,
+                    readerQueue = sahabaQueue,
+                    bannerTitleAr = "استمع لقصص الصحابة الكرام",
                     tagPrefix = "sahaba_story_card",
                     accentColor = EmeraldLight,
                     digitType = digitType,
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = effectiveFontDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = effectiveBgId,
+                    activePlayingItemId = activePlayingId,
+                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = playPauseQueueItem,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
                     onStoryClick = { entry ->
                         selectedStoryTab = 2
                         selectedStory = entry
@@ -519,11 +641,30 @@ fun UnifiedProphetsTawbahScreen(
             }
 
             else -> {
-                StyledStoryCardsList(
-                    stories = filteredQuran,
+                val quranQueue = remember(filteredQuran) {
+                    filteredQuran.toStoryReaderItems("قصص القرآن")
+                }
+                UnifiedStoryEntriesList(
+                    entries = filteredQuran,
+                    readerQueue = quranQueue,
+                    bannerTitleAr = "استمع لقصص القرآن الكريم",
                     tagPrefix = "quran_story_card",
                     accentColor = GoldAccent,
                     digitType = digitType,
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = effectiveFontDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = effectiveBgId,
+                    activePlayingItemId = activePlayingId,
+                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = playPauseQueueItem,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
                     onStoryClick = { entry ->
                         selectedStoryTab = 3
                         selectedStory = entry
@@ -531,6 +672,42 @@ fun UnifiedProphetsTawbahScreen(
                 )
             }
         }
+    }
+
+    if (showVoiceSheet && appPreferences != null) {
+        VoiceSelectorBottomSheet(
+            selectedVoiceId = activeVoice.id,
+            playbackSpeed = playbackState.playbackSpeed,
+            backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+            digitType = digitType,
+            domain = ReaderContentDomain.STORIES,
+            isQuranContent = false,
+            onSelectVoice = { id ->
+                if (readerController != null) readerController.setVoice(id)
+                else appPreferences.setReaderVoiceId(id)
+            },
+            onSelectSpeed = { s ->
+                readerController?.setSpeed(s)
+            },
+            onToggleBackgroundPlay = { enabled ->
+                readerController?.setBackgroundPlayEnabled(enabled)
+            },
+            onDismiss = { showVoiceSheet = false }
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = effectiveFontId,
+            onSelectFont = { fontId ->
+                if (appPreferences != null) {
+                    appPreferences.setReaderFontFamily(fontId)
+                } else {
+                    localFontId = fontId
+                }
+            },
+            onDismiss = { showFontSheet = false }
+        )
     }
 }
 
@@ -547,87 +724,93 @@ private fun TawbahStory.toIslamicStoryEntry(): IslamicStoryEntry {
 }
 
 @Composable
-private fun ProphetStoryButtonsList(
+private fun UnifiedProphetsWithMiraclesList(
     prophets: List<ProphetStory>,
+    readerQueue: List<ReaderPlayableItem>,
     digitType: String,
+    selectedFontId: String,
+    fontFamily: FontFamily,
+    fontSizeDelta: Int,
+    activeVoiceNameAr: String,
+    activeBackgroundId: String,
+    activePlayingItemId: String?,
+    showFullscreenBanner: Boolean,
+    onToggleImage3And4: () -> Unit,
+    onLaunchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit,
+    onPlayPauseItem: (List<ReaderPlayableItem>, Int, String) -> Unit,
+    onOpenFontSheet: () -> Unit,
+    onIncreaseFont: () -> Unit,
+    onDecreaseFont: () -> Unit,
+    onOpenVoiceSheet: () -> Unit,
     onProphetClick: (ProphetStory) -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    var copiedProphetId by remember { mutableStateOf<String?>(null) }
+
     if (prophets.isEmpty()) {
         EmptyStoriesPlaceholder()
         return
     }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 14.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        itemsIndexed(prophets, key = { _, p -> p.id }) { index, p ->
-            val richMiraclesCount = remember(p.id, p.miraclesAr) {
-                ProphetMiraclesData.getMiraclesForProphet(p.id)?.miraclesList?.size
-                    ?: p.miraclesAr.split("،", "\n").count { it.isNotBlank() }
+        itemsIndexed(prophets, key = { _, p -> p.id }) { _, p ->
+            val richMiracleEntry = remember(p.id) {
+                ProphetMiraclesData.getMiraclesForProphet(p.id)
             }
-            val badge = if (richMiraclesCount > 0) {
-                DigitFormatter.format("${p.titleAr} • $richMiraclesCount معجزات", digitType)
-            } else {
-                p.titleAr
+            val miracleBullets = remember(p.id, p.miraclesAr, richMiracleEntry) {
+                richMiracleEntry?.miraclesList
+                    ?: p.miraclesAr.split("،", "\n").map { it.trim() }.filter { it.isNotBlank() }
             }
-            IslamicStoryButtonCard(
-                orderNumber = index + 1,
-                title = p.nameAr,
-                badgeText = badge,
-                subtitle = p.summaryAr,
-                accentColor = GoldAccent,
-                digitType = digitType,
-                testTag = "prophet_story_card_${p.id}",
-                onClick = { onProphetClick(p) }
+            val isPlayingThis = activePlayingItemId == "prophet_${p.id}"
+
+            ScreenshotListPillRow(
+                titleAr = DigitFormatter.format(p.nameAr, digitType),
+                subtitleAr = DigitFormatter.format(
+                    if (miracleBullets.isNotEmpty()) "${p.titleAr} • ${miracleBullets.size} معجزات"
+                    else p.titleAr,
+                    digitType
+                ),
+                accentColor = ScreenshotRowAccentBlue,
+                isHighlighted = isPlayingThis,
+                onClick = { onProphetClick(p) },
+                modifier = Modifier.testTag("prophet_story_card_${p.id}")
             )
         }
     }
 }
 
 @Composable
-private fun TawbahStoryButtonsList(
-    tawbahStories: List<TawbahStory>,
-    digitType: String,
-    onStoryClick: (TawbahStory) -> Unit
-) {
-    if (tawbahStories.isEmpty()) {
-        EmptyStoriesPlaceholder()
-        return
-    }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        itemsIndexed(tawbahStories, key = { _, t -> t.id }) { index, t ->
-            IslamicStoryButtonCard(
-                orderNumber = index + 1,
-                title = t.titleAr,
-                badgeText = t.personAr.ifBlank { "التوبة النصوح" },
-                subtitle = t.moralLesson.ifBlank { t.detailsAr },
-                accentColor = Color(0xFF34D399),
-                digitType = digitType,
-                testTag = "tawbah_story_card_${t.id}",
-                onClick = { onStoryClick(t) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun StyledStoryCardsList(
-    stories: List<IslamicStoryEntry>,
+private fun UnifiedStoryEntriesList(
+    entries: List<IslamicStoryEntry>,
+    readerQueue: List<ReaderPlayableItem>,
+    bannerTitleAr: String,
     tagPrefix: String,
     accentColor: Color,
     digitType: String,
+    selectedFontId: String,
+    fontFamily: FontFamily,
+    fontSizeDelta: Int,
+    activeVoiceNameAr: String,
+    activeBackgroundId: String,
+    activePlayingItemId: String?,
+    showFullscreenBanner: Boolean,
+    onToggleImage3And4: () -> Unit,
+    onLaunchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit,
+    onPlayPauseItem: (List<ReaderPlayableItem>, Int, String) -> Unit,
+    onOpenFontSheet: () -> Unit,
+    onIncreaseFont: () -> Unit,
+    onDecreaseFont: () -> Unit,
+    onOpenVoiceSheet: () -> Unit,
     onStoryClick: (IslamicStoryEntry) -> Unit
 ) {
-    if (stories.isEmpty()) {
+    if (entries.isEmpty()) {
         EmptyStoriesPlaceholder()
         return
     }
@@ -636,143 +819,23 @@ private fun StyledStoryCardsList(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 14.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        itemsIndexed(stories, key = { _, s -> s.id }) { index, story ->
-            IslamicStoryButtonCard(
-                orderNumber = index + 1,
-                title = story.titleAr,
-                badgeText = story.categoryTagAr,
-                subtitle = story.summaryAr,
+        itemsIndexed(entries, key = { _, s -> s.id }) { _, story ->
+            val isPlayingThis = activePlayingItemId == "story_${story.id}"
+
+            ScreenshotListPillRow(
+                titleAr = DigitFormatter.format(story.titleAr, digitType),
+                subtitleAr = DigitFormatter.format(
+                    story.categoryTagAr.ifBlank { story.sourceAr },
+                    digitType
+                ),
                 accentColor = accentColor,
-                digitType = digitType,
-                testTag = "${tagPrefix}_${story.id}",
-                onClick = { onStoryClick(story) }
+                isHighlighted = isPlayingThis,
+                onClick = { onStoryClick(story) },
+                modifier = Modifier.testTag("${tagPrefix}_${story.id}")
             )
-        }
-    }
-}
-
-@Composable
-private fun IslamicStoryButtonCard(
-    orderNumber: Int,
-    title: String,
-    badgeText: String,
-    subtitle: String,
-    accentColor: Color,
-    digitType: String,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.34f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .defaultMinSize(minHeight = 76.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Left Open-Reader Circular Button
-                Box(
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "فتح $title",
-                        tint = accentColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                // Title, Category Badge, and Preview Subtitle
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (badgeText.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = accentColor.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = DigitFormatter.format(badgeText, digitType),
-                                color = accentColor,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = DigitFormatter.format(title, digitType),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End,
-                        lineHeight = 22.sp
-                    )
-
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = DigitFormatter.format(subtitle, digitType),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.5.sp,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // Right Numbered Medallion
-                Box(
-                    modifier = Modifier
-                        .padding(end = 10.dp)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = DigitFormatter.format(orderNumber.toString().padStart(2, '0'), digitType),
-                        color = accentColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                // Right Gradient Accent Strip
-                Box(
-                    modifier = Modifier
-                        .width(6.dp)
-                        .fillMaxHeight()
-                        .background(
-                            Brush.verticalGradient(listOf(accentColor, GoldAccent))
-                        )
-                )
-            }
         }
     }
 }

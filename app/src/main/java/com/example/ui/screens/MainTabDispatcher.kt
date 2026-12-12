@@ -65,6 +65,7 @@ fun MainTabDispatcher(
             val salawatCustomText by appPreferences.salawatCustomText.collectAsStateWithLifecycle()
             val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
             val isAdhanReminderPlaying by smartVoiceManager.isAdhanReminderPlaying.collectAsStateWithLifecycle()
+            val isAthkarAlertPlaying by smartVoiceManager.isAthkarAlertPlaying.collectAsStateWithLifecycle()
             var postPrayerDismissed by remember { mutableStateOf(false) }
 
             val currentWallpaper = remember(bgTheme, wallpapersList) {
@@ -104,7 +105,7 @@ fun MainTabDispatcher(
                             url = adhan.audioUrl,
                             title = adhan.nameAr,
                             subtitle = "أذان بصوت ندي",
-                            onFallback = { smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer") }
+                            onFallback = { smartVoiceManager.playAdhanReminderSound("raw_adhan_complete") }
                         )
                     }
                     onNavigateSubScreen(SubScreen.UNIFIED_ADHAN_REMINDER)
@@ -125,7 +126,10 @@ fun MainTabDispatcher(
                     onNavigateSubScreen(SubScreen.ATHKAR_DUAS)
                 },
                 onPlayPrePrayerVoice = { smartVoiceManager.playPrePrayerReminder(prePrayerSoundType) },
-                onPlaySalawatVoice = { smartVoiceManager.playSalawatReminder(salawatSoundType) },
+                onPlaySalawatVoice = {
+                    val customUrl = adhanAudiosList.find { it.id == salawatSoundType }?.audioUrl?.takeIf { salawatSoundType.startsWith("custom_snd_") }
+                    smartVoiceManager.playSalawatReminder(salawatSoundType, customUrl)
+                },
                 onDismissSalawatAlert = { salawatReminderManager.dismissAlert() },
                 onOpenUnifiedProphetsTawbah = { tab ->
                     onUpdateInitialStoriesTab(tab)
@@ -153,10 +157,14 @@ fun MainTabDispatcher(
                 editableAppTexts = editableAppTexts,
                 salawatCustomText = salawatCustomText,
                 isAdhanReminderPlaying = isAdhanReminderPlaying,
+                isAthkarAlertPlaying = isAthkarAlertPlaying,
                 onStopAdhanReminder = {
                     smartVoiceManager.stopAdhanReminderSound()
+                    smartVoiceManager.stopAthkarAlertSound()
                     audioPlayerManager.stopAudio()
                     managers.prayerNotificationManager.cancelAdhanReminderNotification()
+                    managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
+                    managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
                 },
                 modifier = modifier
             )
@@ -217,8 +225,14 @@ fun MainTabDispatcher(
             val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
             val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
             val wakeupAthkarCustomText by appPreferences.wakeupAthkarCustomText.collectAsStateWithLifecycle()
+            val wakeupAthkarSoundEnabled by appPreferences.wakeupAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val wakeupAthkarSound by appPreferences.wakeupAthkarSound.collectAsStateWithLifecycle()
+            val sleepAthkarSoundEnabled by appPreferences.sleepAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val sleepAthkarSound by appPreferences.sleepAthkarSound.collectAsStateWithLifecycle()
             val isAdhanReminderPlaying by smartVoiceManager.isAdhanReminderPlaying.collectAsStateWithLifecycle()
             val activeAdhanReminderSoundId by smartVoiceManager.activeAdhanReminderSoundId.collectAsStateWithLifecycle()
+            val isAthkarAlertPlaying by smartVoiceManager.isAthkarAlertPlaying.collectAsStateWithLifecycle()
+            val activeAthkarAlertSoundId by smartVoiceManager.activeAthkarAlertSoundId.collectAsStateWithLifecycle()
 
             UnifiedAdhanReminderScreen(
                 prayerTimes = prayerTimes,
@@ -233,7 +247,7 @@ fun MainTabDispatcher(
                             url = adhan.audioUrl,
                             title = adhan.nameAr,
                             subtitle = "النداء للصلاة",
-                            onFallback = { smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer") }
+                            onFallback = { smartVoiceManager.playAdhanReminderSound("raw_adhan_complete") }
                         )
                     }
                 },
@@ -245,7 +259,7 @@ fun MainTabDispatcher(
                             url = url,
                             title = name,
                             subtitle = "استماع للتنبيه الصوتي",
-                            onFallback = { smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer") }
+                            onFallback = { smartVoiceManager.playAdhanReminderSound("raw_adhan_fajr_afasy") }
                         )
                     }
                 },
@@ -316,7 +330,10 @@ fun MainTabDispatcher(
                     appPreferences.setSalawatInterval(mins)
                     appPreferences.setSalawatSoundType(sound)
                 },
-                onPlaySalawatTest = { smartVoiceManager.playSalawatReminder(it) },
+                onPlaySalawatTest = { soundId ->
+                    val customUrl = adhanAudiosList.find { it.id == soundId }?.audioUrl?.takeIf { soundId.startsWith("custom_snd_") }
+                    smartVoiceManager.playSalawatReminder(soundId, customUrl)
+                },
                 prayerOffsets = prayerOffsets,
                 onSetOffset = { type, off -> appPreferences.setPrayerOffset(type, off) },
                 onResetOffsets = {
@@ -325,9 +342,16 @@ fun MainTabDispatcher(
                 onAddSound = { name, desc, url, cat ->
                     customContentManager.addCustomSound(name, desc, url, cat)
                 },
+                onAddCustomSalawatSound = { name, desc, url ->
+                    customContentManager.addCustomSoundAndReturn(name, desc, url, "salawat").id
+                },
+                onUpdateSound = { id, name, desc, url, cat ->
+                    customContentManager.updateSound(id, name, desc, url, cat)
+                },
                 onDeleteSound = { id ->
                     customContentManager.deleteSound(id)
                 },
+                onStopSalawatTest = { smartVoiceManager.stop() },
                 onOpenCreatorStudio = { if (isDeveloperUnlocked) onNavigateSubScreen(SubScreen.CREATOR_STUDIO) },
                 isDeveloperUnlocked = isDeveloperUnlocked,
                 onSendCenterNotification = triggerCenterNotification,
@@ -383,6 +407,38 @@ fun MainTabDispatcher(
                 onUpdateWakeupAthkar = { en, time -> appPreferences.setWakeupAthkarSettings(en, time) },
                 wakeupAthkarCustomText = wakeupAthkarCustomText,
                 onUpdateWakeupAthkarCustomText = { appPreferences.setWakeupAthkarCustomText(it) },
+                wakeupAthkarSoundEnabled = wakeupAthkarSoundEnabled,
+                onToggleWakeupAthkarSound = {
+                    appPreferences.setWakeupAthkarSoundEnabled(it)
+                    if (!it) {
+                        smartVoiceManager.stopAthkarAlertSound()
+                        managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
+                    }
+                },
+                wakeupAthkarSoundId = wakeupAthkarSound,
+                onUpdateWakeupAthkarSound = { appPreferences.setWakeupAthkarSound(it) },
+                sleepAthkarSoundEnabled = sleepAthkarSoundEnabled,
+                onToggleSleepAthkarSound = {
+                    appPreferences.setSleepAthkarSoundEnabled(it)
+                    if (!it) {
+                        smartVoiceManager.stopAthkarAlertSound()
+                        managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
+                    }
+                },
+                sleepAthkarSoundId = sleepAthkarSound,
+                onUpdateSleepAthkarSound = { appPreferences.setSleepAthkarSound(it) },
+                isAthkarAlertPlaying = isAthkarAlertPlaying,
+                activeAthkarAlertSoundId = activeAthkarAlertSoundId,
+                onPlayAthkarAlertTest = { soundId ->
+                    val customAudio = adhanAudiosList.find { it.id == soundId }
+                    val customUrl = customAudio?.audioUrl?.takeIf { soundId.startsWith("custom_snd_") }
+                    smartVoiceManager.playAthkarAlertSound(soundId, customUrl)
+                },
+                onStopAthkarAlert = {
+                    smartVoiceManager.stopAthkarAlertSound()
+                    managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
+                    managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
+                },
                 headerTitle = editableAppTexts.adhanHeaderTitle,
                 onBack = { onNavigateTab(AppTab.HOME) },
                 modifier = modifier
@@ -401,6 +457,16 @@ fun MainTabDispatcher(
                 onBack = { onNavigateTab(AppTab.HOME) },
                 onOpenDrawer = onOpenDrawer,
                 onOpenCitySelector = onOpenCitySelector,
+                onStartCompass = {
+                    compassSensorManager.startListening()
+                    if (com.example.data.services.LocationHelper.hasLocationPermission(context) &&
+                        com.example.data.services.LocationHelper.isLocationServiceEnabled(context) &&
+                        appPreferences.autoGpsLocation.value &&
+                        !isGpsDetecting
+                    ) {
+                        onDetectGpsLocation()
+                    }
+                },
                 modifier = modifier
             )
         }
@@ -426,8 +492,7 @@ fun MainTabDispatcher(
             val activeRiwayahQaris = remember(selectedRiwayahId, managedQaris) {
                 val filtered = managedQaris.filter { q ->
                     q.riwayahId.equals(selectedRiwayahId, ignoreCase = true) ||
-                        q.riwayahId.equals("all", ignoreCase = true) ||
-                        (selectedRiwayahId.equals("hafs", ignoreCase = true) && q.id == "abdelaziz_suhaim")
+                        q.riwayahId.equals("all", ignoreCase = true)
                 }
                 filtered.ifEmpty { managedQaris.ifEmpty { repository.getQaris() } }
             }
@@ -501,13 +566,15 @@ fun MainTabDispatcher(
                 quranReaderMode = quranReaderMode,
                 onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
                 hadiths = repository.getSunnahHadiths(),
-                onSpeakHadith = { smartVoiceManager.speakDhikr(it) },
+                onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
                 allQaris = managedQaris,
                 onOpenDrawer = onOpenDrawer,
                 onBack = null,
                 onSearchAyahs = { query -> repository.searchAyahsAcrossQuran(query) },
+                appPreferences = appPreferences,
+                readerController = managers.backgroundReaderController,
                 modifier = modifier
             )
         }
@@ -531,7 +598,7 @@ fun MainTabDispatcher(
                 lastGuideType = lastGuideType,
                 onMarkHajjStepRead = { appPreferences.markHajjStepRead(it) },
                 onMarkUmrahStepRead = { appPreferences.markUmrahStepRead(it) },
-                onSpeakDhikr = { smartVoiceManager.speakDhikr(it) },
+                onSpeakDhikr = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onBack = { onNavigateTab(AppTab.HOME) },
                 appPreferences = appPreferences,
@@ -578,10 +645,16 @@ fun MainTabDispatcher(
             val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
             val temperatureOffsetC by appPreferences.temperatureOffsetC.collectAsStateWithLifecycle()
             val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
+            val quranFontSize by appPreferences.quranFontSize.collectAsStateWithLifecycle()
+            val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
                 initialTab = settingsInitialTab,
+                quranFontSize = quranFontSize,
+                onUpdateQuranFontSize = { appPreferences.setQuranFontSize(it) },
+                readerFontId = readerFontId,
+                onSelectReaderFontId = { appPreferences.setReaderFontFamily(it) },
                 autoGpsLocation = autoGpsLocation,
                 onToggleAutoGpsLocation = { appPreferences.setAutoGpsLocation(it) },
                 calculationMethod = calcMethod,
@@ -655,6 +728,7 @@ fun MainTabDispatcher(
                 onDeleteWallpaper = { id -> customContentManager.deleteWallpaper(id) },
                 onResetWallpapers = { customContentManager.resetWallpapers() },
                 onAddSound = { name, desc, url, cat -> customContentManager.addCustomSound(name, desc, url, cat) },
+                onUpdateSound = { id, name, desc, url, cat -> customContentManager.updateSound(id, name, desc, url, cat) },
                 onDeleteSound = { id -> customContentManager.deleteSound(id) },
                 onResetSounds = { customContentManager.resetSounds() },
                 onAddTawbahStory = { t, p, d, s, m -> customContentManager.addCustomTawbahStory(t, p, d, s, m) },
@@ -666,7 +740,20 @@ fun MainTabDispatcher(
                 onAddQA = { q, a, c, e -> customContentManager.addCustomQA(q, a, c, e) },
                 onDeleteQA = { id -> customContentManager.deleteQA(id) },
                 onResetQAs = { customContentManager.resetQAs() },
-                onPlayTestAudio = { url, title -> audioPlayerManager.playAudio(url, title, "تجربة صوتية") },
+                onPlayTestAudio = { url, title ->
+                    if (url.startsWith("raw_") || url == "vibrate_only" || adhanAudiosList.any { it.id == url }) {
+                        val customUrl = adhanAudiosList.find { it.id == url }?.audioUrl?.takeIf {
+                            url.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                        }
+                        smartVoiceManager.playSalawatReminder(url, customUrl)
+                    } else {
+                        audioPlayerManager.playAudio(url, title, "تجربة صوتية")
+                    }
+                },
+                onStopTestAudio = {
+                    smartVoiceManager.stop()
+                    audioPlayerManager.stopAudio()
+                },
                 onOpenPrayerAdjustments = { onNavigateSubScreen(SubScreen.PRAYER_ADJUSTMENT) },
                 onOpenAthkarDuas = { cat ->
                     onUpdateInitialAthkarCat(cat)

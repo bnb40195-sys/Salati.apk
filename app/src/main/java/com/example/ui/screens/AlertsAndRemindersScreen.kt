@@ -85,7 +85,7 @@ fun AlertsAndRemindersScreen(
     var editingOccasion by remember { mutableStateOf<SpecialOccasionAlarm?>(null) }
 
     var soundPickerTitle by remember { mutableStateOf<String?>(null) }
-    var soundPickerCurrentId by remember { mutableStateOf("adhan_reminder_takbeer") }
+    var soundPickerCurrentId by remember { mutableStateOf("raw_adhan_fajr_afasy") }
     var soundPickerCallback by remember { mutableStateOf<(String, String) -> Unit>({ _, _ -> }) }
 
     Box(
@@ -192,8 +192,8 @@ fun AlertsAndRemindersScreen(
                                 dateDescAr = "",
                                 badgeAr = "مناسبة",
                                 time = "06:00",
-                                soundId = "adhan_reminder_makkah",
-                                soundName = AlertSoundsCatalog.resolveSoundName("adhan_reminder_makkah", adhanAudiosList),
+                                soundId = "raw_adhan_complete",
+                                soundName = AlertSoundsCatalog.resolveSoundName("raw_adhan_complete", adhanAudiosList),
                                 isEnabled = true
                             )
                         },

@@ -21,8 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppPreferences
 import com.example.data.models.GeneralQA
 import com.example.data.models.IslamicQA
+import com.example.data.models.ReaderFontsCatalog
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -31,6 +36,7 @@ fun UnifiedQuestionsScreen(
     religiousQAs: List<IslamicQA>,
     generalQAs: List<GeneralQA>,
     initialTab: Int = 0,
+    appPreferences: AppPreferences? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -41,6 +47,19 @@ fun UnifiedQuestionsScreen(
     var selectedReligiousCategory by remember { mutableStateOf("الكل") }
     var selectedGeneralCategory by remember { mutableStateOf("الكل") }
     var revealAllAnswers by remember { mutableStateOf(false) }
+
+    var showFontSheet by remember { mutableStateOf(false) }
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    var localFontDelta by remember { mutableIntStateOf(0) }
+    val prefFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val selectedFontId = if (appPreferences != null) prefFontId else localFontId
+    val fontSizeDelta = if (appPreferences != null) prefFontDelta else localFontDelta
+    val readerFontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
 
     // Dialog state for random quiz test
     var showRandomDialog by remember { mutableStateOf(false) }
@@ -259,6 +278,23 @@ fun UnifiedQuestionsScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ReaderFontAndZoomToolbar(
+                    selectedFontId = selectedFontId,
+                    fontSizeDelta = fontSizeDelta,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
+                        else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+                    },
+                    onDecreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
+                        else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+                    },
+                    onOpenVoiceSheet = null
+                )
             }
         }
 
@@ -312,10 +348,11 @@ fun UnifiedQuestionsScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "س: ${qa.questionAr}",
-                                fontSize = 15.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (15 + fontSizeDelta).coerceIn(12, 26).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 22.sp
+                                lineHeight = (22 + fontSizeDelta).coerceIn(18, 36).sp
                             )
 
                             AnimatedVisibility(visible = actuallyRevealed) {
@@ -325,10 +362,11 @@ fun UnifiedQuestionsScreen(
 
                                     Text(
                                         text = "ج: ${qa.answerAr}",
-                                        fontSize = 14.sp,
+                                        fontFamily = readerFontFamily,
+                                        fontSize = (14 + fontSizeDelta).coerceIn(11, 25).sp,
                                         color = EmeraldLight,
                                         fontWeight = FontWeight.Medium,
-                                        lineHeight = 22.sp
+                                        lineHeight = (22 + fontSizeDelta).coerceIn(18, 36).sp
                                     )
 
                                     if (qa.evidenceAr.isNotBlank()) {
@@ -348,7 +386,9 @@ fun UnifiedQuestionsScreen(
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                     text = qa.evidenceAr,
-                                                    fontSize = 12.sp,
+                                                    fontFamily = readerFontFamily,
+                                                    fontSize = (12 + (fontSizeDelta / 2)).coerceIn(10, 20).sp,
+                                                    lineHeight = (19 + (fontSizeDelta / 2)).coerceIn(16, 30).sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
@@ -418,17 +458,19 @@ fun UnifiedQuestionsScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "س: ${gqa.questionAr}",
-                                fontSize = 15.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (15 + fontSizeDelta).coerceIn(12, 26).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 22.sp
+                                lineHeight = (22 + fontSizeDelta).coerceIn(18, 36).sp
                             )
 
                             if (gqa.hintAr.isNotBlank() && !actuallyRevealed) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "تلميح: ${gqa.hintAr}",
-                                    fontSize = 11.sp,
+                                    fontFamily = readerFontFamily,
+                                    fontSize = (11 + (fontSizeDelta / 2)).coerceIn(10, 18).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -440,10 +482,11 @@ fun UnifiedQuestionsScreen(
 
                                     Text(
                                         text = "الجواب: ${gqa.answerAr}",
-                                        fontSize = 14.sp,
+                                        fontFamily = readerFontFamily,
+                                        fontSize = (14 + fontSizeDelta).coerceIn(11, 25).sp,
                                         color = EmeraldLight,
                                         fontWeight = FontWeight.Bold,
-                                        lineHeight = 22.sp
+                                        lineHeight = (22 + fontSizeDelta).coerceIn(18, 36).sp
                                     )
                                 }
                             }
@@ -480,15 +523,17 @@ fun UnifiedQuestionsScreen(
                     if (q is IslamicQA) {
                         Text(
                             text = q.questionAr,
-                            fontSize = 15.sp,
+                            fontFamily = readerFontFamily,
+                            fontSize = (15 + fontSizeDelta).coerceIn(12, 24).sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 22.sp
+                            lineHeight = (22 + fontSizeDelta).coerceIn(18, 34).sp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         if (isRandomAnswerRevealed) {
                             Text(
                                 text = "الجواب: ${q.answerAr}",
-                                fontSize = 14.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (14 + fontSizeDelta).coerceIn(11, 23).sp,
                                 color = EmeraldLight,
                                 fontWeight = FontWeight.Bold
                             )
@@ -496,7 +541,8 @@ fun UnifiedQuestionsScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "الدليل: ${q.evidenceAr}",
-                                    fontSize = 12.sp,
+                                    fontFamily = readerFontFamily,
+                                    fontSize = (12 + (fontSizeDelta / 2)).coerceIn(10, 19).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -510,15 +556,17 @@ fun UnifiedQuestionsScreen(
                     } else if (q is GeneralQA) {
                         Text(
                             text = q.questionAr,
-                            fontSize = 15.sp,
+                            fontFamily = readerFontFamily,
+                            fontSize = (15 + fontSizeDelta).coerceIn(12, 24).sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 22.sp
+                            lineHeight = (22 + fontSizeDelta).coerceIn(18, 34).sp
                         )
                         if (q.hintAr.isNotBlank() && !isRandomAnswerRevealed) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "تلميح: ${q.hintAr}",
-                                fontSize = 12.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (12 + (fontSizeDelta / 2)).coerceIn(10, 19).sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -526,7 +574,8 @@ fun UnifiedQuestionsScreen(
                         if (isRandomAnswerRevealed) {
                             Text(
                                 text = "الجواب: ${q.answerAr}",
-                                fontSize = 14.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (14 + fontSizeDelta).coerceIn(11, 23).sp,
                                 color = EmeraldLight,
                                 fontWeight = FontWeight.Bold
                             )
@@ -557,6 +606,17 @@ fun UnifiedQuestionsScreen(
                     Text("إغلاق")
                 }
             }
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = selectedFontId,
+            onSelectFont = { fontId ->
+                if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                else localFontId = fontId
+            },
+            onDismiss = { showFontSheet = false }
         )
     }
 }

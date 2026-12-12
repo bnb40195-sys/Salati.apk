@@ -45,10 +45,16 @@ fun QiblaScreen(
     onBack: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenCitySelector: () -> Unit = {},
+    onStartCompass: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
+
+    DisposableEffect(Unit) {
+        onStartCompass()
+        onDispose { }
+    }
 
     // Calculate Qibla bearing and distance for the selected city (100% offline geodesic formula)
     val qiblaBearing = remember(selectedCity) {
@@ -111,7 +117,9 @@ fun QiblaScreen(
                 ) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("qibla_back_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("qibla_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -122,7 +130,9 @@ fun QiblaScreen(
 
                     IconButton(
                         onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("qibla_menu_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("qibla_menu_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Menu,
@@ -171,6 +181,37 @@ fun QiblaScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSensorAvailable) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                } else {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                },
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .testTag("qibla_auto_status_badge")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSensorAvailable) Icons.Filled.Explore else Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = if (isSensorAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (isSensorAvailable) "البوصلة نشطة تلقائياً" else "حساس البوصلة غير متوفر في الجهاز",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSensorAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
 
         // Live Compass Dial Canvas

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,11 +36,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.models.Ayah
 import com.example.data.models.Qari
 import com.example.data.models.QuranRiwayah
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
+import com.example.ui.components.FontSelectorBottomSheet
 import com.example.ui.components.LocalOfflineAudioCacheManager
 import com.example.ui.components.LocalResolveQariSurahUrl
+import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.theme.EmeraldBorderDark
 import com.example.ui.theme.EmeraldCardDark
 import com.example.ui.theme.EmeraldDeepDark
@@ -61,6 +65,9 @@ fun MushafReadingView(
     selectedQari: Qari,
     playbackState: PlaybackState,
     currentFontSize: Int,
+    selectedFontId: String = ReaderFontsCatalog.DEFAULT_FONT_ID,
+    readerFontFamily: FontFamily = FontFamily.Default,
+    onSelectFontId: (String) -> Unit = {},
     digitType: String = "western",
     bookmarkSurahNumber: Int,
     bookmarkAyahNumber: Int,
@@ -80,6 +87,7 @@ fun MushafReadingView(
     // Lightbulb toggle: Rich Islamic Emerald & Gold Night Mushaf (default) vs Warm Parchment Paper Mushaf
     var isLightReadingMode by remember { mutableStateOf(false) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
+    var showFontSheet by remember { mutableStateOf(false) }
 
     val offlineCacheManager = LocalOfflineAudioCacheManager.current
     val resolveQariSurahUrl = LocalResolveQariSurahUrl.current
@@ -203,152 +211,98 @@ fun MushafReadingView(
                 }
             }
 
-            // 2. Clean Action Toolbar: Font Zoom (- / Size / +) | Audio Play + Qari | Lightbulb | Bookmark
-            //    (Tafsir completely removed per user request)
-            Row(
+            // 2. Clean Action Toolbar: Image-1 [A-][A+][Tt نوع الخط] + Lightbulb + Switch + Bookmark
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Font Size Control Capsule: [ + | 22 | - ]
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = controlBgColor,
-                    border = BorderStroke(1.dp, cardInnerBorderColor)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isLightReadingMode) Color(0xFF8C6621) else GoldAccent,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .testTag("mushaf_zoom_in_button")
-                                .clickable { onIncreaseFontSize() }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = "تكبير النص",
-                                    tint = if (isLightReadingMode) Color.White else Color.Black,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = DigitFormatter.format(currentFontSize, digitType),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = controlTextColor,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
-
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isLightReadingMode) Color(0xFFD5C4A1) else EmeraldBorderDark,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .testTag("mushaf_zoom_out_button")
-                                .clickable { onDecreaseFontSize() }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Remove,
-                                    contentDescription = "تصغير النص",
-                                    tint = controlTextColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Light/Dark Mode Toggle + Switch to Option 2 + Bookmark Icon
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (onSwitchToContinuousMushaf != null) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = controlBgColor,
-                            border = BorderStroke(1.dp, cardOuterBorderColor),
-                            modifier = Modifier
-                                .height(36.dp)
-                                .testTag("switch_to_mushaf_mode_btn")
-                                .clickable { onSwitchToContinuousMushaf() }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        if (onSwitchToContinuousMushaf != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = controlBgColor,
+                                border = BorderStroke(1.dp, cardOuterBorderColor),
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("switch_to_mushaf_mode_btn")
+                                    .clickable { onSwitchToContinuousMushaf() }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.MenuBook,
-                                    contentDescription = "عرض المصحف المتصل",
-                                    tint = GoldAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "مصحف متصل",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = controlTextColor
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = controlBgColor,
-                        border = BorderStroke(1.dp, cardInnerBorderColor),
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable { isLightReadingMode = !isLightReadingMode }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isLightReadingMode) Icons.Filled.Lightbulb else Icons.Outlined.Lightbulb,
-                                contentDescription = "تبديل وضع القراءة",
-                                tint = if (isLightReadingMode) Color(0xFF9E7422) else GoldAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    val isSurahBookmarked = bookmarkSurahNumber == surah.number
-                    Surface(
-                        shape = CircleShape,
-                        color = controlBgColor,
-                        border = BorderStroke(1.dp, if (isSurahBookmarked) cardOuterBorderColor else cardInnerBorderColor),
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable {
-                                val firstVisibleIndex = listState.firstVisibleItemIndex.coerceIn(0, (loadedAyahs.size - 1).coerceAtLeast(0))
-                                val targetAyah = loadedAyahs.getOrNull(firstVisibleIndex) ?: loadedAyahs.firstOrNull()
-                                if (targetAyah != null) {
-                                    onSaveBookmarkAtAyah(targetAyah)
-                                    feedbackBanner = DigitFormatter.format("تم حفظ فاصل القراءة عند سورة ${surah.nameAr} - آية ${targetAyah.numberInSurah}", digitType)
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = "عرض المصحف المتصل",
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isSurahBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
-                                contentDescription = "حفظ علامة التوقف",
-                                tint = if (isSurahBookmarked) GoldAccent else controlTextColor,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = controlBgColor,
+                            border = BorderStroke(1.dp, cardInnerBorderColor),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clickable { isLightReadingMode = !isLightReadingMode }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isLightReadingMode) Icons.Filled.Lightbulb else Icons.Outlined.Lightbulb,
+                                    contentDescription = "تبديل وضع القراءة",
+                                    tint = if (isLightReadingMode) Color(0xFF9E7422) else GoldAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        val isSurahBookmarked = bookmarkSurahNumber == surah.number
+                        Surface(
+                            shape = CircleShape,
+                            color = controlBgColor,
+                            border = BorderStroke(1.dp, if (isSurahBookmarked) cardOuterBorderColor else cardInnerBorderColor),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clickable {
+                                    val firstVisibleIndex = listState.firstVisibleItemIndex.coerceIn(0, (loadedAyahs.size - 1).coerceAtLeast(0))
+                                    val targetAyah = loadedAyahs.getOrNull(firstVisibleIndex) ?: loadedAyahs.firstOrNull()
+                                    if (targetAyah != null) {
+                                        onSaveBookmarkAtAyah(targetAyah)
+                                        feedbackBanner = DigitFormatter.format("تم حفظ فاصل القراءة عند سورة ${surah.nameAr} - آية ${targetAyah.numberInSurah}", digitType)
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isSurahBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
+                                    contentDescription = "حفظ علامة التوقف",
+                                    tint = if (isSurahBookmarked) GoldAccent else controlTextColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
+
+                ReaderFontAndZoomToolbar(
+                    selectedFontId = selectedFontId,
+                    fontSizeDelta = currentFontSize - 22,
+                    fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = onIncreaseFontSize,
+                    onDecreaseFont = onDecreaseFontSize,
+                    onOpenVoiceSheet = null
+                )
             }
 
             // Optional Bookmark Saved Feedback Banner
@@ -427,6 +381,7 @@ fun MushafReadingView(
                                 ) {
                                     Text(
                                         text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                        fontFamily = readerFontFamily,
                                         fontSize = (currentFontSize + 2).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isLightReadingMode) Color(0xFF6B4C12) else GoldAccent,
@@ -462,6 +417,7 @@ fun MushafReadingView(
                                 ) {
                                     Text(
                                         text = ayah.textAr,
+                                        fontFamily = readerFontFamily,
                                         fontSize = currentFontSize.sp,
                                         fontWeight = FontWeight.Medium,
                                         lineHeight = (currentFontSize * 1.8).sp,
@@ -519,6 +475,14 @@ fun MushafReadingView(
                 }
             }
         }
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = selectedFontId,
+            onSelectFont = { onSelectFontId(it) },
+            onDismiss = { showFontSheet = false }
+        )
     }
 }
 

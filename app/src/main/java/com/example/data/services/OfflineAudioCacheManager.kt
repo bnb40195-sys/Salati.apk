@@ -169,7 +169,7 @@ class OfflineAudioCacheManager(private val context: Context) {
         knownAdhans: List<AdhanAudioModel> = emptyList()
     ): String {
         val trimmed = url.trim()
-        if (trimmed.startsWith("/") || trimmed.startsWith("file://") || trimmed.startsWith("content://")) {
+        if (trimmed.startsWith("/") || trimmed.startsWith("file://") || trimmed.startsWith("content://") || trimmed.startsWith("android.resource://")) {
             return trimmed
         }
 
@@ -382,6 +382,7 @@ class OfflineAudioCacheManager(private val context: Context) {
 
     fun downloadEssentialAyahsForAllVoices() {
         val targets = ReaderVoicesCatalog.voices
+            .filter { it.supportsQuran }
             .mapNotNull { v -> v.everyAyahFolder?.let { folder -> v.shortChipNameAr to folder } }
             .distinctBy { it.second }
         downloadAyahFoldersBatch(targets, label = "آيات الأذكار والرقية لجميع القراء")

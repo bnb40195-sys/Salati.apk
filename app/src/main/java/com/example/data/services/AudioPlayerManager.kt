@@ -64,7 +64,8 @@ class AudioPlayerManager(private val context: Context) {
 
             val resolvedSource = offlineCacheManager?.resolveAnyUrl(url) ?: url
             val localFile = resolveLocalFile(resolvedSource)
-            val isOfflineLocal = localFile != null
+            val isBundledResource = resolvedSource.startsWith("android.resource://")
+            val isOfflineLocal = localFile != null || isBundledResource
             val displaySubtitle = if (isOfflineLocal && !subtitle.contains("بدون نت")) {
                 if (subtitle.isBlank()) "تشغيل محلي بدون نت ✓" else "$subtitle • بدون نت ✓"
             } else {
@@ -90,7 +91,7 @@ class AudioPlayerManager(private val context: Context) {
                     FileInputStream(localFile).use { fis ->
                         setDataSource(fis.fd)
                     }
-                } else if (resolvedSource.startsWith("content://") || resolvedSource.startsWith("file://")) {
+                } else if (resolvedSource.startsWith("content://") || resolvedSource.startsWith("file://") || resolvedSource.startsWith("android.resource://")) {
                     setDataSource(context, android.net.Uri.parse(resolvedSource))
                 } else {
                     setDataSource(resolvedSource)

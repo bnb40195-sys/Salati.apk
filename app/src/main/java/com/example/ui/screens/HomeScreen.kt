@@ -99,6 +99,7 @@ fun HomeScreen(
     editableAppTexts: EditableAppTexts = EditableAppTexts(),
     salawatCustomText: String = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
     isAdhanReminderPlaying: Boolean = false,
+    isAthkarAlertPlaying: Boolean = false,
     onStopAdhanReminder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -480,7 +481,7 @@ fun HomeScreen(
             }
         }
 
-        if (isAdhanReminderPlaying) {
+        if (isAdhanReminderPlaying || isAthkarAlertPlaying) {
             item {
                 Card(
                     modifier = Modifier
@@ -507,18 +508,19 @@ fun HomeScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.NotificationsActive,
-                                contentDescription = "تذكير الأذان",
+                                contentDescription = "تنبيه صوتي نشط",
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Column {
                                 Text(
-                                    text = "تذكير الأذان يعمل الآن",
+                                    text = if (isAthkarAlertPlaying && !isAdhanReminderPlaying) "إشعار الأذكار الصوتي يعمل الآن"
+                                    else "تذكير الأذان يعمل الآن",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "استعد للصلاة — اضغط إيقاف لإنهاء الصوت",
+                                    text = "اضغط إيقاف لإنهاء الصوت فوراً",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

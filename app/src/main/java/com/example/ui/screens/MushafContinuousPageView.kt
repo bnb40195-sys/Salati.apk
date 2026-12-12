@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -32,9 +33,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.models.Ayah
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
-import com.example.ui.theme.EmeraldDeepDark
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.theme.GoldAccent
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +49,9 @@ fun MushafContinuousPageView(
     isLoadingAyahs: Boolean,
     onLoadNextSurahAyahs: suspend (Int) -> List<Ayah>,
     currentFontSize: Int,
+    selectedFontId: String = ReaderFontsCatalog.DEFAULT_FONT_ID,
+    readerFontFamily: FontFamily = FontFamily.Default,
+    onSelectFontId: (String) -> Unit = {},
     digitType: String = "western",
     listState: LazyListState,
     onBack: () -> Unit,
@@ -57,6 +63,7 @@ fun MushafContinuousPageView(
     modifier: Modifier = Modifier
 ) {
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
     var isLightPaper by remember { mutableStateOf(false) }
 
     val nextSurah = remember(surah.number, allSurahs) {
@@ -131,6 +138,17 @@ fun MushafContinuousPageView(
                 }
             }
 
+            ReaderFontAndZoomToolbar(
+                selectedFontId = selectedFontId,
+                fontSizeDelta = currentFontSize - 22,
+                fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
+                onOpenFontSheet = { showFontSheet = true },
+                onIncreaseFont = onIncreaseFontSize,
+                onDecreaseFont = onDecreaseFontSize,
+                onOpenVoiceSheet = null,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            )
+
             if (isLoadingAyahs) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = gold)
@@ -158,6 +176,7 @@ fun MushafContinuousPageView(
                             Text(
                                 text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
                                 color = primaryText,
+                                fontFamily = readerFontFamily,
                                 fontSize = (currentFontSize + 2).sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -171,6 +190,7 @@ fun MushafContinuousPageView(
                         ContinuousFlowingQuranText(
                             ayahs = loadedAyahs,
                             fontSizeSp = currentFontSize,
+                            fontFamily = readerFontFamily,
                             digitType = digitType,
                             textColor = primaryText,
                             goldColor = gold,
@@ -195,6 +215,7 @@ fun MushafContinuousPageView(
                                 Text(
                                     text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
                                     color = primaryText,
+                                    fontFamily = readerFontFamily,
                                     fontSize = (currentFontSize + 2).sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
@@ -207,6 +228,7 @@ fun MushafContinuousPageView(
                             ContinuousFlowingQuranText(
                                 ayahs = previewAyahs,
                                 fontSizeSp = currentFontSize,
+                                fontFamily = readerFontFamily,
                                 digitType = digitType,
                                 textColor = primaryText,
                                 goldColor = gold,
@@ -301,6 +323,14 @@ fun MushafContinuousPageView(
             }
         }
     }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = selectedFontId,
+            onSelectFont = { onSelectFontId(it) },
+            onDismiss = { showFontSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -339,6 +369,7 @@ private fun ContinuousSurahBanner(
 private fun ContinuousFlowingQuranText(
     ayahs: List<Ayah>,
     fontSizeSp: Int,
+    fontFamily: FontFamily,
     digitType: String,
     textColor: Color,
     goldColor: Color,
@@ -369,6 +400,7 @@ private fun ContinuousFlowingQuranText(
     Text(
         text = annotated,
         color = textColor,
+        fontFamily = fontFamily,
         fontSize = fontSizeSp.sp,
         lineHeight = (fontSizeSp * 1.9f).sp,
         textAlign = if (centered) TextAlign.Center else TextAlign.Justify,

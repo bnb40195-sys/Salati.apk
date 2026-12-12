@@ -2,13 +2,18 @@ package com.example
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -95,6 +100,12 @@ class MainActivity : ComponentActivity() {
             audioPlayerManager.stopAudio()
             prayerNotificationManager.cancelAdhanReminderNotification()
         }
+        AdhanReminderStopReceiver.onAthkarStopRequested = {
+            smartVoiceManager.stopAthkarAlertSound()
+            audioPlayerManager.stopAudio()
+            prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
+            prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
+        }
 
         val managers = AppManagers(
             appPreferences = appPreferences,
@@ -123,6 +134,7 @@ class MainActivity : ComponentActivity() {
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             val prePrayerMinsBefore by appPreferences.prePrayerMinutesBefore.collectAsStateWithLifecycle()
             val isAccountAuthenticated by appPreferences.isAccountAuthenticated.collectAsStateWithLifecycle()
+            val loginLocationNotifGateCompleted by appPreferences.loginLocationNotifGateCompleted.collectAsStateWithLifecycle()
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
             val salawatInterval by appPreferences.salawatIntervalMinutes.collectAsStateWithLifecycle()
             val salawatSoundType by appPreferences.salawatSoundType.collectAsStateWithLifecycle()
@@ -137,17 +149,26 @@ class MainActivity : ComponentActivity() {
             val morningAthkarReminder by appPreferences.morningAthkarReminder.collectAsStateWithLifecycle()
             val morningAthkarTime by appPreferences.morningAthkarTime.collectAsStateWithLifecycle()
             val morningAthkarCustomText by appPreferences.morningAthkarCustomText.collectAsStateWithLifecycle()
+            val morningAthkarSoundEnabled by appPreferences.morningAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val morningAthkarSound by appPreferences.morningAthkarSound.collectAsStateWithLifecycle()
             val eveningAthkarReminder by appPreferences.eveningAthkarReminder.collectAsStateWithLifecycle()
             val eveningAthkarTime by appPreferences.eveningAthkarTime.collectAsStateWithLifecycle()
             val eveningAthkarCustomText by appPreferences.eveningAthkarCustomText.collectAsStateWithLifecycle()
+            val eveningAthkarSoundEnabled by appPreferences.eveningAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val eveningAthkarSound by appPreferences.eveningAthkarSound.collectAsStateWithLifecycle()
             val wakeupAthkarReminder by appPreferences.wakeupAthkarReminder.collectAsStateWithLifecycle()
             val wakeupAthkarTime by appPreferences.wakeupAthkarTime.collectAsStateWithLifecycle()
             val wakeupAthkarCustomText by appPreferences.wakeupAthkarCustomText.collectAsStateWithLifecycle()
+            val wakeupAthkarSoundEnabled by appPreferences.wakeupAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val wakeupAthkarSound by appPreferences.wakeupAthkarSound.collectAsStateWithLifecycle()
             val sleepAthkarReminder by appPreferences.sleepAthkarReminder.collectAsStateWithLifecycle()
             val sleepAthkarTime by appPreferences.sleepAthkarTime.collectAsStateWithLifecycle()
             val sleepAthkarCustomText by appPreferences.sleepAthkarCustomText.collectAsStateWithLifecycle()
+            val sleepAthkarSoundEnabled by appPreferences.sleepAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val sleepAthkarSound by appPreferences.sleepAthkarSound.collectAsStateWithLifecycle()
             val specialOccasions by appPreferences.specialOccasions.collectAsStateWithLifecycle()
             val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
+            val creatorPhoneReminders by customContentManager.creatorReminders.collectAsStateWithLifecycle()
             val adhanReminderSoundEnabled by appPreferences.adhanReminderSoundEnabled.collectAsStateWithLifecycle()
             val adhanReminderSoundId by appPreferences.adhanReminderSoundId.collectAsStateWithLifecycle()
 
@@ -174,6 +195,24 @@ class MainActivity : ComponentActivity() {
                 if (!adhanReminderSoundEnabled) {
                     smartVoiceManager.stopAdhanReminderSound()
                     prayerNotificationManager.cancelAdhanReminderNotification()
+                }
+            }
+
+            LaunchedEffect(wakeupAthkarReminder, wakeupAthkarSoundEnabled) {
+                if (!wakeupAthkarReminder || !wakeupAthkarSoundEnabled) {
+                    if (smartVoiceManager.isAthkarAlertPlaying.value) {
+                        smartVoiceManager.stopAthkarAlertSound()
+                    }
+                    prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
+                }
+            }
+
+            LaunchedEffect(sleepAthkarReminder, sleepAthkarSoundEnabled) {
+                if (!sleepAthkarReminder || !sleepAthkarSoundEnabled) {
+                    if (smartVoiceManager.isAthkarAlertPlaying.value) {
+                        smartVoiceManager.stopAthkarAlertSound()
+                    }
+                    prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
                 }
             }
 
@@ -223,12 +262,13 @@ class MainActivity : ComponentActivity() {
                 isAccountAuthenticated,
                 dailyInspirationTime,
                 dailyAyahTime, dailyQuoteTime, dailyWisdomTime, dailyHadithTime,
-                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText,
-                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText,
-                wakeupAthkarReminder, wakeupAthkarTime, wakeupAthkarCustomText,
-                sleepAthkarReminder, sleepAthkarTime, sleepAthkarCustomText,
+                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText, morningAthkarSoundEnabled, morningAthkarSound,
+                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText, eveningAthkarSoundEnabled, eveningAthkarSound,
+                wakeupAthkarReminder, wakeupAthkarTime, wakeupAthkarCustomText, wakeupAthkarSoundEnabled, wakeupAthkarSound,
+                sleepAthkarReminder, sleepAthkarTime, sleepAthkarCustomText, sleepAthkarSoundEnabled, sleepAthkarSound,
                 specialOccasions, hijriAdjustment, digitType, timeFormat,
-                prayerTimes, selectedCity, adhanReminderSoundEnabled, adhanReminderSoundId, prePrayerMinsBefore
+                prayerTimes, selectedCity, adhanReminderSoundEnabled, adhanReminderSoundId, prePrayerMinsBefore,
+                creatorPhoneReminders
             ) {
                 if (!isAccountAuthenticated) return@LaunchedEffect
                 val guardPrefs = applicationContext.getSharedPreferences("deeni_notif_guard", android.content.Context.MODE_PRIVATE)
@@ -240,20 +280,20 @@ class MainActivity : ComponentActivity() {
                     if (h !in 0..23 || m !in 0..59) return null
                     return h * 60 + m
                 }
-                fun playScheduledAlertSound(soundId: String) {
-                    when {
-                        soundId.startsWith("adhan_reminder_") -> smartVoiceManager.playAdhanReminderSound(soundId)
-                        soundId.startsWith("chime_") -> smartVoiceManager.playSalawatReminder(soundId)
-                        else -> {
-                            val customAudio = adhanAudiosList.find { it.id == soundId }
-                            if (customAudio != null && customAudio.audioUrl.isNotBlank()) {
-                                audioPlayerManager.playAudio(customAudio.audioUrl, customAudio.nameAr, "تنبيه صوتي") {
-                                    smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
-                                }
-                            } else {
-                                smartVoiceManager.playAdhanReminderSound("adhan_reminder_takbeer")
-                            }
-                        }
+                fun playScheduledAlertSound(soundId: String, forAthkar: Boolean = false) {
+                    val normalizedId = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                        soundId,
+                        if (forAthkar) "raw_athkar_wakeup" else "raw_adhan_fajr_afasy"
+                    )
+                    if (normalizedId == "vibrate_only") return
+                    val customAudio = adhanAudiosList.find { it.id == normalizedId }
+                    val customUrl = customAudio?.audioUrl?.takeIf {
+                        normalizedId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                    }
+                    if (forAthkar) {
+                        smartVoiceManager.playAthkarAlertSound(normalizedId, customUrl)
+                    } else {
+                        smartVoiceManager.playAdhanReminderSound(normalizedId, customUrl)
                     }
                 }
                 while (true) {
@@ -286,12 +326,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 2. Morning, Evening, Wakeup, and Sleep Athkar with custom editable texts
+                    // 2. Morning, Evening, Wakeup, and Sleep Athkar with custom editable texts and optional audio notifications
                     val athkarSchedules = listOf(
-                        listOf("morning", morningAthkarReminder.toString(), morningAthkarTime, "تذكير أذكار الصباح ☀️", morningAthkarCustomText, "2101"),
-                        listOf("evening", eveningAthkarReminder.toString(), eveningAthkarTime, "تذكير أذكار المساء 🌙", eveningAthkarCustomText, "2102"),
-                        listOf("wakeup", wakeupAthkarReminder.toString(), wakeupAthkarTime, "تذكير أذكار الاستيقاظ 🌅", wakeupAthkarCustomText, "2103"),
-                        listOf("sleep", sleepAthkarReminder.toString(), sleepAthkarTime, "تذكير أذكار النوم 🌌", sleepAthkarCustomText, "2104")
+                        listOf("morning", morningAthkarReminder.toString(), morningAthkarTime, "تذكير أذكار الصباح ☀️", morningAthkarCustomText, "2101", morningAthkarSoundEnabled.toString(), morningAthkarSound),
+                        listOf("evening", eveningAthkarReminder.toString(), eveningAthkarTime, "تذكير أذكار المساء 🌙", eveningAthkarCustomText, "2102", eveningAthkarSoundEnabled.toString(), eveningAthkarSound),
+                        listOf("wakeup", wakeupAthkarReminder.toString(), wakeupAthkarTime, "تذكير أذكار الاستيقاظ 🌅", wakeupAthkarCustomText, PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR.toString(), wakeupAthkarSoundEnabled.toString(), wakeupAthkarSound),
+                        listOf("sleep", sleepAthkarReminder.toString(), sleepAthkarTime, "تذكير أذكار النوم 🌌", sleepAthkarCustomText, PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR.toString(), sleepAthkarSoundEnabled.toString(), sleepAthkarSound)
                     )
                     athkarSchedules.forEach { row ->
                         val id = row[0]
@@ -300,14 +340,20 @@ class MainActivity : ComponentActivity() {
                         val title = row[3]
                         val body = row[4]
                         val notifId = row[5].toInt()
+                        val soundEnabled = row[6].toBoolean()
+                        val soundId = row[7]
                         val targetMins = parseMins(targetTime)
                         val guardKey = "sched_athkar_${id}_${targetTime}_$todayKey"
                         if (enabled && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
                             prayerNotificationManager.showAthkarReminderNotification(
                                 notificationId = notifId,
                                 title = title,
-                                body = DigitFormatter.format(body, digitType)
+                                body = DigitFormatter.format(body, digitType),
+                                withAudioStopAction = soundEnabled
                             )
+                            if (soundEnabled) {
+                                playScheduledAlertSound(soundId, forAthkar = true)
+                            }
                             guardPrefs.edit().putBoolean(guardKey, true).apply()
                         }
                     }
@@ -369,6 +415,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // 5. Creator Studio Phone Reminders (تذكيرات الهاتف المخصصة من صانع التطبيق)
+                    creatorPhoneReminders.forEachIndexed { idx, rem ->
+                        val targetMins = parseMins(rem.timeHHmm)
+                        val guardKey = "sched_creator_rem_${rem.id}_${rem.timeHHmm}_$todayKey"
+                        if (rem.isEnabled && targetMins != null && nowMins in targetMins..(targetMins + 2) &&
+                            !guardPrefs.getBoolean(guardKey, false)
+                        ) {
+                            prayerNotificationManager.showAthkarReminderNotification(
+                                notificationId = 2600 + idx,
+                                title = rem.titleAr,
+                                body = DigitFormatter.format(rem.messageAr, digitType),
+                                withAudioStopAction = true
+                            )
+                            if (rem.audioUrl.isNotBlank()) {
+                                audioPlayerManager.playAudio(
+                                    url = rem.audioUrl,
+                                    title = rem.titleAr,
+                                    subtitle = rem.soundNameAr,
+                                    onFallback = { smartVoiceManager.playAdhanReminderSound("raw_adhan_fajr_afasy") }
+                                )
+                            } else {
+                                smartVoiceManager.playAdhanReminderSound("raw_adhan_fajr_afasy")
+                            }
+                            guardPrefs.edit().putBoolean(guardKey, true).apply()
+                        }
+                    }
+
                     kotlinx.coroutines.delay(30_000L)
                 }
             }
@@ -399,8 +472,26 @@ class MainActivity : ComponentActivity() {
             }
 
             // Start salawat timer based on preference
-            LaunchedEffect(salawatInterval, salawatSoundType) {
-                salawatReminderManager.startSalawatTimer(salawatInterval, salawatSoundType)
+            LaunchedEffect(salawatInterval, salawatSoundType, adhanAudiosList) {
+                val selectedCustom = adhanAudiosList.find { it.id == salawatSoundType }
+                val customUrl = selectedCustom?.audioUrl?.takeIf {
+                    salawatSoundType.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                }
+                salawatReminderManager.startSalawatTimer(
+                    intervalMinutes = salawatInterval,
+                    soundType = salawatSoundType,
+                    customAudioUrl = customUrl,
+                    customSoundName = selectedCustom?.nameAr
+                )
+            }
+
+            val checkNotificationEnabled: () -> Boolean = {
+                val postNotifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                } else {
+                    true
+                }
+                postNotifGranted && NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()
             }
 
             var isGpsDetecting by remember { mutableStateOf(false) }
@@ -410,11 +501,23 @@ class MainActivity : ComponentActivity() {
             var isLocationServiceEnabled by remember {
                 mutableStateOf(LocationHelper.isLocationServiceEnabled(applicationContext))
             }
+            var hasNotificationPermission by remember {
+                mutableStateOf(checkNotificationEnabled())
+            }
             var hasAttemptedLocationPermission by remember { mutableStateOf(false) }
+            var hasAttemptedNotificationPermission by remember { mutableStateOf(false) }
 
             val refreshLocationState: () -> Unit = {
                 hasLocationPermission = LocationHelper.hasLocationPermission(applicationContext)
                 isLocationServiceEnabled = LocationHelper.isLocationServiceEnabled(applicationContext)
+                hasNotificationPermission = checkNotificationEnabled()
+            }
+
+            LaunchedEffect(isAccountAuthenticated, loginLocationNotifGateCompleted) {
+                if (!isAccountAuthenticated || !loginLocationNotifGateCompleted) {
+                    hasAttemptedLocationPermission = false
+                    hasAttemptedNotificationPermission = false
+                }
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -450,6 +553,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) {
+                hasAttemptedNotificationPermission = true
+                refreshLocationState()
+            }
+
             val onRequestMandatoryLocationPermission: () -> Unit = {
                 locationPermissionLauncher.launch(
                     arrayOf(
@@ -479,6 +589,36 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val onOpenAppNotificationSettings: () -> Unit = {
+                try {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    onOpenAppPermissionSettings()
+                }
+            }
+
+            val onRequestNotificationPermission: () -> Unit = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val runtimeGranted = ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!runtimeGranted &&
+                        (!hasAttemptedNotificationPermission ||
+                            ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS))
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        onOpenAppNotificationSettings()
+                    }
+                } else {
+                    onOpenAppNotificationSettings()
+                }
+            }
+
             val onDetectGpsLocation: () -> Unit = {
                 refreshLocationState()
                 if (LocationHelper.hasLocationPermission(applicationContext)) {
@@ -498,11 +638,50 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // On Startup or when Location becomes ready: prompt permission if missing, and detect real GPS city & weather when autoGpsLocation is enabled
-            LaunchedEffect(hasLocationPermission, isLocationServiceEnabled, isAccountAuthenticated) {
-                if (isAccountAuthenticated && !hasLocationPermission && !hasAttemptedLocationPermission) {
-                    onRequestMandatoryLocationPermission()
-                } else if (isAccountAuthenticated && hasLocationPermission && isLocationServiceEnabled && appPreferences.autoGpsLocation.value) {
+            // Enforce mandatory Location + Notifications ONLY on login, then persist completion
+            LaunchedEffect(
+                isAccountAuthenticated,
+                loginLocationNotifGateCompleted,
+                hasLocationPermission,
+                isLocationServiceEnabled,
+                hasNotificationPermission
+            ) {
+                if (!isAccountAuthenticated) {
+                    weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                    return@LaunchedEffect
+                }
+                if (!loginLocationNotifGateCompleted) {
+                    if (!hasLocationPermission && !hasAttemptedLocationPermission) {
+                        onRequestMandatoryLocationPermission()
+                    } else if (hasLocationPermission && isLocationServiceEnabled && !hasNotificationPermission && !hasAttemptedNotificationPermission) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            hasAttemptedNotificationPermission = true
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    } else if (hasLocationPermission && isLocationServiceEnabled && hasNotificationPermission) {
+                        appPreferences.setLoginLocationNotifGateCompleted(true)
+                        appPreferences.setOngoingPrayerNotification(true)
+                        if (appPreferences.autoGpsLocation.value) {
+                            isGpsDetecting = true
+                            var loc = LocationHelper.getCurrentLocation(applicationContext)
+                            if (loc == null) {
+                                kotlinx.coroutines.delay(1500)
+                                loc = LocationHelper.getCurrentLocation(applicationContext)
+                            }
+                            isGpsDetecting = false
+                            if (loc != null) {
+                                appPreferences.setCity(loc)
+                                appPreferences.setAutoGpsLocation(true)
+                                com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(applicationContext)
+                                weatherService.refreshWeather(loc.latitude, loc.longitude)
+                            } else {
+                                weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                            }
+                        } else {
+                            weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
+                        }
+                    }
+                } else if (hasLocationPermission && isLocationServiceEnabled && appPreferences.autoGpsLocation.value) {
                     isGpsDetecting = true
                     var loc = LocationHelper.getCurrentLocation(applicationContext)
                     if (loc == null) {
@@ -692,14 +871,18 @@ class MainActivity : ComponentActivity() {
                             result
                         }
                     )
-                } else if (!hasLocationPermission || !isLocationServiceEnabled) {
+                } else if (!loginLocationNotifGateCompleted && (!hasLocationPermission || !isLocationServiceEnabled || !hasNotificationPermission)) {
                     LocationGateScreen(
                         hasLocationPermission = hasLocationPermission,
                         isLocationEnabled = isLocationServiceEnabled,
                         hasAttemptedPermission = hasAttemptedLocationPermission,
                         onRequestPermission = onRequestMandatoryLocationPermission,
                         onOpenDeviceLocationSettings = onOpenDeviceLocationSettings,
-                        onOpenAppPermissionSettings = onOpenAppPermissionSettings
+                        onOpenAppPermissionSettings = onOpenAppPermissionSettings,
+                        hasNotificationPermission = hasNotificationPermission,
+                        hasAttemptedNotificationPermission = hasAttemptedNotificationPermission,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onOpenAppNotificationSettings = onOpenAppNotificationSettings
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {

@@ -139,10 +139,25 @@ object QuranRiwayahsDataset {
             Qari("minshawi", "محمد صديق المنشاوي (مرتل)", "Mohamed Siddiq El-Minshawi", "https://server10.mp3quran.net/minsh/", "hafs"),
             Qari("husary", "محمود خليل الحصري", "Mahmoud Khalil Al-Husary", "https://server13.mp3quran.net/husr/", "hafs"),
             Qari("basit", "عبد الباسط عبد الصمد (مرتل)", "Abdulbasit Abdulsamad", "https://server7.mp3quran.net/basit/", "hafs"),
-            Qari("ajamy", "أحمد بن علي العجمي", "Ahmed Al-Ajamy", "https://server10.mp3quran.net/ajm/", "hafs")
+            Qari("ajamy", "أحمد بن علي العجمي", "Ahmed Al-Ajamy", "https://server10.mp3quran.net/ajm/", "hafs"),
+            Qari("fares_abbad", "فارس عباد", "Fares Abbad", "https://server8.mp3quran.net/frs_a/", "hafs"),
+            Qari("nasser_alqatami", "ناصر القطامي", "Nasser Al-Qatami", "https://server6.mp3quran.net/qtm/", "hafs"),
+            Qari("shuraim", "سعود الشريم", "Saud Al-Shuraim", "https://server7.mp3quran.net/shur/", "hafs"),
+            Qari("hudhaify", "علي بن عبد الرحمن الحذيفي", "Ali Al-Hudhaify", "https://server9.mp3quran.net/hthfi/", "hafs"),
+            Qari("shatri", "أبو بكر الشاطري", "Abu Bakr Al-Shatri", "https://server11.mp3quran.net/shatri/", "hafs"),
+            Qari("juhany", "عبد الله عواد الجهني", "Abdullah Al-Juhany", "https://server13.mp3quran.net/jhn/", "hafs"),
+            Qari("saad_ghamdi", "سعد الغامدي", "Saad Al-Ghamdi", "https://server7.mp3quran.net/s_gmd/", "hafs"),
+            Qari("muhammad_ayyub", "محمد أيوب", "Muhammad Ayyub", "https://server8.mp3quran.net/ayyub/", "hafs"),
+            Qari("muhammad_jibril", "محمد جبريل", "Muhammad Jibreel", "https://server8.mp3quran.net/jbrl/", "hafs"),
+            Qari("ali_jaber", "علي جابر", "Ali Jaber", "https://server11.mp3quran.net/a_jbr/", "hafs"),
+            Qari("tablawi", "محمد محمود الطبلاوي", "Mohammad Al-Tablawi", "https://server12.mp3quran.net/tblawi/", "hafs"),
+            Qari("khalifa_tunaiji", "خليفة الطنيجي", "Khalifa Al-Tunaiji", "https://server12.mp3quran.net/tnjy/", "hafs"),
+            Qari("abdullah_matroud", "عبد الله المطرود", "Abdullah Al-Matroud", "https://server8.mp3quran.net/mtrod/", "hafs"),
+            Qari("mahmoud_albanna", "محمود علي البنا", "Mahmoud Ali Al-Banna", "https://server8.mp3quran.net/bna/", "hafs"),
+            Qari("mustafa_ismail", "مصطفى إسماعيل", "Mustafa Ismail", "https://server8.mp3quran.net/mustafa/", "hafs"),
+            Qari("muhsin_qasim", "عبد المحسن القاسم", "Abdulmuhsin Al-Qasim", "https://server8.mp3quran.net/qasm/", "hafs")
         ),
         "warsh" to listOf(
-            Qari("abdelaziz_suhaim", "عبد العزيز سحيم", "Abdulaziz Suhaim", "https://server16.mp3quran.net/a_sihim/Rewayat-Warsh-A-n-Nafi/", "warsh"),
             Qari("koshi_warsh", "العيون الكوشي (ورش عن نافع)", "El-Ayoun El-Kouchi (Warsh)", "https://server10.mp3quran.net/koshi/", "warsh"),
             Qari("jaza_warsh", "ياسين الجزائري (ورش عن نافع)", "Yassen Al-Jazairi (Warsh)", "https://server11.mp3quran.net/jaza/", "warsh"),
             Qari("husary_warsh", "محمود خليل الحصري (ورش عن نافع)", "Al-Husary (Warsh)", "https://server13.mp3quran.net/husr/warsh/", "warsh"),
@@ -173,7 +188,6 @@ object QuranRiwayahsDataset {
     fun getAllDefaultQaris(): List<Qari> {
         val seen = LinkedHashSet<String>()
         val result = mutableListOf<Qari>()
-        // Place Abdulaziz Suhaim prominently right after default Hafs leader or in curated order
         val orderedGroups = listOf("hafs", "warsh", "qalun", "duri", "susi", "shubah")
         for (group in orderedGroups) {
             riwayahReciters[group].orEmpty().forEach { qari ->
@@ -194,6 +208,22 @@ object QuranRiwayahsDataset {
         "husary" -> "https://everyayah.com/data/Husary_128kbps/"
         "basit" -> "https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/"
         "ajamy" -> "https://everyayah.com/data/Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net/"
+        "fares_abbad" -> "https://everyayah.com/data/Fares_Abbad_64kbps/"
+        "nasser_alqatami" -> "https://everyayah.com/data/Nasser_Alqatami_128kbps/"
+        "shuraim" -> "https://everyayah.com/data/Saood_ash-Shuraym_128kbps/"
+        "hudhaify" -> "https://everyayah.com/data/Hudhaify_128kbps/"
+        "shatri" -> "https://everyayah.com/data/Abu_Bakr_Ash-Shaatree_128kbps/"
+        "juhany" -> "https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/"
+        "saad_ghamdi" -> "https://everyayah.com/data/Saad_Al-Ghamdi_128kbps/"
+        "muhammad_ayyub" -> "https://everyayah.com/data/Muhammad_Ayyoub_128kbps/"
+        "muhammad_jibril" -> "https://everyayah.com/data/Muhammad_Jibreel_128kbps/"
+        "ali_jaber" -> "https://everyayah.com/data/Ali_Jaber_64kbps/"
+        "tablawi" -> "https://everyayah.com/data/Mohammad_al_Tablaway_128kbps/"
+        "khalifa_tunaiji" -> "https://everyayah.com/data/khalefa_al_tunaiji_64kbps/"
+        "abdullah_matroud" -> "https://everyayah.com/data/Abdullah_Matroud_128kbps/"
+        "mahmoud_albanna" -> "https://everyayah.com/data/mahmoud_ali_al_banna_32kbps/"
+        "mustafa_ismail" -> "https://everyayah.com/data/Mustafa_Ismail_48kbps/"
+        "muhsin_qasim" -> "https://everyayah.com/data/Muhsin_Al_Qasim_192kbps/"
         "husary_warsh" -> "https://everyayah.com/data/warsh/warsh_husary_64kbps/"
         "jaza_warsh" -> "https://everyayah.com/data/warsh/warsh_yassin_al_jazaery_64kbps/"
         else -> null

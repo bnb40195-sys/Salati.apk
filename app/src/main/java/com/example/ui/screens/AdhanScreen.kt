@@ -27,7 +27,7 @@ import com.example.ui.theme.GoldAccent
 @Composable
 fun AdhanScreen(
     playbackState: PlaybackState = PlaybackState(),
-    selectedMuadhinId: String = "makkah",
+    selectedMuadhinId: String = "raw_adhan_complete",
     repeatCount: Int = 1,
     preAdhanSound: Boolean = true,
     preAdhanMinutes: Int = 10,

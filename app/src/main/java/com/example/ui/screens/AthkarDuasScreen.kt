@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.os.Vibrator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -10,12 +12,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -25,14 +25,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.models.DhikrItem
 import com.example.data.models.ReaderContentDomain
+import com.example.data.models.ReaderFontsCatalog
+import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.models.toReaderPlayableItems
 import com.example.data.services.BackgroundReaderController
+import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.components.UnifiedContentReaderScreen
-import com.example.ui.theme.EmeraldLight
+import com.example.ui.components.VoiceSelectorBottomSheet
 import com.example.ui.theme.GoldAccent
 
 enum class AthkarMainSide(val titleAr: String, val icon: String) {
@@ -116,15 +122,37 @@ fun AthkarDuasScreen(
                 initialFound != null
         )
     }
-    var showCardsListView by remember { mutableStateOf(false) }
+    var showCardsListView by remember { mutableStateOf(true) }
     var selectedReaderIndex by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
 
     val countsMap = remember { mutableStateMapOf<String, Int>() }
     val context = LocalContext.current
     val vibrator = remember { context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator }
     val clipboardManager = LocalClipboardManager.current
     var copiedDhikrId by remember { mutableStateOf<String?>(null) }
+
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    var localFontDelta by remember { mutableIntStateOf(0) }
+
+    val selectedFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontSizeDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val effectiveFontId = if (appPreferences != null) selectedFontId else localFontId
+    val fontSizeDelta = if (appPreferences != null) prefFontSizeDelta else localFontDelta
+    val readerFontFamily = remember(effectiveFontId) { ReaderFontsCatalog.resolveFontFamily(effectiveFontId) }
+    val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+    }).collectAsStateWithLifecycle()
+    val playbackState by (readerController?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
+    }).collectAsStateWithLifecycle()
+    val activeVoice = remember(selectedVoiceId) { ReaderVoicesCatalog.getVoiceById(selectedVoiceId) }
 
     val athkarCategories = remember(allSubCategories) {
         allSubCategories.filter { it.side == AthkarMainSide.ATHKAR }
@@ -168,7 +196,6 @@ fun AthkarDuasScreen(
 
     val totalInCat = filteredList.size
     val completedInCat = filteredList.count { (countsMap[it.id] ?: 0) >= it.targetCount }
-    val progressFraction = if (totalInCat > 0) completedInCat.toFloat() / totalInCat else 0f
 
     val activeDomain = if (selectedSide == AthkarMainSide.DUAS) {
         ReaderContentDomain.DUAS
@@ -239,7 +266,26 @@ fun AthkarDuasScreen(
             onBackClick = {
                 onStopSpeaking()
                 onBack()
-            }
+            },
+            stickyToolbarContent = if (selectedSide != AthkarMainSide.HAJJ_UMRAH) {
+                {
+                    ReaderFontAndZoomToolbar(
+                        selectedFontId = effectiveFontId,
+                        fontSizeDelta = fontSizeDelta,
+                        activeVoiceNameAr = activeVoice.shortChipNameAr,
+                        onOpenFontSheet = { showFontSheet = true },
+                        onIncreaseFont = {
+                            if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
+                            else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+                        },
+                        onDecreaseFont = {
+                            if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
+                            else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+                        },
+                        onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
+                    )
+                }
+            } else null
         )
 
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.22f), thickness = 1.dp)
@@ -311,6 +357,16 @@ fun AthkarDuasScreen(
                             onCopy = {
                                 clipboardManager.setText(AnnotatedString(dhikr.textAr))
                                 copiedDhikrId = dhikr.id
+                            },
+                            fontFamily = readerFontFamily,
+                            fontSizeDelta = fontSizeDelta,
+                            isPlaying = playbackState.isPlaying && playbackState.currentItem?.id == "dhikr_${dhikr.id}",
+                            onShare = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, DigitFormatter.format(dhikr.textAr, digitType))
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "مشاركة"))
                             }
                         )
                     }
@@ -319,65 +375,54 @@ fun AthkarDuasScreen(
             return@Column
         }
 
-        // Redesigned Main Hub Interface (Category Directory Showcase)
+        // Sleek Single-Column Screenshot-Styled Category Directory
         if (!isReaderView) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val columns = if (maxWidth >= 600.dp) 3 else 2
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        val sectionHeaderTitle = if (selectedSide == AthkarMainSide.DUAS) {
-                            "أقسام الأدعية المأثورة (${duasCategories.size})"
-                        } else {
-                            "أقسام الأذكار اليومية (${athkarCategories.size})"
-                        }
-                        Text(
-                            text = DigitFormatter.format(sectionHeaderTitle, digitType),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF101012)),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    val sectionHeaderTitle = if (selectedSide == AthkarMainSide.DUAS) {
+                        "أقسام الأدعية المأثورة (${duasCategories.size})"
+                    } else {
+                        "أقسام الأذكار اليومية (${athkarCategories.size})"
                     }
-
-                    val catRows = currentSideCategories.chunked(columns)
-                    items(catRows) { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowItems.forEach { cat ->
-                                val matching = adhkarList.filter { it.category == cat.id }
-                                val completedInSub = matching.count { (countsMap[it.id] ?: 0) >= it.targetCount }
-                                AthkarCategoryHubCard(
-                                    category = cat,
-                                    itemCount = matching.size,
-                                    completedCount = completedInSub,
-                                    isSelected = selectedCategoryId == cat.id,
-                                    digitType = digitType,
-                                    onClick = {
-                                        onStopSpeaking()
-                                        selectedCategoryId = cat.id
-                                        selectedReaderIndex = 0
-                                        showCardsListView = false
-                                        isReaderView = true
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(columns - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-
-                    item { Spacer(modifier = Modifier.height(72.dp)) }
+                    Text(
+                        text = DigitFormatter.format(sectionHeaderTitle, digitType),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 2.dp)
+                    )
                 }
+
+                items(currentSideCategories, key = { it.id }) { cat ->
+                    val matching = adhkarList.filter { it.category == cat.id }
+                    val completedInSub = matching.count { (countsMap[it.id] ?: 0) >= it.targetCount }
+                    AthkarCategoryHubCard(
+                        category = cat,
+                        itemCount = matching.size,
+                        completedCount = completedInSub,
+                        isSelected = selectedCategoryId == cat.id,
+                        digitType = digitType,
+                        onClick = {
+                            onStopSpeaking()
+                            selectedCategoryId = cat.id
+                            selectedReaderIndex = 0
+                            showCardsListView = true
+                            isReaderView = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                item { Spacer(modifier = Modifier.height(72.dp)) }
             }
             return@Column
         }
@@ -423,37 +468,6 @@ fun AthkarDuasScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                        }
-                    }
-
-                    if (appPreferences != null && readerController != null) {
-                        Surface(
-                            onClick = { showCardsListView = false },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .heightIn(min = 42.dp)
-                                .testTag("athkar_open_sheet_player_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.MenuBook,
-                                    contentDescription = "عرض المشغل",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "المشغل",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
                         }
                     }
                 }
@@ -513,57 +527,6 @@ fun AthkarDuasScreen(
                 }
             }
 
-            // Progress Bar Card
-            if (totalInCat > 0) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.25f))
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = DigitFormatter.format("الإنجاز: ${(progressFraction * 100).toInt()}%", digitType),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GoldAccent
-                            )
-                            if (completedInCat == totalInCat) {
-                                Text(
-                                    text = "أتممت الفئة بنجاح ✨",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldLight
-                                )
-                            } else {
-                                Text(
-                                    text = DigitFormatter.format("$completedInCat من $totalInCat", digitType),
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { progressFraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = if (completedInCat == totalInCat) EmeraldLight else GoldAccent,
-                            trackColor = MaterialTheme.colorScheme.surface
-                        )
-                    }
-                }
-            }
-
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -571,7 +534,9 @@ fun AthkarDuasScreen(
                 contentPadding = PaddingValues(top = 6.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+
                 items(filteredList, key = { it.id }) { dhikr ->
+                    val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "dhikr_${dhikr.id}"
                     AthkarDhikrCard(
                         dhikr = dhikr,
                         currentCount = countsMap[dhikr.id] ?: 0,
@@ -582,25 +547,75 @@ fun AthkarDuasScreen(
                         onReset = { countsMap[dhikr.id] = 0 },
                         onSpeak = {
                             if (appPreferences != null && readerController != null) {
-                                val idx = filteredList.indexOfFirst { it.id == dhikr.id }.coerceAtLeast(0)
-                                selectedReaderIndex = idx
-                                showCardsListView = false
-                                val playableItems = filteredList.toReaderPlayableItems(
-                                    categoryTitleAr = activeCategoryTitle,
-                                    domain = activeDomain
-                                )
-                                readerController.openQueue(playableItems, idx, autoPlay = true)
+                                if (isPlayingThis) {
+                                    readerController.pause()
+                                } else {
+                                    val idx = filteredList.indexOfFirst { it.id == dhikr.id }.coerceAtLeast(0)
+                                    selectedReaderIndex = idx
+                                    val playableItems = filteredList.toReaderPlayableItems(
+                                        categoryTitleAr = activeCategoryTitle,
+                                        domain = activeDomain
+                                    )
+                                    readerController.openQueue(playableItems, idx, autoPlay = true)
+                                }
                             } else {
                                 onSpeakDhikr(dhikr.textAr)
                             }
                         },
                         onCopy = {
-                            clipboardManager.setText(AnnotatedString(dhikr.textAr))
+                            val clipText = buildString {
+                                append(dhikr.textAr)
+                                if (dhikr.benefitAr.isNotBlank()) append("\n\n").append(dhikr.benefitAr)
+                            }
+                            clipboardManager.setText(AnnotatedString(DigitFormatter.format(clipText, digitType)))
                             copiedDhikrId = dhikr.id
+                        },
+                        fontFamily = readerFontFamily,
+                        fontSizeDelta = fontSizeDelta,
+                        isPlaying = isPlayingThis,
+                        onShare = {
+                            val shareText = buildString {
+                                append(dhikr.textAr)
+                                if (dhikr.benefitAr.isNotBlank()) append("\n\n").append(dhikr.benefitAr)
+                            }
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, DigitFormatter.format(shareText, digitType))
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "مشاركة"))
                         }
                     )
                 }
             }
         }
+    }
+
+    if (showVoiceSheet) {
+        VoiceSelectorBottomSheet(
+            selectedVoiceId = selectedVoiceId,
+            playbackSpeed = playbackState.playbackSpeed,
+            backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+            digitType = digitType,
+            domain = activeDomain,
+            isQuranContent = false,
+            onSelectVoice = { voiceId ->
+                if (readerController != null) readerController.setVoice(voiceId)
+                else appPreferences?.setReaderVoiceId(voiceId)
+            },
+            onSelectSpeed = { readerController?.setSpeed(it) },
+            onToggleBackgroundPlay = { readerController?.setBackgroundPlayEnabled(it) },
+            onDismiss = { showVoiceSheet = false }
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = effectiveFontId,
+            onSelectFont = { fontId ->
+                if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                else localFontId = fontId
+            },
+            onDismiss = { showFontSheet = false }
+        )
     }
 }

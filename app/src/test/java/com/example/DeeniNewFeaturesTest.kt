@@ -330,24 +330,36 @@ class DeeniNewFeaturesTest {
         val fasting = com.example.data.local.AlertSoundsCatalog.getDefaultFastingAlarms()
         assertTrue(fasting.size >= 10)
         assertEquals(fasting.size, fasting.map { it.id }.toSet().size)
-        assertTrue(com.example.data.local.AlertSoundsCatalog.builtInAlertSounds.size >= 10)
-        assertTrue(com.example.data.local.AlertSoundsCatalog.builtInAlertSounds.none { it.id.startsWith("tts_") })
+        val builtIn = com.example.data.local.AlertSoundsCatalog.builtInAlertSounds
+        assertEquals(8, builtIn.size)
+        assertTrue(builtIn.all { it.id.startsWith("raw_") })
+        assertTrue(builtIn.none { it.id.startsWith("tts_") || it.id.startsWith("chime_") || it.id.startsWith("adhan_reminder_") })
+        assertEquals("raw_adhan_complete", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("adhan_reminder_makkah"))
+        assertEquals("raw_adhan_fajr_afasy", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("adhan_reminder_ayah"))
+        assertEquals("raw_salawat_muhammad", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("salawat_nabawi"))
+        assertEquals("raw_athkar_wakeup", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("athkar_morning_voice"))
     }
 
     @Test
-    fun abdelazizSuhaim_presentInDatasetsAndAllDefaultQaris() {
+    fun abdelazizSuhaim_removedFromAllDatasetsAndDefaultQaris() {
         val warshQaris = com.example.data.local.QuranRiwayahsDataset.getRecitersForRiwayah("warsh")
-        val suhaimWarsh = warshQaris.find { it.id == "abdelaziz_suhaim" }
-        assertNotNull("Abdulaziz Suhaim must be present in Warsh reciters", suhaimWarsh)
-        assertEquals("عبد العزيز سحيم", suhaimWarsh?.nameAr)
-        assertTrue(suhaimWarsh?.serverUrl?.startsWith("https://") == true)
+        assertTrue(
+            "Abdulaziz Suhaim must be removed from Warsh reciters",
+            warshQaris.none { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") }
+        )
 
         val allDefault = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
-        assertTrue("All default qaris must include Abdulaziz Suhaim", allDefault.any { it.id == "abdelaziz_suhaim" })
+        assertTrue(
+            "All default qaris must exclude Abdulaziz Suhaim",
+            allDefault.none { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") }
+        )
         assertEquals(allDefault.size, allDefault.map { it.id }.toSet().size)
 
         val islamicQaris = com.example.data.local.IslamicDataset.qaris
-        assertTrue("IslamicDataset.qaris must include Abdulaziz Suhaim", islamicQaris.any { it.id == "abdelaziz_suhaim" })
+        assertTrue(
+            "IslamicDataset.qaris must exclude Abdulaziz Suhaim",
+            islamicQaris.none { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") }
+        )
     }
 
     @Test
@@ -365,7 +377,7 @@ class DeeniNewFeaturesTest {
     }
 
     @Test
-    fun readerVoicesCatalog_hasMisharyAfasyDefaultAndNoHamadDurayhim() {
+    fun readerVoicesCatalog_removesBadrAndAddsQuranOnlyReciters() {
         val defaultVoice = com.example.data.models.ReaderVoicesCatalog.getVoiceById(
             com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
         )
@@ -374,22 +386,108 @@ class DeeniNewFeaturesTest {
         assertTrue(defaultVoice.nameAr.contains("العفاسي"))
 
         val voices = com.example.data.models.ReaderVoicesCatalog.voices
-        assertEquals(8, voices.size)
+        assertTrue(voices.size >= 18)
         assertEquals(voices.size, voices.map { it.id }.toSet().size)
-        assertTrue(voices.none { it.id == "hamad_durayhim" })
+        assertTrue(voices.none { it.id == "hamad_durayhim" || it.nameAr.contains("حمد الدريهم") })
+        assertTrue(voices.none { it.id == "badr_alnufais" || it.nameAr.contains("بدر النفيس") })
         assertTrue(voices.none { it.id.startsWith("narrator_") })
-        assertTrue(voices.none { it.categoryAr.contains("السرد") })
+        assertTrue(voices.none { it.nameAr.contains("روبوت") || it.subtitleAr.contains("روبوت") })
         assertTrue(voices.any { it.everyAyahFolder != null })
-        assertTrue(voices.any { it.id == "abdelaziz_suhaim" })
+        assertTrue(voices.none { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") })
+
+        val quranOnlyIds = listOf(
+            "hudhaify_quran",
+            "sudais_quran",
+            "husary_quran",
+            "basit_quran",
+            "shatri_quran",
+            "juhany_quran",
+            "muhammad_jibril_quran",
+            "ali_jaber_quran",
+            "tablawi_quran",
+            "khalifa_tunaiji_quran",
+            "abdullah_matroud_quran",
+            "mahmoud_albanna_quran",
+            "mustafa_ismail_quran",
+            "akram_alaqmi_quran",
+            "muhsin_qasim_quran"
+        )
+        quranOnlyIds.forEach { quranId ->
+            val v = voices.find { it.id == quranId }
+            assertNotNull("Expected Quran-only reciter $quranId", v)
+            assertTrue("$quranId must support Quran", v?.supportsQuran == true)
+            assertFalse("$quranId must ONLY be in Quran section", v?.supportsNonQuranContent ?: true)
+        }
+
+        val quranVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
+            domain = null,
+            isQuranContent = true
+        )
+        assertTrue(quranVoices.none { it.id == "badr_alnufais" })
+        assertTrue(quranVoices.none { it.id == "abdelaziz_suhaim" })
+        quranOnlyIds.forEach { quranId ->
+            assertTrue("Quran context must include $quranId", quranVoices.any { it.id == quranId })
+        }
+
+        val effectiveForDeletedBadr = com.example.data.models.ReaderVoicesCatalog.resolveEffectiveVoiceForItem(
+            voiceId = "badr_alnufais",
+            item = com.example.data.models.ReaderPlayableItem(
+                id = "quran_test",
+                domain = com.example.data.models.ReaderContentDomain.ATHKAR,
+                categoryTitleAr = "تلاوة",
+                textAr = "قل هو الله أحد",
+                surahNumber = 112,
+                ayahNumbers = listOf(1)
+            )
+        )
+        assertEquals("mishary_alafasy", effectiveForDeletedBadr.id)
+
+        val infoVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
+            domain = com.example.data.models.ReaderContentDomain.ISLAMIC_INFO,
+            isQuranContent = false
+        )
+        assertTrue(infoVoices.none { it.id == "badr_alnufais" })
+        assertTrue(infoVoices.none { it.id == "abdelaziz_suhaim" })
+        quranOnlyIds.forEach { quranId ->
+            assertTrue("Non-Quran info context must NOT include $quranId", infoVoices.none { it.id == quranId })
+        }
+        assertTrue(infoVoices.any { it.id == "ibrahim_jibreen" })
+        assertTrue(infoVoices.any { it.id == "omar_alarabi" })
+        assertTrue(infoVoices.any { it.id == "salah_budair" })
+        assertTrue(infoVoices.any { it.id == "saud_shuraim_narration" })
+        assertTrue(infoVoices.any { it.id == "ahmed_alajmi_narration" })
+        assertTrue(infoVoices.any { it.id == "muhammad_ayyub_narration" })
+
+        val storiesVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
+            domain = com.example.data.models.ReaderContentDomain.STORIES,
+            isQuranContent = false
+        )
+        assertTrue(storiesVoices.none { it.id == "badr_alnufais" })
+        quranOnlyIds.forEach { quranId ->
+            assertTrue("Stories context must NOT include $quranId", storiesVoices.none { it.id == quranId })
+        }
+        assertTrue(storiesVoices.any { it.id == "ahmed_alajmi_narration" })
+        assertTrue(storiesVoices.any { it.id == "muhammad_ayyub_narration" })
+
+        val expandedQariIds = listOf(
+            "fares_abbad", "nasser_alqatami", "shuraim",
+            "hudhaify", "shatri", "juhany", "saad_ghamdi", "muhammad_ayyub"
+        )
+        val allQaris = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+        expandedQariIds.forEach { qId ->
+            assertTrue("Expanded Qaris dataset must include $qId", allQaris.any { it.id == qId })
+        }
+
         assertTrue(com.example.ui.screens.QuranHubSection.entries.none { it.name == "SMART_RECITATION" })
     }
 
     @Test
-    fun readerBackgroundsCatalog_containsExpectedPresetsAndCustomPhoto() {
+    fun readerBackgroundsAndFontsCatalog_containExpectedPresetsAndCustomPhoto() {
         val presets = com.example.data.models.ReaderBackgroundsCatalog.presets
-        assertTrue(presets.size >= 7)
+        assertTrue(presets.size >= 8)
         assertEquals(presets.size, presets.map { it.id }.toSet().size)
         assertTrue(presets.any { it.id == "sunset_lavender" })
+        assertTrue(presets.any { it.id == "emerald_lantern" })
         assertTrue(presets.any { it.id == "oled_black" })
         assertTrue(presets.any { it.id == "twilight_mosque" })
         assertTrue(presets.any { it.id == "starry_desert" })
@@ -401,6 +499,15 @@ class DeeniNewFeaturesTest {
             com.example.data.models.ReaderBackgroundType.CUSTOM_GALLERY_PHOTO,
             custom.type
         )
+
+        val fontPresets = com.example.data.models.ReaderFontsCatalog.presets
+        assertTrue(fontPresets.size >= 5)
+        assertEquals(fontPresets.size, fontPresets.map { it.id }.toSet().size)
+        assertTrue(fontPresets.any { it.id == "amiri" })
+        assertTrue(fontPresets.any { it.id == "noto_naskh" })
+        assertTrue(fontPresets.any { it.id == "cairo" })
+        assertTrue(fontPresets.any { it.id == "tajawal" })
+        assertTrue(fontPresets.any { it.id == "default" })
     }
 
     @Test
@@ -428,7 +535,7 @@ class DeeniNewFeaturesTest {
     }
 
     @Test
-    fun readerDomainMappers_mapAthkarProphetsStoriesAndIslamicInfoProperly() {
+    fun readerDomainMappers_mapAthkarProphetsBattlesAndIslamicInfoProperly() {
         val athkarMapped = com.example.data.local.FullAthkarDataset.morningAdhkar.take(3).toReaderPlayableItems(
             categoryTitleAr = "أذكار الصباح",
             domain = com.example.data.models.ReaderContentDomain.ATHKAR
@@ -436,10 +543,11 @@ class DeeniNewFeaturesTest {
         assertEquals(3, athkarMapped.size)
         assertTrue(athkarMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ATHKAR })
 
-        val prophetsMapped = com.example.data.local.FullChroniclesData.completeProphetStories.take(2).toProphetReaderItems()
-        assertEquals(2, prophetsMapped.size)
+        val prophetsMapped = com.example.data.local.FullChroniclesData.completeProphetStories.take(4).toProphetReaderItems()
+        assertEquals(4, prophetsMapped.size)
         assertTrue(prophetsMapped.all { it.domain == com.example.data.models.ReaderContentDomain.STORIES && it.textAr.isNotBlank() })
-        assertTrue(prophetsMapped.any { it.extraSections.isNotEmpty() })
+        assertTrue(prophetsMapped.any { item -> item.extraSections.any { it.first.contains("المعجزات") } })
+        assertTrue(prophetsMapped.any { item -> item.extraSections.any { it.first.contains("الشواهد القرآنية") } })
 
         val sahabaMapped = SahabaStoriesData.sahabaStories.take(2).toStoryReaderItems("قصص الصحابة")
         assertEquals(2, sahabaMapped.size)
@@ -458,6 +566,29 @@ class DeeniNewFeaturesTest {
         val ruqyahMapped = RuqyahData.items.take(4).toRuqyahReaderItems()
         assertEquals(4, ruqyahMapped.size)
         assertTrue(ruqyahMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ISLAMIC_INFO })
+
+        val battlesSample = com.example.data.local.IslamicKnowledgeData.battles.take(3)
+        val battlesMapped = battlesSample.toBattleReaderItems()
+        assertEquals(3, battlesMapped.size)
+        assertTrue(battlesMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ISLAMIC_INFO && it.textAr.isNotBlank() })
+        assertTrue(battlesMapped.any { item -> item.extraSections.isNotEmpty() })
+
+        val hadithsSample = com.example.data.local.IslamicRepository().getSunnahHadiths().take(5)
+        val hadithMapped = hadithsSample.toHadithReaderItems()
+        assertEquals(5, hadithMapped.size)
+        assertTrue(hadithMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ISLAMIC_INFO && it.textAr.isNotBlank() })
+        assertTrue(hadithMapped.any { item -> item.extraSections.any { it.first.contains("الشرح") } })
+
+        val inventionsSample = com.example.data.local.IslamicKnowledgeData.inventions.take(4)
+        val inventionsMapped = inventionsSample.toInventionReaderItems()
+        assertEquals(4, inventionsMapped.size)
+        assertTrue(inventionsMapped.all { it.domain == com.example.data.models.ReaderContentDomain.ISLAMIC_INFO && it.textAr.isNotBlank() })
+        assertTrue(inventionsMapped.any { item -> item.extraSections.isNotEmpty() })
+
+        assertEquals(
+            "custom_snd_12345678",
+            com.example.data.local.AlertSoundsCatalog.normalizeSoundId("custom_snd_12345678")
+        )
     }
 
     @Test

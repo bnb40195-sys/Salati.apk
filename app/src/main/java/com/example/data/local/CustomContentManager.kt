@@ -10,6 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+data class CreatorPhoneReminder(
+    val id: String,
+    val titleAr: String,
+    val messageAr: String,
+    val timeHHmm: String,
+    val soundNameAr: String,
+    val audioUrl: String,
+    val isEnabled: Boolean = true
+)
+
 class CustomContentManager(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("deeni_custom_content_v2", Context.MODE_PRIVATE)
@@ -58,6 +68,10 @@ class CustomContentManager(context: Context) {
     private val _qaris = MutableStateFlow<List<Qari>>(loadQaris())
     val qaris: StateFlow<List<Qari>> = _qaris.asStateFlow()
 
+    // 11. Creator Studio Phone Reminders
+    private val _creatorReminders = MutableStateFlow<List<CreatorPhoneReminder>>(loadCreatorReminders())
+    val creatorReminders: StateFlow<List<CreatorPhoneReminder>> = _creatorReminders.asStateFlow()
+
     // ==========================================
     // 1. SECTIONS MANAGEMENT
     // ==========================================
@@ -69,6 +83,7 @@ class CustomContentManager(context: Context) {
         AppSectionModel("qibla", "بوصلة اتجاه القبلة", "تحديد زاوية الكعبة المشرفة بدقة بواسطة مستشعر البوصلة", isEnabled = true),
         AppSectionModel("calendar", "التقويم الهجري والميلادي", "مواقيت الشهر كاملة وأطوار القمر والمناسبات الإسلامية", isEnabled = true),
         AppSectionModel("on_this_day", "في مثل هذا اليوم إسلامياً", "أبرز الأحداث التاريخية والمعارك في تاريخ اليوم", isEnabled = true),
+        AppSectionModel("ghazwat", "غزوات النبي والمعارك الإسلامية", "أحداث الغزوات الكبرى والفتوحات والدروس المستفادة", isEnabled = true),
         AppSectionModel("widgets", "الويدجت الـ 5 المخصصة", "5 ويدجت قابلة للإضافة والحذف والتعديل الكامل", isEnabled = true)
     )
 
@@ -80,8 +95,8 @@ class CustomContentManager(context: Context) {
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 val id = obj.getString("id")
-                // Exclude removed sections (knowledge, standalone tasbih, ghazwat)
-                if (id == "knowledge" || id == "tasbih" || id == "ghazwat") continue
+                // Exclude removed sections (knowledge, standalone tasbih)
+                if (id == "knowledge" || id == "tasbih") continue
                 list.add(
                     AppSectionModel(
                         id = id,
@@ -95,6 +110,9 @@ class CustomContentManager(context: Context) {
             }
             if (list.none { it.id == "athkar_duas" }) {
                 list.add(2, AppSectionModel("athkar_duas", "الأذكار والأدعية الشاملة", "جهة كاملة للأذكار وجهة كاملة للأدعية مع عداد الاستغفار والتسبيح المدمج", isEnabled = true))
+            }
+            if (list.none { it.id == "ghazwat" }) {
+                list.add(AppSectionModel("ghazwat", "غزوات النبي والمعارك الإسلامية", "أحداث الغزوات الكبرى والفتوحات والدروس المستفادة", isEnabled = true))
             }
             if (list.isEmpty()) getDefaultSections() else list
         } catch (e: Exception) {
@@ -264,29 +282,33 @@ class CustomContentManager(context: Context) {
     // 3. SOUNDS & ADHAN MANAGEMENT
     // ==========================================
     private fun getDefaultAdhanAudios(): List<AdhanAudioModel> = listOf(
-        AdhanAudioModel("makkah", "أذان الحرم المكي الشريف", "تسجيل ندي ومؤثر من مكة المكرمة", "https://cdn.aladhan.com/audio/adhans/makkah.mp3", "adhan"),
-        AdhanAudioModel("madinah", "أذان المسجد النبوي بالمدينة", "أذان المدينة المنورة الشريفة", "https://cdn.aladhan.com/audio/adhans/madinah.mp3", "adhan"),
-        AdhanAudioModel("quds", "أذان المسجد الأقصى المبارك", "نداء القدس الشريف بروحانية عالية وخشوع", "https://cdn.aladhan.com/audio/adhans/aqsa.mp3", "adhan"),
-        AdhanAudioModel("afasy", "أذان الشيخ مشاري العفاسي", "تلاوة وأذان هادئ خاشع بصوت ندي", "https://cdn.aladhan.com/audio/adhans/afasy.mp3", "adhan"),
-        AdhanAudioModel("abdulbasit", "أذان الشيخ عبد الباسط عبد الصمد", "تسجيل الإذاعة المصرية التاريخي النادر", "https://cdn.aladhan.com/audio/adhans/abdulbasit.mp3", "adhan"),
-        AdhanAudioModel("friday_1", "أذان الجمعة الأول", "أذان التنبيه الأول لصلاة الجمعة المباركة", "https://cdn.aladhan.com/audio/adhans/friday1.mp3", "friday"),
-        AdhanAudioModel("friday_2", "أذان الجمعة الثاني", "أذان صعود الخطيب للمنبر في الجمعة", "https://cdn.aladhan.com/audio/adhans/makkah.mp3", "friday"),
-        AdhanAudioModel("pre_prayer_ayah", "تنبيه: إن الصلاة كانت على المؤمنين كتاباً موقوتاً", "تنبيه صوتي مؤثر قبل موعد الصلاة", "https://cdn.aladhan.com/audio/adhans/reminder.mp3", "reminder"),
-        AdhanAudioModel("dua_pre_athan", "دعاء التهيئة والخشوع قبل الأذان", "اللهم إني أسألك الهدى والتقى والعفاف والغنى", "https://cdn.aladhan.com/audio/adhans/reminder.mp3", "dua"),
-        AdhanAudioModel("dua_waseela", "دعاء الوسيلة بعد الأذان", "اللهم رب هذه الدعوة التامة والصلاة القائمة", "https://cdn.aladhan.com/audio/adhans/reminder.mp3", "dua"),
-        AdhanAudioModel("dua_tasbeeh", "دعاء الاستفتاح والتسبيح", "سبحانك اللهم وبحمدك وتبارك اسمك وتعالى جدك", "https://cdn.aladhan.com/audio/adhans/reminder.mp3", "dua"),
-        AdhanAudioModel("pre_takbeer", "تكبيرات التهيئة قبل الصلاة", "نداء تهيئة خاشع للدخول في الصلاة", "https://cdn.aladhan.com/audio/adhans/takbeer.mp3", "reminder"),
-        AdhanAudioModel("iqama_takbeer", "إقامة الصلاة (قد قامت الصلاة)", "تكبيرات وإقامة الصلاة بصوت خاشع", "https://cdn.aladhan.com/audio/adhans/iqama.mp3", "iqama"),
-        AdhanAudioModel("iqama_calm", "تنبيه الإقامة الهادئ", "نغمة روحانية هادئة للتذكير بالإقامة بعد الصلاة", "https://cdn.aladhan.com/audio/adhans/iqama_calm.mp3", "iqama"),
-        AdhanAudioModel("iqama_makkah", "إقامة الحرم المكي الشريف", "إقامة الصلاة بصوت مؤذن الحرم المكي الشريف", "https://cdn.aladhan.com/audio/adhans/makkah.mp3", "iqama"),
-        AdhanAudioModel("iqama_madinah", "إقامة المسجد النبوي الشريف", "إقامة الصلاة بصوت مؤذن المسجد النبوي بالمدينة", "https://cdn.aladhan.com/audio/adhans/madinah.mp3", "iqama"),
-        AdhanAudioModel("athkar_morning_voice", "تنبيه أذكار الصباح", "أصبحنا وأصبح الملك لله والحمد لله", "https://cdn.aladhan.com/audio/adhans/athkar_morning.mp3", "athkar"),
-        AdhanAudioModel("athkar_evening_voice", "تنبيه أذكار المساء", "أمسينا وأمسى الملك لله والحمد لله", "https://cdn.aladhan.com/audio/adhans/athkar_evening.mp3", "athkar"),
-        AdhanAudioModel("salawat_nabawi", "الصلاة على النبي ﷺ", "صوت ندي خاشع: اللهم صل وسلم على نبينا محمد", "https://cdn.aladhan.com/audio/adhans/salawat.mp3", "salawat")
+        AdhanAudioModel("raw_adhan_complete", "الأذان الكامل", "الأذان الكامل المسجل بدون إنترنت", "android.resource://com.example/raw/adhan_complete", "adhan", isPreset = true),
+        AdhanAudioModel("raw_adhan_fajr_afasy", "أذان الفجر - مشاري العفاسي", "أذان الفجر بصوت مشاري العفاسي بدون نت", "android.resource://com.example/raw/adhan_fajr_afasy", "adhan", isPreset = true),
+        AdhanAudioModel("raw_adhan_fajr_mansour_zahrani", "أذان الفجر - منصور الزهراني", "أذان الفجر بصوت منصور الزهراني بدون نت", "android.resource://com.example/raw/adhan_fajr_mansour_zahrani", "adhan", isPreset = true),
+        AdhanAudioModel("raw_adhan_nasser_qatami", "أذان - ناصر القطامي", "أذان خاشع بصوت ناصر القطامي بدون نت", "android.resource://com.example/raw/adhan_nasser_qatami", "friday", isPreset = true),
+        AdhanAudioModel("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للفجر والتنبيه بدون نت", "android.resource://com.example/raw/adhan_fajr_khashi", "iqama", isPreset = true),
+        AdhanAudioModel("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت", "android.resource://com.example/raw/salawat_muhammad", "salawat", isPreset = true),
+        AdhanAudioModel("raw_talbiyah_hajj", "تلبية الحج (لبيك اللهم لبيك)", "لبيك اللهم لبيك تلبية الحج والعمرة بدون نت", "android.resource://com.example/raw/talbiyah_hajj", "reminder", isPreset = true),
+        AdhanAudioModel("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور", "android.resource://com.example/raw/athkar_wakeup", "athkar", isPreset = true)
     )
 
     private fun loadAdhanAudios(): List<AdhanAudioModel> {
-        val jsonStr = prefs.getString("custom_adhans_v2", null) ?: return getDefaultAdhanAudios()
+        val v3Str = prefs.getString("custom_adhans_v3", null)
+        if (v3Str != null) {
+            return parseAdhanAudiosJson(v3Str) ?: getDefaultAdhanAudios()
+        }
+        // Migrate any user-added custom_snd_* entries from custom_adhans_v2 while dropping removed built-in sounds
+        val v2Str = prefs.getString("custom_adhans_v2", null)
+        val migratedCustom = v2Str
+            ?.let { parseAdhanAudiosJson(it) }
+            ?.filter { it.id.startsWith("custom_snd_") }
+            .orEmpty()
+        val combined = getDefaultAdhanAudios() + migratedCustom
+        persistAdhanAudios(combined)
+        return combined
+    }
+
+    private fun parseAdhanAudiosJson(jsonStr: String): List<AdhanAudioModel>? {
         return try {
             val array = JSONArray(jsonStr)
             val list = mutableListOf<AdhanAudioModel>()
@@ -303,13 +325,13 @@ class CustomContentManager(context: Context) {
                     )
                 )
             }
-            if (list.isEmpty()) getDefaultAdhanAudios() else list
-        } catch (e: Exception) {
-            getDefaultAdhanAudios()
+            list.ifEmpty { null }
+        } catch (_: Exception) {
+            null
         }
     }
 
-    private fun saveAdhanAudios(list: List<AdhanAudioModel>) {
+    private fun persistAdhanAudios(list: List<AdhanAudioModel>) {
         val array = JSONArray()
         list.forEach { item ->
             val obj = JSONObject()
@@ -321,11 +343,19 @@ class CustomContentManager(context: Context) {
             obj.put("isPreset", item.isPreset)
             array.put(obj)
         }
-        prefs.edit().putString("custom_adhans_v2", array.toString()).apply()
+        prefs.edit().putString("custom_adhans_v3", array.toString()).apply()
+    }
+
+    private fun saveAdhanAudios(list: List<AdhanAudioModel>) {
+        persistAdhanAudios(list)
         _adhanAudios.value = list
     }
 
     fun addCustomSound(name: String, description: String, audioUrl: String, category: String) {
+        addCustomSoundAndReturn(name, description, audioUrl, category)
+    }
+
+    fun addCustomSoundAndReturn(name: String, description: String, audioUrl: String, category: String): AdhanAudioModel {
         val newSound = AdhanAudioModel(
             id = "custom_snd_" + UUID.randomUUID().toString().take(8),
             nameAr = name.trim(),
@@ -336,6 +366,7 @@ class CustomContentManager(context: Context) {
         )
         val updated = _adhanAudios.value + newSound
         saveAdhanAudios(updated)
+        return newSound
     }
 
     fun updateSound(id: String, name: String, description: String, audioUrl: String, category: String) {
@@ -822,8 +853,33 @@ class CustomContentManager(context: Context) {
     // 10. QURAN QARIS MANAGEMENT
     // ==========================================
     private fun loadQaris(): List<Qari> {
-        val jsonStr = prefs.getString("custom_qaris_v1", null)
-            ?: return QuranRiwayahsDataset.getAllDefaultQaris()
+        val defaults = QuranRiwayahsDataset.getAllDefaultQaris()
+        val v2Str = prefs.getString("custom_qaris_v2", null)
+        if (v2Str != null) {
+            val saved = parseQarisJson(v2Str)
+                ?.filterNot { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") }
+                .orEmpty()
+            if (saved.isNotEmpty()) {
+                val existingIds = saved.map { it.id }.toSet()
+                val missingDefaults = defaults.filter { it.id !in existingIds }
+                val merged = if (missingDefaults.isNotEmpty()) saved + missingDefaults else saved
+                if (merged.size != saved.size || saved.size != (parseQarisJson(v2Str)?.size ?: 0)) {
+                    persistQaris(merged)
+                }
+                return merged
+            }
+        }
+        val v1Str = prefs.getString("custom_qaris_v1", null)
+        val migratedCustom = v1Str
+            ?.let { parseQarisJson(it) }
+            ?.filter { it.id.startsWith("custom_qari_") }
+            .orEmpty()
+        val combined = migratedCustom + defaults
+        persistQaris(combined)
+        return combined
+    }
+
+    private fun parseQarisJson(jsonStr: String): List<Qari>? {
         return try {
             val array = JSONArray(jsonStr)
             val list = mutableListOf<Qari>()
@@ -839,13 +895,13 @@ class CustomContentManager(context: Context) {
                     )
                 )
             }
-            list
+            list.ifEmpty { null }
         } catch (_: Exception) {
-            QuranRiwayahsDataset.getAllDefaultQaris()
+            null
         }
     }
 
-    private fun saveQaris(list: List<Qari>) {
+    private fun persistQaris(list: List<Qari>) {
         val array = JSONArray()
         list.forEach { qari ->
             val obj = JSONObject()
@@ -856,7 +912,11 @@ class CustomContentManager(context: Context) {
             obj.put("riwayahId", qari.riwayahId)
             array.put(obj)
         }
-        prefs.edit().putString("custom_qaris_v1", array.toString()).apply()
+        prefs.edit().putString("custom_qaris_v2", array.toString()).apply()
+    }
+
+    private fun saveQaris(list: List<Qari>) {
+        persistQaris(list)
         _qaris.value = list
     }
 
@@ -915,5 +975,106 @@ class CustomContentManager(context: Context) {
 
     fun resetQaris() {
         saveQaris(QuranRiwayahsDataset.getAllDefaultQaris())
+    }
+
+    // ==========================================
+    // 11. CREATOR STUDIO PHONE REMINDERS
+    // ==========================================
+    private fun loadCreatorReminders(): List<CreatorPhoneReminder> {
+        val jsonStr = prefs.getString("creator_phone_reminders_v1", null) ?: return emptyList()
+        return try {
+            val array = JSONArray(jsonStr)
+            val list = mutableListOf<CreatorPhoneReminder>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    CreatorPhoneReminder(
+                        id = obj.getString("id"),
+                        titleAr = obj.optString("titleAr", "تذكير مخصص"),
+                        messageAr = obj.optString("messageAr", ""),
+                        timeHHmm = obj.optString("timeHHmm", "08:00"),
+                        soundNameAr = obj.optString("soundNameAr", "صوت من الهاتف"),
+                        audioUrl = obj.optString("audioUrl", ""),
+                        isEnabled = obj.optBoolean("isEnabled", true)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCreatorReminders(list: List<CreatorPhoneReminder>) {
+        val array = JSONArray()
+        list.forEach { item ->
+            val obj = JSONObject()
+            obj.put("id", item.id)
+            obj.put("titleAr", item.titleAr)
+            obj.put("messageAr", item.messageAr)
+            obj.put("timeHHmm", item.timeHHmm)
+            obj.put("soundNameAr", item.soundNameAr)
+            obj.put("audioUrl", item.audioUrl)
+            obj.put("isEnabled", item.isEnabled)
+            array.put(obj)
+        }
+        prefs.edit().putString("creator_phone_reminders_v1", array.toString()).apply()
+        _creatorReminders.value = list
+    }
+
+    fun addCreatorReminder(
+        titleAr: String,
+        messageAr: String,
+        timeHHmm: String,
+        soundNameAr: String,
+        audioUrl: String
+    ) {
+        val cleanTitle = titleAr.trim()
+        if (cleanTitle.isEmpty()) return
+        val newReminder = CreatorPhoneReminder(
+            id = "creator_rem_" + UUID.randomUUID().toString().take(8),
+            titleAr = cleanTitle,
+            messageAr = messageAr.trim().ifEmpty { cleanTitle },
+            timeHHmm = timeHHmm.trim().ifEmpty { "08:00" },
+            soundNameAr = soundNameAr.trim().ifEmpty { "صوت التنبيه" },
+            audioUrl = audioUrl.trim().ifEmpty { "android.resource://com.example/raw/adhan_fajr_afasy" },
+            isEnabled = true
+        )
+        saveCreatorReminders(listOf(newReminder) + _creatorReminders.value)
+    }
+
+    fun updateCreatorReminder(
+        id: String,
+        titleAr: String,
+        messageAr: String,
+        timeHHmm: String,
+        soundNameAr: String,
+        audioUrl: String,
+        isEnabled: Boolean
+    ) {
+        val updated = _creatorReminders.value.map { item ->
+            if (item.id == id) {
+                item.copy(
+                    titleAr = titleAr.trim().ifEmpty { item.titleAr },
+                    messageAr = messageAr.trim().ifEmpty { titleAr.trim().ifEmpty { item.messageAr } },
+                    timeHHmm = timeHHmm.trim().ifEmpty { item.timeHHmm },
+                    soundNameAr = soundNameAr.trim().ifEmpty { item.soundNameAr },
+                    audioUrl = audioUrl.trim().ifEmpty { item.audioUrl },
+                    isEnabled = isEnabled
+                )
+            } else item
+        }
+        saveCreatorReminders(updated)
+    }
+
+    fun toggleCreatorReminder(id: String, enabled: Boolean) {
+        val updated = _creatorReminders.value.map { item ->
+            if (item.id == id) item.copy(isEnabled = enabled) else item
+        }
+        saveCreatorReminders(updated)
+    }
+
+    fun deleteCreatorReminder(id: String) {
+        saveCreatorReminders(_creatorReminders.value.filter { it.id != id })
     }
 }

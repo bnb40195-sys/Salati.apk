@@ -79,10 +79,21 @@ class AppPreferences(private val context: Context) {
     private val _prayerOffsets = MutableStateFlow(loadOffsets())
     val prayerOffsets: StateFlow<Map<PrayerType, Int>> = _prayerOffsets.asStateFlow()
 
-    private val _selectedMuadhin = MutableStateFlow(prefs.getString("selected_muadhin", "makkah") ?: "makkah")
+    private val _selectedMuadhin = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("selected_muadhin", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val selectedMuadhin: StateFlow<String> = _selectedMuadhin.asStateFlow()
 
-    private val _selectedQariId = MutableStateFlow(prefs.getString("selected_qari", "alafasy") ?: "alafasy")
+    private val _selectedQariId = MutableStateFlow(
+        prefs.getString("selected_qari", "alafasy")
+            ?.takeIf {
+                it.isNotBlank() &&
+                    it != "abdelaziz_suhaim" &&
+                    it != "badr_alnufais" &&
+                    it != "hamad_durayhim" &&
+                    !it.startsWith("narrator_")
+            } ?: "alafasy"
+    )
     val selectedQariId: StateFlow<String> = _selectedQariId.asStateFlow()
 
     private val _lastReadSurah = MutableStateFlow(prefs.getInt("last_read_surah", 1))
@@ -154,7 +165,9 @@ class AppPreferences(private val context: Context) {
     private val _adhanReminderSoundEnabled = MutableStateFlow(prefs.getBoolean("adhan_reminder_sound_enabled", true))
     val adhanReminderSoundEnabled: StateFlow<Boolean> = _adhanReminderSoundEnabled.asStateFlow()
 
-    private val _adhanReminderSoundId = MutableStateFlow(prefs.getString("adhan_reminder_sound_id", "adhan_reminder_takbeer") ?: "adhan_reminder_takbeer")
+    private val _adhanReminderSoundId = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_reminder_sound_id", "raw_adhan_fajr_afasy"), "raw_adhan_fajr_afasy")
+    )
     val adhanReminderSoundId: StateFlow<String> = _adhanReminderSoundId.asStateFlow()
 
     private val _prePrayerBigMessage = MutableStateFlow(prefs.getBoolean("pre_prayer_big_msg", true))
@@ -179,29 +192,43 @@ class AppPreferences(private val context: Context) {
     private val _fridaySoundOnly = MutableStateFlow(prefs.getBoolean("friday_sound_only", true))
     val fridaySoundOnly: StateFlow<Boolean> = _fridaySoundOnly.asStateFlow()
 
-    private val _fridayFirstAdhanSound = MutableStateFlow(prefs.getString("friday_first_sound", "friday_1") ?: "friday_1")
+    private val _fridayFirstAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("friday_first_sound", "raw_adhan_nasser_qatami"), "raw_adhan_nasser_qatami")
+    )
     val fridayFirstAdhanSound: StateFlow<String> = _fridayFirstAdhanSound.asStateFlow()
 
-    private val _fridaySecondAdhanSound = MutableStateFlow(prefs.getString("friday_second_sound", "friday_2") ?: "friday_2")
+    private val _fridaySecondAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("friday_second_sound", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val fridaySecondAdhanSound: StateFlow<String> = _fridaySecondAdhanSound.asStateFlow()
 
     private val _fridaySecondAdhanMinutes = MutableStateFlow(prefs.getInt("friday_second_min", 0))
     val fridaySecondAdhanMinutes: StateFlow<Int> = _fridaySecondAdhanMinutes.asStateFlow()
 
     // Per-prayer adhan sounds (Fajr, Dhuhr, Asr, Maghrib, Isha)
-    private val _fajrAdhanSound = MutableStateFlow(prefs.getString("adhan_sound_fajr", "makkah") ?: "makkah")
+    private val _fajrAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_sound_fajr", "raw_adhan_fajr_afasy"), "raw_adhan_fajr_afasy")
+    )
     val fajrAdhanSound: StateFlow<String> = _fajrAdhanSound.asStateFlow()
 
-    private val _dhuhrAdhanSound = MutableStateFlow(prefs.getString("adhan_sound_dhuhr", "makkah") ?: "makkah")
+    private val _dhuhrAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_sound_dhuhr", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val dhuhrAdhanSound: StateFlow<String> = _dhuhrAdhanSound.asStateFlow()
 
-    private val _asrAdhanSound = MutableStateFlow(prefs.getString("adhan_sound_asr", "makkah") ?: "makkah")
+    private val _asrAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_sound_asr", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val asrAdhanSound: StateFlow<String> = _asrAdhanSound.asStateFlow()
 
-    private val _maghribAdhanSound = MutableStateFlow(prefs.getString("adhan_sound_maghrib", "makkah") ?: "makkah")
+    private val _maghribAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_sound_maghrib", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val maghribAdhanSound: StateFlow<String> = _maghribAdhanSound.asStateFlow()
 
-    private val _ishaAdhanSound = MutableStateFlow(prefs.getString("adhan_sound_isha", "makkah") ?: "makkah")
+    private val _ishaAdhanSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("adhan_sound_isha", "raw_adhan_complete"), "raw_adhan_complete")
+    )
     val ishaAdhanSound: StateFlow<String> = _ishaAdhanSound.asStateFlow()
 
     // Custom reminder texts for Salawat, Dua, Morning/Evening & Post-prayer Athkar
@@ -252,7 +279,9 @@ class AppPreferences(private val context: Context) {
     private val _iqamaMinutesAfter = MutableStateFlow(prefs.getInt("iqama_minutes_after", 15))
     val iqamaMinutesAfter: StateFlow<Int> = _iqamaMinutesAfter.asStateFlow()
 
-    private val _iqamaSoundType = MutableStateFlow(prefs.getString("iqama_sound_type", "iqama_takbeer") ?: "iqama_takbeer")
+    private val _iqamaSoundType = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("iqama_sound_type", "raw_adhan_fajr_khashi"), "raw_adhan_fajr_khashi")
+    )
     val iqamaSoundType: StateFlow<String> = _iqamaSoundType.asStateFlow()
 
     private val _suhoorReminderEnabled = MutableStateFlow(prefs.getBoolean("suhoor_reminder", false))
@@ -271,16 +300,12 @@ class AppPreferences(private val context: Context) {
     val salawatIntervalMinutes: StateFlow<Int> = _salawatIntervalMinutes.asStateFlow()
 
     private val _salawatSoundType = MutableStateFlow(
-        (prefs.getString("salawat_sound_type", "chime_madinah") ?: "chime_madinah")
-            .takeIf { it.isNotBlank() && !it.startsWith("tts_") && !it.startsWith("voice_") }
-            ?: "chime_madinah"
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("salawat_sound_type", "raw_salawat_muhammad"), "raw_salawat_muhammad")
     )
     val salawatSoundType: StateFlow<String> = _salawatSoundType.asStateFlow()
 
     private val _prePrayerSoundType = MutableStateFlow(
-        (prefs.getString("pre_prayer_sound_type", "chime_makkah") ?: "chime_makkah")
-            .takeIf { it.isNotBlank() && !it.startsWith("tts_") }
-            ?: "chime_makkah"
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("pre_prayer_sound_type", "raw_adhan_fajr_afasy"), "raw_adhan_fajr_afasy")
     )
     val prePrayerSoundType: StateFlow<String> = _prePrayerSoundType.asStateFlow()
 
@@ -296,7 +321,9 @@ class AppPreferences(private val context: Context) {
     private val _morningAthkarTime = MutableStateFlow(prefs.getString("morning_athkar_time", "06:00") ?: "06:00")
     val morningAthkarTime: StateFlow<String> = _morningAthkarTime.asStateFlow()
 
-    private val _morningAthkarSound = MutableStateFlow(prefs.getString("morning_athkar_sound", "athkar_morning_voice") ?: "athkar_morning_voice")
+    private val _morningAthkarSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("morning_athkar_sound", "raw_athkar_wakeup"), "raw_athkar_wakeup")
+    )
     val morningAthkarSound: StateFlow<String> = _morningAthkarSound.asStateFlow()
 
     private val _morningAthkarSoundEnabled = MutableStateFlow(prefs.getBoolean("morning_athkar_sound_enabled", true))
@@ -308,7 +335,9 @@ class AppPreferences(private val context: Context) {
     private val _eveningAthkarTime = MutableStateFlow(prefs.getString("evening_athkar_time", "15:00") ?: "15:00")
     val eveningAthkarTime: StateFlow<String> = _eveningAthkarTime.asStateFlow()
 
-    private val _eveningAthkarSound = MutableStateFlow(prefs.getString("evening_athkar_sound", "athkar_evening_voice") ?: "athkar_evening_voice")
+    private val _eveningAthkarSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("evening_athkar_sound", "raw_adhan_fajr_khashi"), "raw_adhan_fajr_khashi")
+    )
     val eveningAthkarSound: StateFlow<String> = _eveningAthkarSound.asStateFlow()
 
     private val _eveningAthkarSoundEnabled = MutableStateFlow(prefs.getBoolean("evening_athkar_sound_enabled", true))
@@ -321,7 +350,9 @@ class AppPreferences(private val context: Context) {
     private val _postPrayerAthkarTime = MutableStateFlow(prefs.getString("post_prayer_athkar_time", "05:00") ?: "05:00")
     val postPrayerAthkarTime: StateFlow<String> = _postPrayerAthkarTime.asStateFlow()
 
-    private val _postPrayerAthkarSound = MutableStateFlow(prefs.getString("post_prayer_athkar_sound", "athkar_morning_voice") ?: "athkar_morning_voice")
+    private val _postPrayerAthkarSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("post_prayer_athkar_sound", "raw_athkar_wakeup"), "raw_athkar_wakeup")
+    )
     val postPrayerAthkarSound: StateFlow<String> = _postPrayerAthkarSound.asStateFlow()
 
     // Calendar Options
@@ -357,6 +388,16 @@ class AppPreferences(private val context: Context) {
 
     private val _isAccountAuthenticated = MutableStateFlow(prefs.getBoolean("account_authenticated", false))
     val isAccountAuthenticated: StateFlow<Boolean> = _isAccountAuthenticated.asStateFlow()
+
+    private val _loginLocationNotifGateCompleted = MutableStateFlow(
+        prefs.getBoolean("login_location_notif_gate_completed", prefs.getBoolean("account_authenticated", false))
+    )
+    val loginLocationNotifGateCompleted: StateFlow<Boolean> = _loginLocationNotifGateCompleted.asStateFlow()
+
+    fun setLoginLocationNotifGateCompleted(completed: Boolean) {
+        _loginLocationNotifGateCompleted.value = completed
+        prefs.edit().putBoolean("login_location_notif_gate_completed", completed).apply()
+    }
 
     private val _accountUserName = MutableStateFlow(prefs.getString("account_user_name", "") ?: "")
     val accountUserName: StateFlow<String> = _accountUserName.asStateFlow()
@@ -479,18 +520,34 @@ class AppPreferences(private val context: Context) {
     private val _dailyWisdomTime = MutableStateFlow(prefs.getString("daily_wisdom_time", "20:00") ?: "20:00")
     val dailyWisdomTime: StateFlow<String> = _dailyWisdomTime.asStateFlow()
 
-    // Sleep & Wake-up Athkar Reminders
+    // Sleep & Wake-up Athkar Reminders & Audio Notification Preferences
     private val _sleepAthkarReminder = MutableStateFlow(prefs.getBoolean("sleep_athkar_rem", true))
     val sleepAthkarReminder: StateFlow<Boolean> = _sleepAthkarReminder.asStateFlow()
 
     private val _sleepAthkarTime = MutableStateFlow(prefs.getString("sleep_athkar_time", "22:00") ?: "22:00")
     val sleepAthkarTime: StateFlow<String> = _sleepAthkarTime.asStateFlow()
 
+    private val _sleepAthkarSoundEnabled = MutableStateFlow(prefs.getBoolean("sleep_athkar_sound_enabled", true))
+    val sleepAthkarSoundEnabled: StateFlow<Boolean> = _sleepAthkarSoundEnabled.asStateFlow()
+
+    private val _sleepAthkarSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("sleep_athkar_sound", "raw_adhan_fajr_khashi"), "raw_adhan_fajr_khashi")
+    )
+    val sleepAthkarSound: StateFlow<String> = _sleepAthkarSound.asStateFlow()
+
     private val _wakeupAthkarReminder = MutableStateFlow(prefs.getBoolean("wakeup_athkar_rem", true))
     val wakeupAthkarReminder: StateFlow<Boolean> = _wakeupAthkarReminder.asStateFlow()
 
     private val _wakeupAthkarTime = MutableStateFlow(prefs.getString("wakeup_athkar_time", "05:30") ?: "05:30")
     val wakeupAthkarTime: StateFlow<String> = _wakeupAthkarTime.asStateFlow()
+
+    private val _wakeupAthkarSoundEnabled = MutableStateFlow(prefs.getBoolean("wakeup_athkar_sound_enabled", true))
+    val wakeupAthkarSoundEnabled: StateFlow<Boolean> = _wakeupAthkarSoundEnabled.asStateFlow()
+
+    private val _wakeupAthkarSound = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("wakeup_athkar_sound", "raw_athkar_wakeup"), "raw_athkar_wakeup")
+    )
+    val wakeupAthkarSound: StateFlow<String> = _wakeupAthkarSound.asStateFlow()
 
     // Hajj & Umrah Progress Persistence
     private val _hajjReadSteps = MutableStateFlow(loadIntSet("hajj_read_steps"))
@@ -632,13 +689,21 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setSelectedMuadhin(muadhinId: String) {
-        prefs.edit().putString("selected_muadhin", muadhinId).apply()
-        _selectedMuadhin.value = muadhinId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(muadhinId, "raw_adhan_complete")
+        prefs.edit().putString("selected_muadhin", cleaned).apply()
+        _selectedMuadhin.value = cleaned
     }
 
     fun setSelectedQariId(qariId: String) {
-        prefs.edit().putString("selected_qari", qariId).apply()
-        _selectedQariId.value = qariId
+        val cleaned = qariId
+            .takeIf {
+                it.isNotBlank() &&
+                    it != "badr_alnufais" &&
+                    it != "hamad_durayhim" &&
+                    !it.startsWith("narrator_")
+            } ?: "alafasy"
+        prefs.edit().putString("selected_qari", cleaned).apply()
+        _selectedQariId.value = cleaned
     }
 
     fun setLastRead(surahNumber: Int, ayahNumber: Int) {
@@ -698,12 +763,13 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setAdhanReminderSettings(enabled: Boolean, soundId: String) {
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
         prefs.edit()
             .putBoolean("adhan_reminder_sound_enabled", enabled)
-            .putString("adhan_reminder_sound_id", soundId)
+            .putString("adhan_reminder_sound_id", cleaned)
             .apply()
         _adhanReminderSoundEnabled.value = enabled
-        _adhanReminderSoundId.value = soundId
+        _adhanReminderSoundId.value = cleaned
     }
 
     fun setDarkMode(isDark: Boolean) {
@@ -748,13 +814,15 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setFridayFirstAdhanSound(soundId: String) {
-        prefs.edit().putString("friday_first_sound", soundId).apply()
-        _fridayFirstAdhanSound.value = soundId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_nasser_qatami")
+        prefs.edit().putString("friday_first_sound", cleaned).apply()
+        _fridayFirstAdhanSound.value = cleaned
     }
 
     fun setFridaySecondAdhanSound(soundId: String) {
-        prefs.edit().putString("friday_second_sound", soundId).apply()
-        _fridaySecondAdhanSound.value = soundId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_complete")
+        prefs.edit().putString("friday_second_sound", cleaned).apply()
+        _fridaySecondAdhanSound.value = cleaned
     }
 
     fun setFridaySecondAdhanMinutes(mins: Int) {
@@ -825,17 +893,13 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setSalawatSoundType(soundType: String) {
-        val cleaned = soundType
-            .takeIf { it.isNotBlank() && !it.startsWith("tts_") && !it.startsWith("voice_") }
-            ?: "chime_madinah"
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_salawat_muhammad")
         prefs.edit().putString("salawat_sound_type", cleaned).apply()
         _salawatSoundType.value = cleaned
     }
 
     fun setPrePrayerSoundType(soundType: String) {
-        val cleaned = soundType
-            .takeIf { it.isNotBlank() && !it.startsWith("tts_") }
-            ?: "chime_makkah"
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_adhan_fajr_afasy")
         prefs.edit().putString("pre_prayer_sound_type", cleaned).apply()
         _prePrayerSoundType.value = cleaned
     }
@@ -913,15 +977,16 @@ class AppPreferences(private val context: Context) {
         _eveningAthkarReminder.value = evening
     }
 
-    fun setIqamaReminder(enabled: Boolean, minutesAfter: Int = 15, soundType: String = "iqama_takbeer") {
+    fun setIqamaReminder(enabled: Boolean, minutesAfter: Int = 15, soundType: String = "raw_adhan_fajr_khashi") {
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_adhan_fajr_khashi")
         prefs.edit()
             .putBoolean("iqama_reminder", enabled)
             .putInt("iqama_minutes_after", minutesAfter)
-            .putString("iqama_sound_type", soundType)
+            .putString("iqama_sound_type", cleaned)
             .apply()
         _iqamaReminderEnabled.value = enabled
         _iqamaMinutesAfter.value = minutesAfter
-        _iqamaSoundType.value = soundType
+        _iqamaSoundType.value = cleaned
     }
 
     fun setMorningAthkarSettings(enabled: Boolean, time: String) {
@@ -934,8 +999,9 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setMorningAthkarSound(soundId: String) {
-        prefs.edit().putString("morning_athkar_sound", soundId).apply()
-        _morningAthkarSound.value = soundId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_wakeup")
+        prefs.edit().putString("morning_athkar_sound", cleaned).apply()
+        _morningAthkarSound.value = cleaned
     }
 
     fun setEveningAthkarSettings(enabled: Boolean, time: String) {
@@ -948,8 +1014,9 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setEveningAthkarSound(soundId: String) {
-        prefs.edit().putString("evening_athkar_sound", soundId).apply()
-        _eveningAthkarSound.value = soundId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_khashi")
+        prefs.edit().putString("evening_athkar_sound", cleaned).apply()
+        _eveningAthkarSound.value = cleaned
     }
 
     fun setMorningAthkarSoundEnabled(enabled: Boolean) {
@@ -971,14 +1038,15 @@ class AppPreferences(private val context: Context) {
             PrayerType.ISHA -> "adhan_sound_isha"
             else -> "selected_muadhin"
         }
-        prefs.edit().putString(key, soundId).apply()
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_complete")
+        prefs.edit().putString(key, cleaned).apply()
         when (prayerType) {
-            PrayerType.FAJR -> _fajrAdhanSound.value = soundId
-            PrayerType.DHUHR -> _dhuhrAdhanSound.value = soundId
-            PrayerType.ASR -> _asrAdhanSound.value = soundId
-            PrayerType.MAGHRIB -> _maghribAdhanSound.value = soundId
-            PrayerType.ISHA -> _ishaAdhanSound.value = soundId
-            else -> _selectedMuadhin.value = soundId
+            PrayerType.FAJR -> _fajrAdhanSound.value = cleaned
+            PrayerType.DHUHR -> _dhuhrAdhanSound.value = cleaned
+            PrayerType.ASR -> _asrAdhanSound.value = cleaned
+            PrayerType.MAGHRIB -> _maghribAdhanSound.value = cleaned
+            PrayerType.ISHA -> _ishaAdhanSound.value = cleaned
+            else -> _selectedMuadhin.value = cleaned
         }
     }
 
@@ -1003,8 +1071,9 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setPostPrayerAthkarSound(soundId: String) {
-        prefs.edit().putString("post_prayer_athkar_sound", soundId).apply()
-        _postPrayerAthkarSound.value = soundId
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_wakeup")
+        prefs.edit().putString("post_prayer_athkar_sound", cleaned).apply()
+        _postPrayerAthkarSound.value = cleaned
     }
 
     fun setHijriSettings(type: String, adjustment: Int, monthDisplay: String) {
@@ -1077,12 +1146,14 @@ class AppPreferences(private val context: Context) {
             .putString("google_account_email", cleanEmail)
             .putBoolean("google_signed_in", true)
             .putBoolean("account_authenticated", true)
+            .putBoolean("login_location_notif_gate_completed", false)
             .putBoolean("dev_unlocked", false)
             .apply()
         _accountUserName.value = displayName
         _googleAccountEmail.value = cleanEmail
         _isGoogleSignedIn.value = true
         _isAccountAuthenticated.value = true
+        _loginLocationNotifGateCompleted.value = false
         _isDeveloperUnlocked.value = false
         return true to null
     }
@@ -1106,12 +1177,14 @@ class AppPreferences(private val context: Context) {
                 .putString("google_account_email", cleanEmail)
                 .putBoolean("google_signed_in", true)
                 .putBoolean("account_authenticated", true)
+                .putBoolean("login_location_notif_gate_completed", false)
                 .putBoolean("dev_unlocked", true)
                 .apply()
             _accountUserName.value = "صانع التطبيق"
             _googleAccountEmail.value = cleanEmail
             _isGoogleSignedIn.value = true
             _isAccountAuthenticated.value = true
+            _loginLocationNotifGateCompleted.value = false
             _isDeveloperUnlocked.value = true
             return true to null
         }
@@ -1129,12 +1202,14 @@ class AppPreferences(private val context: Context) {
             .putString("google_account_email", cleanEmail)
             .putBoolean("google_signed_in", true)
             .putBoolean("account_authenticated", true)
+            .putBoolean("login_location_notif_gate_completed", false)
             .putBoolean("dev_unlocked", false)
             .apply()
         _accountUserName.value = displayName
         _googleAccountEmail.value = cleanEmail
         _isGoogleSignedIn.value = true
         _isAccountAuthenticated.value = true
+        _loginLocationNotifGateCompleted.value = false
         _isDeveloperUnlocked.value = false
         return true to null
     }
@@ -1143,10 +1218,12 @@ class AppPreferences(private val context: Context) {
         prefs.edit()
             .putBoolean("account_authenticated", false)
             .putBoolean("google_signed_in", false)
+            .putBoolean("login_location_notif_gate_completed", false)
             .putBoolean("dev_unlocked", false)
             .apply()
         _isAccountAuthenticated.value = false
         _isGoogleSignedIn.value = false
+        _loginLocationNotifGateCompleted.value = false
         _isDeveloperUnlocked.value = false
     }
 
@@ -1765,6 +1842,17 @@ class AppPreferences(private val context: Context) {
         _sleepAthkarTime.value = time
     }
 
+    fun setSleepAthkarSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("sleep_athkar_sound_enabled", enabled).apply()
+        _sleepAthkarSoundEnabled.value = enabled
+    }
+
+    fun setSleepAthkarSound(soundId: String) {
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_khashi")
+        prefs.edit().putString("sleep_athkar_sound", cleaned).apply()
+        _sleepAthkarSound.value = cleaned
+    }
+
     fun setWakeupAthkarSettings(enabled: Boolean, time: String) {
         prefs.edit()
             .putBoolean("wakeup_athkar_rem", enabled)
@@ -1772,6 +1860,17 @@ class AppPreferences(private val context: Context) {
             .apply()
         _wakeupAthkarReminder.value = enabled
         _wakeupAthkarTime.value = time
+    }
+
+    fun setWakeupAthkarSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("wakeup_athkar_sound_enabled", enabled).apply()
+        _wakeupAthkarSoundEnabled.value = enabled
+    }
+
+    fun setWakeupAthkarSound(soundId: String) {
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_wakeup")
+        prefs.edit().putString("wakeup_athkar_sound", cleaned).apply()
+        _wakeupAthkarSound.value = cleaned
     }
 
     private fun loadIntSet(key: String): Set<Int> {
@@ -1828,7 +1927,13 @@ class AppPreferences(private val context: Context) {
     // Immersive & Sheet Audio Reader Preferences (القارئ الصوتي والمشغل والخلفيات)
     private val _readerVoiceId = MutableStateFlow(
         prefs.getString("reader_voice_id", com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID)
-            ?.takeIf { it.isNotBlank() && it != "hamad_durayhim" && !it.startsWith("narrator_") }
+            ?.takeIf {
+                it.isNotBlank() &&
+                    it != "abdelaziz_suhaim" &&
+                    it != "badr_alnufais" &&
+                    it != "hamad_durayhim" &&
+                    !it.startsWith("narrator_")
+            }
             ?: com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
     )
     val readerVoiceId: StateFlow<String> = _readerVoiceId.asStateFlow()
@@ -1853,7 +1958,13 @@ class AppPreferences(private val context: Context) {
 
     fun setReaderVoiceId(voiceId: String) {
         val cleaned = voiceId
-            .takeIf { it.isNotBlank() && it != "hamad_durayhim" && !it.startsWith("narrator_") }
+            .takeIf {
+                it.isNotBlank() &&
+                    it != "abdelaziz_suhaim" &&
+                    it != "badr_alnufais" &&
+                    it != "hamad_durayhim" &&
+                    !it.startsWith("narrator_")
+            }
             ?: com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
         prefs.edit().putString("reader_voice_id", cleaned).apply()
         _readerVoiceId.value = cleaned
@@ -1888,5 +1999,29 @@ class AppPreferences(private val context: Context) {
     fun setReaderBackgroundPlayEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("reader_bg_play_enabled", enabled).apply()
         _readerBackgroundPlayEnabled.value = enabled
+    }
+
+    private val _readerFontFamily = MutableStateFlow(
+        prefs.getString("reader_font_family", com.example.data.models.ReaderFontsCatalog.DEFAULT_FONT_ID)
+            ?.takeIf { it.isNotBlank() }
+            ?: com.example.data.models.ReaderFontsCatalog.DEFAULT_FONT_ID
+    )
+    val readerFontFamily: StateFlow<String> = _readerFontFamily.asStateFlow()
+
+    private val _readerFontSizeDelta = MutableStateFlow(
+        prefs.getInt("reader_font_size_delta", 0).coerceIn(-4, 12)
+    )
+    val readerFontSizeDelta: StateFlow<Int> = _readerFontSizeDelta.asStateFlow()
+
+    fun setReaderFontFamily(fontId: String) {
+        val cleaned = fontId.ifBlank { com.example.data.models.ReaderFontsCatalog.DEFAULT_FONT_ID }
+        prefs.edit().putString("reader_font_family", cleaned).apply()
+        _readerFontFamily.value = cleaned
+    }
+
+    fun setReaderFontSizeDelta(delta: Int) {
+        val clamped = delta.coerceIn(-4, 12)
+        prefs.edit().putInt("reader_font_size_delta", clamped).apply()
+        _readerFontSizeDelta.value = clamped
     }
 }

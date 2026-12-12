@@ -43,6 +43,10 @@ fun LocationGateScreen(
     onRequestPermission: () -> Unit,
     onOpenDeviceLocationSettings: () -> Unit,
     onOpenAppPermissionSettings: () -> Unit,
+    hasNotificationPermission: Boolean = true,
+    hasAttemptedNotificationPermission: Boolean = false,
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenAppNotificationSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -101,8 +105,8 @@ fun LocationGateScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.MyLocation,
-                                contentDescription = "الموقع الجغرافي الحقيقي",
+                                imageVector = if (!hasLocationPermission || !isLocationEnabled) Icons.Filled.MyLocation else Icons.Filled.NotificationsActive,
+                                contentDescription = "الموقع الجغرافي والإشعارات",
                                 tint = GoldAccent,
                                 modifier = Modifier.size(30.dp)
                             )
@@ -112,15 +116,15 @@ fun LocationGateScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "تفعيل الموقع الحقيقي إجباري",
-                        fontSize = 22.sp,
+                        text = "تفعيل الموقع والإشعارات عند تسجيل الدخول",
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = GoldAccent,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "يعتمد تطبيق ديني على موقعك الجغرافي الحقيقي عبر GPS لحساب مواقيت الصلاة بدقة وتحديد اتجاه القبلة وحالة الطقس.",
+                        text = "عند تسجيل الدخول إلى تطبيق ديني، يلزم تفعيل الموقع الجغرافي الحقيقي (GPS) وتشغيل الإشعارات لضمان دقة مواقيت الصلاة والقبلة ووصول تنبيهات الأذان والأذكار.",
                         fontSize = 13.sp,
                         color = Color(0xFFC4DDD2),
                         textAlign = TextAlign.Center,
@@ -150,6 +154,12 @@ fun LocationGateScreen(
                             title = "2. تشغيل خدمة الموقع (GPS) بالهاتف",
                             subtitle = if (isLocationEnabled) "خدمة الموقع الحقيقي مفعلة" else "يرجى تشغيل الـ GPS من إعدادات الهاتف",
                             isCompleted = isLocationEnabled
+                        )
+
+                        LocationStepRow(
+                            title = "3. تشغيل الإشعارات والتنبيهات",
+                            subtitle = if (hasNotificationPermission) "الإشعارات والتنبيهات مفعلة بنجاح" else "مطلوب تشغيل الإشعارات لوصول الأذان والأذكار وتذكير الصلاة على النبي ﷺ",
+                            isCompleted = hasNotificationPermission
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -183,7 +193,7 @@ fun LocationGateScreen(
                                     border = BorderStroke(1.dp, GoldAccent),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(46.dp)
+                                        .height(48.dp)
                                         .testTag("location_app_settings_btn")
                                 ) {
                                     Icon(Icons.Filled.Settings, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
@@ -216,6 +226,48 @@ fun LocationGateScreen(
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                        } else if (!hasNotificationPermission) {
+                            Button(
+                                onClick = onRequestNotificationPermission,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldLight,
+                                    contentColor = Color.Black
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("location_grant_notifications_btn")
+                            ) {
+                                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "تفعيل الإشعارات الآن",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (hasAttemptedNotificationPermission) {
+                                OutlinedButton(
+                                    onClick = onOpenAppNotificationSettings,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, GoldAccent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("location_notification_settings_btn")
+                                ) {
+                                    Icon(Icons.Filled.Settings, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "فتح إعدادات الإشعارات في الهاتف",
+                                        color = GoldAccent,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

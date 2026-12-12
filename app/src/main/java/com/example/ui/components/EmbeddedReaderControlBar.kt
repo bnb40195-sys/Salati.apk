@@ -205,6 +205,8 @@ fun EmbeddedReaderControlBar(
             playbackSpeed = state.playbackSpeed,
             backgroundPlayEnabled = state.backgroundPlayEnabled,
             digitType = digitType,
+            domain = targetItem?.domain,
+            isQuranContent = targetItem?.surahNumber != null,
             onSelectVoice = { readerController.setVoice(it) },
             onSelectSpeed = { readerController.setSpeed(it) },
             onToggleBackgroundPlay = { readerController.setBackgroundPlayEnabled(it) },

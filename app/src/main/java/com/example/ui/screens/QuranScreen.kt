@@ -38,12 +38,13 @@ import com.example.data.local.QuranTranslationsDataset
 import com.example.data.models.Ayah
 import com.example.data.models.Qari
 import com.example.data.models.QuranRiwayah
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
-import com.example.ui.theme.EmeraldLight
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldAccentLight
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -77,6 +78,8 @@ fun QuranScreen(
     onToggleTranslationVisibility: (Boolean) -> Unit = {},
     savedFontSize: Int = 22,
     onUpdateFontSize: (Int) -> Unit = {},
+    selectedFontId: String = ReaderFontsCatalog.DEFAULT_FONT_ID,
+    onSelectFontId: (String) -> Unit = {},
     digitType: String = "western",
     quranReaderMode: String = "cards",
     onUpdateQuranReaderMode: (String) -> Unit = {},
@@ -103,7 +106,11 @@ fun QuranScreen(
         }
     }
 
-    var currentFontSize by remember { mutableStateOf(savedFontSize) }
+    var currentFontSize by remember(savedFontSize) { mutableIntStateOf(savedFontSize) }
+    var localFontId by remember(selectedFontId) { mutableStateOf(selectedFontId) }
+    val effectiveFontId = if (selectedFontId.isNotBlank()) selectedFontId else localFontId
+    val readerFontFamily = remember(effectiveFontId) { ReaderFontsCatalog.resolveFontFamily(effectiveFontId) }
+    var showFontSheet by remember { mutableStateOf(false) }
     var showRiwayahSheet by remember { mutableStateOf(false) }
     var showKhatmDuaDialog by remember { mutableStateOf(false) }
 
@@ -116,8 +123,7 @@ fun QuranScreen(
     val availableQarisForRiwayah = remember(selectedRiwayahId, qaris) {
         val specific = qaris.filter { q ->
             q.riwayahId.equals(selectedRiwayahId, ignoreCase = true) ||
-                q.riwayahId.equals("all", ignoreCase = true) ||
-                (selectedRiwayahId.equals("hafs", ignoreCase = true) && q.id == "abdelaziz_suhaim")
+                q.riwayahId.equals("all", ignoreCase = true)
         }
         specific.ifEmpty { qaris }
     }
@@ -165,85 +171,73 @@ fun QuranScreen(
                 tonalElevation = 4.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    val isCardsMode = quranReaderMode != "mushaf"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (onBackToHub != null) {
-                                    IconButton(onClick = onBackToHub, modifier = Modifier.size(36.dp)) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "الرجوع للفهرس",
-                                            tint = GoldAccent
-                                        )
-                                    }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (onBackToHub != null) {
+                                IconButton(
+                                    onClick = onBackToHub,
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "الرجوع للفهرس",
+                                        tint = GoldAccent
+                                    )
                                 }
-                                Text(
-                                    text = "المصحف",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
                             Text(
-                                text = DigitFormatter.format("114 سورة كاملة أوفلاين", digitType),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "المصحف",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                onUpdateQuranReaderMode(if (isCardsMode) "mushaf" else "cards")
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("quran_mode_toggle_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isCardsMode) Icons.Filled.MenuBook else Icons.Filled.ViewAgenda,
+                                contentDescription = if (isCardsMode) "التبديل إلى المصحف المتصل" else "التبديل إلى عرض الآيات",
+                                tint = GoldAccent
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Option 1 (الآيات) vs Option 2 (المصحف المتصل) mode pills
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val isCardsMode = quranReaderMode != "mushaf"
-                        Surface(
-                            onClick = { onUpdateQuranReaderMode("cards") },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isCardsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            border = if (isCardsMode) androidx.compose.foundation.BorderStroke(1.dp, GoldAccent) else null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("quran_mode_option1_cards")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = DigitFormatter.format("خيار 1: الآيات والبطاقات", digitType),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isCardsMode) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isCardsMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    ReaderFontAndZoomToolbar(
+                        selectedFontId = effectiveFontId,
+                        fontSizeDelta = currentFontSize - 22,
+                        fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
+                        onOpenFontSheet = { showFontSheet = true },
+                        onIncreaseFont = {
+                            if (currentFontSize < 40) {
+                                currentFontSize += 2
+                                onUpdateFontSize(currentFontSize)
                             }
-                        }
-
-                        Surface(
-                            onClick = { onUpdateQuranReaderMode("mushaf") },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (!isCardsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            border = if (!isCardsMode) androidx.compose.foundation.BorderStroke(1.dp, GoldAccent) else null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("quran_mode_option2_mushaf")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = DigitFormatter.format("خيار 2: المصحف المتصل", digitType),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (!isCardsMode) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (!isCardsMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        },
+                        onDecreaseFont = {
+                            if (currentFontSize > 14) {
+                                currentFontSize -= 2
+                                onUpdateFontSize(currentFontSize)
                             }
-                        }
-                    }
+                        },
+                        onOpenVoiceSheet = null
+                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -463,6 +457,12 @@ fun QuranScreen(
                         isLoadingAyahs = isLoadingAyahs,
                         onLoadNextSurahAyahs = onLoadAyahs,
                         currentFontSize = currentFontSize,
+                        selectedFontId = effectiveFontId,
+                        readerFontFamily = readerFontFamily,
+                        onSelectFontId = { fontId ->
+                            localFontId = fontId
+                            onSelectFontId(fontId)
+                        },
                         digitType = digitType,
                         listState = listState,
                         onBack = { readingSurah = null },
@@ -493,6 +493,12 @@ fun QuranScreen(
                         selectedQari = selectedQari,
                         playbackState = playbackState,
                         currentFontSize = currentFontSize,
+                        selectedFontId = effectiveFontId,
+                        readerFontFamily = readerFontFamily,
+                        onSelectFontId = { fontId ->
+                            localFontId = fontId
+                            onSelectFontId(fontId)
+                        },
                         digitType = digitType,
                         bookmarkSurahNumber = bookmarkSurahNumber,
                         bookmarkAyahNumber = bookmarkAyahNumber,
@@ -635,6 +641,17 @@ fun QuranScreen(
             onSpeak = onSpeakText,
             onStopSpeak = onStopSpeaking,
             isSpeaking = isSpeakingText
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = effectiveFontId,
+            onSelectFont = { fontId ->
+                localFontId = fontId
+                onSelectFontId(fontId)
+            },
+            onDismiss = { showFontSheet = false }
         )
     }
 }

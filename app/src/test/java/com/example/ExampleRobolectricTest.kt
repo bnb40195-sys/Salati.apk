@@ -3,6 +3,9 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.models.PrayerType
+import com.example.data.models.toHadithReaderItems
+import com.example.data.models.toPillarReaderItems
+import com.example.data.models.toProphetReaderItems
 import com.example.data.services.CalculationMethod
 import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.QiblaCalculator
@@ -324,11 +327,11 @@ class ExampleRobolectricTest {
 
         prefs.setAdhanReminderSettings(false, "adhan_reminder_makkah")
         assertEquals(false, prefs.adhanReminderSoundEnabled.value)
-        assertEquals("adhan_reminder_makkah", prefs.adhanReminderSoundId.value)
+        assertEquals("raw_adhan_complete", prefs.adhanReminderSoundId.value)
 
         prefs.setAdhanReminderSettings(true, "adhan_reminder_ayah")
         assertTrue(prefs.adhanReminderSoundEnabled.value)
-        assertEquals("adhan_reminder_ayah", prefs.adhanReminderSoundId.value)
+        assertEquals("raw_adhan_fajr_afasy", prefs.adhanReminderSoundId.value)
 
         prefs.setWeatherOnlineEnabled(false)
         prefs.setTemperatureOffsetC(3)
@@ -339,6 +342,86 @@ class ExampleRobolectricTest {
         val offlineWeather = weatherService.computeOfflineWeather(21.4225, 39.8262)
         assertTrue(offlineWeather.conditionAr.isNotBlank())
         assertEquals(false, offlineWeather.isOnline)
+    }
+
+    @Test
+    fun `test custom content manager keeps only 8 bundled raw offline sounds`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = com.example.data.local.CustomContentManager(context)
+        val audios = manager.adhanAudios.value
+        assertEquals(8, audios.size)
+        assertTrue(audios.all { it.id.startsWith("raw_") })
+        assertTrue(audios.all { it.audioUrl.startsWith("android.resource://com.example/raw/") })
+        assertTrue(audios.none { it.audioUrl.startsWith("https://") })
+    }
+
+    @Test
+    fun `test wakeup and sleep athkar audio notification prefs and stop broadcast receiver`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+
+        assertTrue(prefs.wakeupAthkarSoundEnabled.value)
+        assertEquals("raw_athkar_wakeup", prefs.wakeupAthkarSound.value)
+        assertTrue(prefs.sleepAthkarSoundEnabled.value)
+        assertEquals("raw_adhan_fajr_khashi", prefs.sleepAthkarSound.value)
+
+        prefs.setWakeupAthkarSoundEnabled(false)
+        prefs.setWakeupAthkarSound("raw_adhan_complete")
+        prefs.setSleepAthkarSoundEnabled(false)
+        prefs.setSleepAthkarSound("raw_salawat_muhammad")
+
+        assertEquals(false, prefs.wakeupAthkarSoundEnabled.value)
+        assertEquals("raw_adhan_complete", prefs.wakeupAthkarSound.value)
+        assertEquals(false, prefs.sleepAthkarSoundEnabled.value)
+        assertEquals("raw_salawat_muhammad", prefs.sleepAthkarSound.value)
+
+        var athkarStopped = false
+        com.example.data.services.AdhanReminderStopReceiver.onAthkarStopRequested = { athkarStopped = true }
+        val receiver = com.example.data.services.AdhanReminderStopReceiver()
+        val intent = android.content.Intent(com.example.data.services.PrayerNotificationManager.ACTION_STOP_ATHKAR_ALERT).apply {
+            putExtra(
+                com.example.data.services.PrayerNotificationManager.EXTRA_NOTIFICATION_ID,
+                com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR
+            )
+        }
+        receiver.onReceive(context, intent)
+        assertTrue(athkarStopped)
+        com.example.data.services.AdhanReminderStopReceiver.onAthkarStopRequested = null
+    }
+
+    @Test
+    fun `test background reader controller builds playable segments for sunnah stories and islamic info`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+        val audioMgr = com.example.data.services.AudioPlayerManager(context)
+        val voiceMgr = com.example.data.services.SmartVoiceManager(context)
+        val controller = com.example.data.services.BackgroundReaderController(
+            context = context,
+            appPreferences = prefs,
+            smartVoiceManager = voiceMgr,
+            audioPlayerManager = audioMgr
+        )
+
+        val hadiths = com.example.data.local.IslamicRepository().getSunnahHadiths().take(2)
+        val hadithItems = hadiths.toHadithReaderItems()
+        controller.openQueue(hadithItems, startIndex = 0, autoPlay = false)
+        val stHadith = controller.state.value
+        assertEquals(com.example.data.models.ReaderContentDomain.ISLAMIC_INFO, stHadith.domain)
+        assertTrue(stHadith.segments.isNotEmpty())
+        assertTrue(stHadith.segments.any { it.contains(hadiths.first().textAr.take(20)) })
+
+        val prophetItems = com.example.data.local.FullChroniclesData.completeProphetStories.take(1).toProphetReaderItems()
+        controller.openQueue(prophetItems, startIndex = 0, autoPlay = false)
+        assertTrue(controller.state.value.segments.isNotEmpty())
+        assertEquals(com.example.data.models.ReaderContentDomain.STORIES, controller.state.value.domain)
+
+        val pillarItems = com.example.data.local.PillarsAndPrayersData.islamPillars.take(1).toPillarReaderItems("أركان الإسلام")
+        controller.openQueue(pillarItems, startIndex = 0, autoPlay = false)
+        assertTrue(controller.state.value.segments.isNotEmpty())
+        assertEquals(com.example.data.models.ReaderContentDomain.ISLAMIC_INFO, controller.state.value.domain)
+
+        voiceMgr.release()
+        audioMgr.release()
     }
 
     @Test
@@ -353,5 +436,57 @@ class ExampleRobolectricTest {
         }
         assertTrue(hasLightPalette)
         assertTrue(hasDarkPalette)
+    }
+
+    @Test
+    fun `test creator studio phone reminders add update toggle delete and sound update persistence`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = com.example.data.local.CustomContentManager(context)
+
+        manager.addCreatorReminder(
+            titleAr = "تذكير الاستغفار",
+            messageAr = "أستغفر الله العظيم وأتوب إليه",
+            timeHHmm = "14:30",
+            soundNameAr = "ملف صوتي من الهاتف",
+            audioUrl = "/data/user/0/com.aistudio.deeni.app/files/custom_audio/snd_test.mp3"
+        )
+        val created = manager.creatorReminders.value.firstOrNull { it.titleAr == "تذكير الاستغفار" }
+        org.junit.Assert.assertNotNull(created)
+        assertEquals("14:30", created?.timeHHmm)
+        assertEquals(true, created?.isEnabled)
+
+        manager.toggleCreatorReminder(created!!.id, false)
+        assertEquals(false, manager.creatorReminders.value.first { it.id == created.id }.isEnabled)
+
+        manager.updateCreatorReminder(
+            id = created.id,
+            titleAr = "تذكير الضحى",
+            messageAr = "وقت صلاة الضحى",
+            timeHHmm = "09:15",
+            soundNameAr = "صوت معدّل",
+            audioUrl = "/data/user/0/com.aistudio.deeni.app/files/custom_audio/snd_updated.mp3",
+            isEnabled = true
+        )
+        val updated = manager.creatorReminders.value.first { it.id == created.id }
+        assertEquals("تذكير الضحى", updated.titleAr)
+        assertEquals("09:15", updated.timeHHmm)
+        assertEquals(true, updated.isEnabled)
+
+        val reloadedManager = com.example.data.local.CustomContentManager(context)
+        assertTrue(reloadedManager.creatorReminders.value.any { it.id == created.id && it.titleAr == "تذكير الضحى" })
+
+        manager.deleteCreatorReminder(created.id)
+        org.junit.Assert.assertFalse(manager.creatorReminders.value.any { it.id == created.id })
+
+        manager.updateSound(
+            id = "raw_salawat_muhammad",
+            name = "صلاة على النبي معدلة",
+            description = "وصف معدل لصوت الصلاة على النبي",
+            audioUrl = "/data/user/0/com.aistudio.deeni.app/files/custom_audio/snd_salawat.mp3",
+            category = "salawat"
+        )
+        val editedSound = manager.adhanAudios.value.first { it.id == "raw_salawat_muhammad" }
+        assertEquals("صلاة على النبي معدلة", editedSound.nameAr)
+        assertEquals("/data/user/0/com.aistudio.deeni.app/files/custom_audio/snd_salawat.mp3", editedSound.audioUrl)
     }
 }

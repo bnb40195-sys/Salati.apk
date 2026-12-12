@@ -7,27 +7,18 @@ import com.example.data.services.JuristicMethod
 import com.example.data.services.PrayerTimeCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Date
-import java.util.concurrent.TimeUnit
 
 class IslamicRepository(private val context: Context? = null) {
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .build()
 
     companion object {
         @Volatile
         private var cachedFullQuran: Map<Int, List<Ayah>>? = null
         private val cacheLock = Any()
-
-        @Volatile
-        private var cachedSuhaimServer: String? = null
     }
 
     fun getPresetCities(): List<CityLocation> = IslamicDataset.cities
@@ -46,47 +37,8 @@ class IslamicRepository(private val context: Context? = null) {
             return@withContext rawUrl
         }
         val formattedNum = String.format(java.util.Locale.US, "%03d", surahNumber)
-        val isSuhaim = qari.id == "abdelaziz_suhaim" ||
-            qari.nameAr.contains("سحيم") ||
-            qari.nameEn.contains("suhaim", ignoreCase = true) ||
-            qari.nameEn.contains("sheim", ignoreCase = true)
-
-        val baseServer = if (isSuhaim) {
-            resolveLiveSuhaimServer() ?: rawUrl
-        } else {
-            rawUrl
-        }
-        val normalizedBase = if (baseServer.endsWith("/")) baseServer else "$baseServer/"
+        val normalizedBase = if (rawUrl.endsWith("/")) rawUrl else "$rawUrl/"
         "${normalizedBase}$formattedNum.mp3"
-    }
-
-    private fun resolveLiveSuhaimServer(): String? {
-        cachedSuhaimServer?.let { return it }
-        return try {
-            val request = Request.Builder()
-                .url("https://www.mp3quran.net/api/v3/reciters?language=ar")
-                .build()
-            val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) return null
-            val body = response.body?.string() ?: return null
-            val reciters = JSONObject(body).optJSONArray("reciters") ?: return null
-            for (i in 0 until reciters.length()) {
-                val reciter = reciters.optJSONObject(i) ?: continue
-                val name = reciter.optString("name", "")
-                if (name.contains("سحيم")) {
-                    val moshaf = reciter.optJSONArray("moshaf")?.optJSONObject(0) ?: continue
-                    val server = moshaf.optString("server", "").trim()
-                    if (server.isNotBlank()) {
-                        val normalized = if (server.endsWith("/")) server else "$server/"
-                        cachedSuhaimServer = normalized
-                        return normalized
-                    }
-                }
-            }
-            null
-        } catch (_: Exception) {
-            null
-        }
     }
 
     fun getTranslationEditions(): List<QuranTranslationEdition> = QuranTranslationsDataset.editions
@@ -221,10 +173,13 @@ class IslamicRepository(private val context: Context? = null) {
 
         try {
             val url = "https://api.alquran.cloud/v1/surah/$surahNumber/editions/quran-uthmani,ar.muyassar,en.sahih"
-            val request = Request.Builder().url(url).build()
-            val response = httpClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val jsonStr = response.body?.string() ?: return@withContext getFallbackAyahs(surahNumber)
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val jsonStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val json = JSONObject(jsonStr)
                 val data = json.getJSONArray("data")
                 val arEdition = data.getJSONObject(0).getJSONArray("ayahs")

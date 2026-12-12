@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,10 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.models.AdhanAudioModel
 import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.PrayerType
@@ -37,18 +41,28 @@ fun PrayerAdjustmentScreen(
     prePrayerMinutesBefore: Int,
     prePrayerSoundType: String,
     prePrayerBigMessage: Boolean,
+    adhanAudiosList: List<AdhanAudioModel> = emptyList(),
     onSetOffset: (PrayerType, Int) -> Unit,
     onResetOffsets: () -> Unit,
     onUpdateSalawatInterval: (Int) -> Unit,
     onUpdateSalawatSoundType: (String) -> Unit,
+    onAddCustomSalawatSound: (String, String, String) -> String = { _, _, _ -> "raw_salawat_muhammad" },
+    onUpdateCustomSound: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteCustomSound: (String) -> Unit = {},
     onUpdatePrePrayerSettings: (Boolean, Int, String) -> Unit,
     onPlayPrePrayerTest: (String) -> Unit,
     onPlaySalawatTest: (String) -> Unit,
+    onStopSalawatTest: () -> Unit = {},
     onOpenPostPrayerAthkar: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val timeFormatter = remember { SimpleDateFormat("hh:mm a", Locale("ar")) }
+
+    var editingSound by remember { mutableStateOf<AdhanAudioModel?>(null) }
+    var editSoundName by remember { mutableStateOf("") }
+    var editSoundDesc by remember { mutableStateOf("") }
+    var editSoundUrl by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -327,9 +341,20 @@ fun PrayerAdjustmentScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            // Quick play button
-                            IconButton(onClick = { onPlaySalawatTest(salawatSoundType) }) {
-                                Icon(Icons.Filled.PlayCircle, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
+                            // Quick play & stop buttons
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onPlaySalawatTest(salawatSoundType) },
+                                    modifier = Modifier.testTag("play_salawat_test_btn")
+                                ) {
+                                    Icon(Icons.Filled.PlayCircle, contentDescription = "تشغيل", tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(
+                                    onClick = { onStopSalawatTest() },
+                                    modifier = Modifier.testTag("stop_salawat_test_btn")
+                                ) {
+                                    Icon(Icons.Filled.StopCircle, contentDescription = "إيقاف", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
 
@@ -368,22 +393,30 @@ fun PrayerAdjustmentScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "اختيار الصوت وتغييره:",
+                            text = "اختيار الصوت وتعديله:",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        val sounds = listOf(
-                            "chime_madinah" to "نغمة الروضة الشريفة",
-                            "chime_gentle" to "رنين إسلامي عذب",
-                            "adhan_reminder_makkah" to "نغمة الحرم المكي",
-                            "vibrate_only" to "اهتزاز لطيف"
+                        val builtInDefaults = listOf(
+                            Triple("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت"),
+                            Triple("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للفجر والتنبيه بدون نت"),
+                            Triple("raw_adhan_complete", "الأذان الكامل", "الأذان الكامل المسجل بدون إنترنت"),
+                            Triple("vibrate_only", "اهتزاز لطيف", "تنبيه صامت باهتزاز لطيف دون صوت")
                         )
+                        val builtInIds = setOf("raw_salawat_muhammad", "raw_adhan_fajr_khashi", "raw_adhan_complete")
+                        val studioSalawatSounds = remember(adhanAudiosList) {
+                            adhanAudiosList.filter { (!it.isPreset || it.category == "salawat") && it.id !in builtInIds }
+                                .distinctBy { it.id }
+                        }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            sounds.forEach { (type, name) ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            builtInDefaults.forEach { (type, defaultName, defaultDesc) ->
                                 val isSelected = salawatSoundType == type
+                                val storedModel = adhanAudiosList.find { it.id == type }
+                                val displayName = storedModel?.nameAr?.takeIf { it.isNotBlank() } ?: defaultName
                                 Surface(
                                     onClick = {
                                         onUpdateSalawatSoundType(type)
@@ -394,18 +427,103 @@ fun PrayerAdjustmentScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = name,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (isSelected) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                            }
+                                            Text(
+                                                text = displayName,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (type != "vibrate_only") {
+                                            IconButton(
+                                                onClick = {
+                                                    val target = storedModel ?: AdhanAudioModel(
+                                                        id = type,
+                                                        nameAr = displayName,
+                                                        descriptionAr = defaultDesc,
+                                                        audioUrl = "android.resource://com.example/raw/${type.removePrefix("raw_")}",
+                                                        category = "salawat",
+                                                        isPreset = true
+                                                    )
+                                                    editingSound = target
+                                                    editSoundName = target.nameAr
+                                                    editSoundDesc = target.descriptionAr
+                                                    editSoundUrl = target.audioUrl
+                                                },
+                                                modifier = Modifier.testTag("edit_salawat_sound_$type")
+                                            ) {
+                                                Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(17.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            studioSalawatSounds.forEach { customAudio ->
+                                val isSelected = salawatSoundType == customAudio.id
+                                Surface(
+                                    onClick = {
+                                        onUpdateSalawatSoundType(customAudio.id)
+                                        onPlaySalawatTest(customAudio.id)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("salawat_custom_sound_${customAudio.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = customAudio.nameAr,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = customAudio.descriptionAr.ifBlank { "صوت مضاف من قسم صانع التطبيق" },
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = {
+                                                    editingSound = customAudio
+                                                    editSoundName = customAudio.nameAr
+                                                    editSoundDesc = customAudio.descriptionAr
+                                                    editSoundUrl = customAudio.audioUrl
+                                                },
+                                                modifier = Modifier.testTag("edit_salawat_sound_${customAudio.id}")
+                                            ) {
+                                                Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { onPlaySalawatTest(customAudio.id) }
+                                            ) {
+                                                Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -456,5 +574,84 @@ fun PrayerAdjustmentScreen(
                 }
             }
         }
+    }
+
+    editingSound?.let { targetSound ->
+        AlertDialog(
+            onDismissRequest = { editingSound = null },
+            title = { Text("تعديل صوت تذكير الصلاة على النبي ﷺ", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editSoundName,
+                        onValueChange = { editSoundName = it },
+                        label = { Text("اسم الصوت") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editSoundDesc,
+                        onValueChange = { editSoundDesc = it },
+                        label = { Text("وصف مختصر") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { onPlaySalawatTest(targetSound.id) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تجربة", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onStopSalawatTest() },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("إيقاف", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!targetSound.isPreset) {
+                        TextButton(
+                            onClick = {
+                                if (salawatSoundType == targetSound.id) {
+                                    onUpdateSalawatSoundType("raw_salawat_muhammad")
+                                }
+                                onDeleteCustomSound(targetSound.id)
+                                editingSound = null
+                            }
+                        ) {
+                            Text("حذف", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            onUpdateCustomSound(
+                                targetSound.id,
+                                editSoundName.ifBlank { targetSound.nameAr },
+                                editSoundDesc.ifBlank { targetSound.descriptionAr },
+                                editSoundUrl.ifBlank { targetSound.audioUrl },
+                                targetSound.category
+                            )
+                            editingSound = null
+                        }
+                    ) {
+                        Text("حفظ التعديل")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSound = null }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 }

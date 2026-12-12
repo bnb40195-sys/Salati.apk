@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,8 +22,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppPreferences
 import com.example.data.models.BattleInfo
 import com.example.data.models.InventionInfo
+import com.example.data.models.ReaderBackgroundsCatalog
+import com.example.data.models.ReaderContentDomain
+import com.example.data.models.ReaderFontsCatalog
+import com.example.data.models.ReaderPlayableItem
+import com.example.data.models.ReaderVoicesCatalog
+import com.example.data.services.BackgroundReaderController
+import com.example.data.services.BackgroundReaderUiState
+import com.example.data.services.DigitFormatter
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ScreenshotListPillRow
+import com.example.ui.components.UnifiedContentReaderScreen
+import com.example.ui.components.VoiceSelectorBottomSheet
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -33,9 +49,53 @@ fun UnifiedInventionsBattlesScreen(
     majorSaraya: List<BattleInfo> = emptyList(),
     inventions: List<InventionInfo>,
     initialTab: Int = 0,
+    digitType: String = "western",
+    appPreferences: AppPreferences? = null,
+    readerController: BackgroundReaderController? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
+
+    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
+        val (queue, startIdx) = directPlayerQueue!!
+        UnifiedContentReaderScreen(
+            items = queue,
+            initialIndex = startIdx,
+            digitType = digitType,
+            appPreferences = appPreferences,
+            readerController = readerController,
+            onBack = { directPlayerQueue = null },
+            modifier = modifier
+        )
+        return
+    }
+
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    var localFontDelta by remember { mutableIntStateOf(0) }
+
+    val prefFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val selectedFontId = if (appPreferences != null) prefFontId else localFontId
+    val fontSizeDelta = if (appPreferences != null) prefFontDelta else localFontDelta
+    val readerFontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+    val selectedBgId by (appPreferences?.readerBackgroundId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
+    }).collectAsStateWithLifecycle()
+    val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+    }).collectAsStateWithLifecycle()
+    val playbackState by (readerController?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
+    }).collectAsStateWithLifecycle()
+    val activeVoice = remember(selectedVoiceId) { ReaderVoicesCatalog.getVoiceById(selectedVoiceId) }
+
     androidx.activity.compose.BackHandler(onBack = onBack)
 
     var selectedTab by remember { mutableStateOf(initialTab) }
@@ -87,23 +147,29 @@ fun UnifiedInventionsBattlesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color(0xFF101012))
             .testTag("unified_inventions_battles_screen")
     ) {
-        // Top Header
+        // Clean dark top header
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("back_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("back_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
@@ -119,16 +185,16 @@ fun UnifiedInventionsBattlesScreen(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
-                            text = "إختراعات المسلمين والمعارك الإسلامية",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = if (selectedTab == 0) "غزوات الإسلام" else "إختراعات المسلمين",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
                             textAlign = TextAlign.End
                         )
                         Text(
                             text = "تاريخ البطولات والفتوحات وإنجازات الحضارة الإسلامية",
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.78f),
                             textAlign = TextAlign.End
                         )
                     }
@@ -139,8 +205,8 @@ fun UnifiedInventionsBattlesScreen(
                 // Unified Two Tabs
                 TabRow(
                     selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    contentColor = GoldAccent,
+                    containerColor = Color.Black.copy(alpha = 0.28f),
+                    contentColor = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
@@ -235,214 +301,209 @@ fun UnifiedInventionsBattlesScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ReaderFontAndZoomToolbar(
+                    selectedFontId = selectedFontId,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
+                        else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+                    },
+                    onDecreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
+                        else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+                    },
+                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
+                )
             }
         }
 
         // Tab Content
         if (selectedTab == 0) {
-            // Battles list
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            if (appPreferences != null && readerController != null) {
+                IslamicInfoBattlesTab(
+                    battles = filteredBattles,
+                    searchQuery = "",
+                    digitType = digitType,
+                    selectedFontId = selectedFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = selectedBgId,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    showFilterChips = false,
+                    showTopToolbar = false,
+                    onToggleImage3And4 = {
+                        val nextBg = if (selectedBgId == "emerald_lantern") "sunset_lavender" else "emerald_lantern"
+                        appPreferences.setReaderBackgroundId(nextBg)
+                    },
+                    onLaunchFullscreenQueue = { queue, idx ->
+                        if (queue.isNotEmpty()) {
+                            appPreferences.setReaderImmersiveMode(true)
+                            readerController.openQueue(queue, idx, autoPlay = true)
+                            directPlayerQueue = queue to idx
+                        }
+                    },
+                    onPlayPauseItem = { queue, idx, battle ->
+                        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "battle_${battle.id}"
+                        if (isPlayingThis) {
+                            readerController.pause()
+                        } else {
+                            readerController.openQueue(queue, idx, autoPlay = true)
+                        }
+                    },
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+                    onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 items(filteredBattles, key = { it.id }) { b ->
                     var isExpanded by remember { mutableStateOf(false) }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { isExpanded = !isExpanded },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        ScreenshotListPillRow(
+                            titleAr = b.nameAr,
+                            subtitleAr = DigitFormatter.format("${b.yearH} هـ • ${b.leaderMuslims}", digitType),
+                            onClick = { isExpanded = !isExpanded },
+                            modifier = Modifier.testTag("islamic_info_battle_card_${b.id}")
+                        )
+                        AnimatedVisibility(visible = isExpanded) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF1C1C20),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = b.nameAr,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GoldAccent
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "${b.yearH} هـ / ${b.yearG} م",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        text = b.detailsAr,
+                                        fontFamily = readerFontFamily,
+                                        fontSize = (13 + fontSizeDelta).coerceIn(11, 24).sp,
+                                        color = Color.White,
+                                        lineHeight = (20 + fontSizeDelta).coerceIn(18, 34).sp
                                     )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "القائد: ${b.leaderMuslims} • الأطراف: ${b.sidesAr}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = b.detailsAr,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 20.sp
-                            )
-
-                            AnimatedVisibility(visible = isExpanded) {
-                                Column(modifier = Modifier.padding(top = 10.dp)) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    Spacer(modifier = Modifier.height(8.dp))
-
                                     if (b.eventsAr.isNotBlank()) {
                                         Text(
-                                            "سرد مجريات وأحداث المعركة:",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldLight
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
                                             text = b.eventsAr,
-                                            fontSize = 13.sp,
-                                            lineHeight = 20.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            fontFamily = readerFontFamily,
+                                            fontSize = (12.5f + fontSizeDelta).coerceIn(11f, 24f).sp,
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            lineHeight = (19 + fontSizeDelta).coerceIn(17, 32).sp
                                         )
-                                        Spacer(modifier = Modifier.height(8.dp))
                                     }
-
                                     if (b.lessonsAr.isNotBlank()) {
                                         Text(
-                                            "الدروس والعبر المستفادة:",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFF59E0B)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
                                             text = b.lessonsAr,
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            lineHeight = 19.sp
+                                            fontFamily = readerFontFamily,
+                                            fontSize = (12 + fontSizeDelta).coerceIn(10, 22).sp,
+                                            color = GoldAccent,
+                                            lineHeight = (18 + fontSizeDelta).coerceIn(16, 30).sp
                                         )
                                     }
+                                    Text(text = "النتيجة: ${b.resultAr}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
                                 }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isExpanded) "عرض تفاصيل أقل ▲" else "عرض سرد المعركة والدروس ▼",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "النتيجة: ${b.resultAr}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldLight
-                                )
                             }
                         }
                     }
                 }
             }
+            }
         } else {
-            // Inventions list
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(filteredInventions, key = { it.id }) { inv ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = inv.nameAr,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GoldAccent
-                                )
+            if (appPreferences != null && readerController != null) {
+                IslamicInfoInventionsTab(
+                    inventions = filteredInventions,
+                    searchQuery = "",
+                    digitType = digitType,
+                    selectedFontId = selectedFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = selectedBgId,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    showFilterChips = false,
+                    showTopToolbar = false,
+                    onToggleImage3And4 = {
+                        val nextBg = if (selectedBgId == "emerald_lantern") "sunset_lavender" else "emerald_lantern"
+                        appPreferences.setReaderBackgroundId(nextBg)
+                    },
+                    onLaunchFullscreenQueue = { queue, idx ->
+                        if (queue.isNotEmpty()) {
+                            appPreferences.setReaderImmersiveMode(true)
+                            readerController.openQueue(queue, idx, autoPlay = true)
+                            directPlayerQueue = queue to idx
+                        }
+                    },
+                    onPlayPauseItem = { queue, idx, inv ->
+                        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "invention_${inv.id}"
+                        if (isPlayingThis) {
+                            readerController.pause()
+                        } else {
+                            readerController.openQueue(queue, idx, autoPlay = true)
+                        }
+                    },
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+                    onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filteredInventions, key = { it.id }) { inv ->
+                        var expandedInv by remember { mutableStateOf(false) }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ScreenshotListPillRow(
+                                titleAr = inv.nameAr,
+                                subtitleAr = "${inv.inventorAr} • ${inv.fieldAr}",
+                                onClick = { expandedInv = !expandedInv },
+                                modifier = Modifier.testTag("invention_card_${inv.id}")
+                            )
+                            AnimatedVisibility(visible = expandedInv) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFF1C1C20),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = inv.fieldAr,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "العالم والمبتكر: ${inv.inventorAr} • ${inv.placeAndEraAr}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "كيف يعمل والأساس العلمي:",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = inv.howItWorksAr,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 20.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = EmeraldLight.copy(alpha = 0.1f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = "الأثر العالمي والحضاري:",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = EmeraldLight
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = inv.impactAr,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = inv.howItWorksAr,
+                                            fontFamily = readerFontFamily,
+                                            fontSize = (13 + fontSizeDelta).coerceIn(11, 24).sp,
+                                            color = Color.White,
+                                            lineHeight = (20 + fontSizeDelta).coerceIn(18, 34).sp
+                                        )
+                                        Text(
+                                            text = inv.impactAr,
+                                            fontFamily = readerFontFamily,
+                                            fontSize = (12 + fontSizeDelta).coerceIn(10, 22).sp,
+                                            color = EmeraldLight
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -450,5 +511,34 @@ fun UnifiedInventionsBattlesScreen(
                 }
             }
         }
+    }
+
+    if (showVoiceSheet && appPreferences != null) {
+        VoiceSelectorBottomSheet(
+            selectedVoiceId = selectedVoiceId,
+            playbackSpeed = playbackState.playbackSpeed,
+            backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+            digitType = digitType,
+            domain = ReaderContentDomain.ISLAMIC_INFO,
+            isQuranContent = false,
+            onSelectVoice = { voiceId ->
+                if (readerController != null) readerController.setVoice(voiceId)
+                else appPreferences.setReaderVoiceId(voiceId)
+            },
+            onSelectSpeed = { readerController?.setSpeed(it) },
+            onToggleBackgroundPlay = { readerController?.setBackgroundPlayEnabled(it) },
+            onDismiss = { showVoiceSheet = false }
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = selectedFontId,
+            onSelectFont = { fontId ->
+                if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                else localFontId = fontId
+            },
+            onDismiss = { showFontSheet = false }
+        )
     }
 }

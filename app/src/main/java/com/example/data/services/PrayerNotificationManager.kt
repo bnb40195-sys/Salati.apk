@@ -26,7 +26,11 @@ class PrayerNotificationManager(private val context: Context) {
         const val NOTIFICATION_ID_CENTER = 1003
         const val NOTIFICATION_ID_ADHAN_REMINDER = 1004
         const val NOTIFICATION_ID_ADHAN_FULLSCREEN = 1005
+        const val NOTIFICATION_ID_WAKEUP_ATHKAR = 2103
+        const val NOTIFICATION_ID_SLEEP_ATHKAR = 2104
         const val ACTION_STOP_ADHAN_REMINDER = "com.example.ACTION_STOP_ADHAN_REMINDER"
+        const val ACTION_STOP_ATHKAR_ALERT = "com.example.ACTION_STOP_ATHKAR_ALERT"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
     }
 
     init {
@@ -369,7 +373,8 @@ class PrayerNotificationManager(private val context: Context) {
     fun showAthkarReminderNotification(
         notificationId: Int,
         title: String,
-        body: String
+        body: String,
+        withAudioStopAction: Boolean = false
     ) {
         try {
             val intent = Intent(context, MainActivity::class.java).apply {
@@ -391,7 +396,28 @@ class PrayerNotificationManager(private val context: Context) {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
 
+            if (withAudioStopAction) {
+                val stopIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
+                    action = ACTION_STOP_ATHKAR_ALERT
+                    putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                }
+                val stopPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    notificationId + 500,
+                    stopIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_pause, "إيقاف الصوت", stopPendingIntent)
+            }
+
             notificationManager.notify(notificationId, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun cancelAthkarNotification(notificationId: Int) {
+        try {
+            notificationManager.cancel(notificationId)
         } catch (_: Exception) {
         }
     }

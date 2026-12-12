@@ -349,7 +349,7 @@ fun OfflineAudioManagerSheet(
                                         .testTag("download_all_voices_athkar_btn")
                                 ) {
                                     Text(
-                                        text = "أصوات الأذكار والرقية (${ReaderVoicesCatalog.voices.count { it.everyAyahFolder != null }})",
+                                        text = "أصوات الأذكار والرقية (${ReaderVoicesCatalog.voices.count { it.supportsQuran && it.everyAyahFolder != null }})",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2

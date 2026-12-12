@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.AsmaulHusnaData
 import com.example.data.local.AsmaulHusnaEntry
@@ -41,14 +44,22 @@ import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.PrayerDefinitionEntry
 import com.example.data.local.RuqyahData
 import com.example.data.local.RuqyahEntry
+import com.example.data.models.BattleInfo
+import com.example.data.models.InventionInfo
+import com.example.data.models.ReaderBackgroundsCatalog
+import com.example.data.models.ReaderContentDomain
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.ReaderPlayableItem
-import com.example.data.models.toAsmaReaderItems
-import com.example.data.models.toPillarReaderItems
-import com.example.data.models.toPrayerDefReaderItems
-import com.example.data.models.toRuqyahReaderItems
+import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.services.BackgroundReaderController
+import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.FontSelectorBottomSheet
+import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ScreenshotListPillRow
+import com.example.ui.components.ScreenshotRowAccentBlue
 import com.example.ui.components.UnifiedContentReaderScreen
+import com.example.ui.components.VoiceSelectorBottomSheet
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -60,6 +71,10 @@ fun PillarsAndPrayersScreen(
     imanPillars: List<IslamPillarEntry> = PillarsAndPrayersData.imanPillars,
     prayerDefinitions: List<PrayerDefinitionEntry> = PillarsAndPrayersData.prayerDefinitions,
     ruqyahItems: List<RuqyahEntry> = RuqyahData.items,
+    battles: List<BattleInfo> = emptyList(),
+    majorConquests: List<BattleInfo> = emptyList(),
+    majorSaraya: List<BattleInfo> = emptyList(),
+    inventions: List<InventionInfo> = emptyList(),
     onSpeakText: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
@@ -68,7 +83,7 @@ fun PillarsAndPrayersScreen(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 4)) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 6)) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRuqyahCategory by remember { mutableStateOf(RuqyahData.categories.first()) }
     var selectedPillar by remember { mutableStateOf<IslamPillarEntry?>(null) }
@@ -77,6 +92,39 @@ fun PillarsAndPrayersScreen(
     var selectedAsma by remember { mutableStateOf<AsmaulHusnaEntry?>(null) }
     var selectedRuqyah by remember { mutableStateOf<RuqyahEntry?>(null) }
     var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
+
+    var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
+    var localFontDelta by remember { mutableIntStateOf(0) }
+
+    val selectedFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontSizeDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val effectiveFontId = if (appPreferences != null) selectedFontId else localFontId
+    val fontSizeDelta = if (appPreferences != null) prefFontSizeDelta else localFontDelta
+    val readerFontFamily = remember(effectiveFontId) { ReaderFontsCatalog.resolveFontFamily(effectiveFontId) }
+    val selectedBgId by (appPreferences?.readerBackgroundId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
+    }).collectAsStateWithLifecycle()
+    val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+    }).collectAsStateWithLifecycle()
+    val playbackState by (readerController?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
+    }).collectAsStateWithLifecycle()
+    val activeVoice = remember(selectedVoiceId) { ReaderVoicesCatalog.getVoiceById(selectedVoiceId) }
+    val increaseFont: () -> Unit = {
+        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
+        else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+    }
+    val decreaseFont: () -> Unit = {
+        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
+        else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+    }
 
     if (directPlayerQueue != null && appPreferences != null && readerController != null) {
         val (queue, startIdx) = directPlayerQueue!!
@@ -97,6 +145,27 @@ fun PillarsAndPrayersScreen(
     val prayers = prayerDefinitions
     val asmaList = AsmaulHusnaData.names
     val ruqyahList = ruqyahItems
+    val allBattlesCombined = remember(battles, majorConquests, majorSaraya) {
+        val combined = mutableListOf<BattleInfo>()
+        combined.addAll(battles)
+        majorConquests.forEach { c -> if (combined.none { it.id == c.id }) combined.add(c) }
+        majorSaraya.forEach { s -> if (combined.none { it.id == s.id }) combined.add(s) }
+        combined
+    }
+
+    val toggleImage3And4: () -> Unit = {
+        val nextBg = if (selectedBgId == "emerald_lantern") "sunset_lavender" else "emerald_lantern"
+        appPreferences?.setReaderBackgroundId(nextBg)
+    }
+
+    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { queue, idx ->
+        if (queue.isNotEmpty() && appPreferences != null && readerController != null) {
+            onStopSpeaking()
+            appPreferences.setReaderImmersiveMode(true)
+            readerController.openQueue(queue, idx, autoPlay = true)
+            directPlayerQueue = queue to idx
+        }
+    }
 
     val filteredPrayers = remember(prayers, searchQuery) {
         if (searchQuery.isBlank()) prayers
@@ -270,7 +339,9 @@ fun PillarsAndPrayersScreen(
         1 -> "${imanList.size} أركان للإيمان مع الأدلة والتفصيل"
         2 -> "${prayers.size} صلاة مفروضة ومسنونة بالتفصيل"
         3 -> "${asmaList.size} اسماً من أسماء الله الحسنى مع الشرح والأدلة"
-        else -> "${ruqyahList.size} آية ودعاء للرقية والتحصين الشرعي"
+        4 -> "${ruqyahList.size} آية ودعاء للرقية والتحصين الشرعي"
+        5 -> "${allBattlesCombined.size} غزوة وفتح وسرية من التاريخ الإسلامي"
+        else -> "${inventions.size} اختراعاً وإنجازاً من الحضارة الإسلامية"
     }
 
     val tabBadge = when (selectedTab) {
@@ -278,13 +349,15 @@ fun PillarsAndPrayersScreen(
         1 -> "أركان الإيمان"
         2 -> "تعريف الصلوات"
         3 -> "الأسماء الحسنى"
-        else -> "الرقية والتحصين"
+        4 -> "الرقية والتحصين"
+        5 -> "غزوات النبي ﷺ"
+        else -> "إختراعات المسلمين"
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color(0xFF101012))
             .testTag("pillars_and_prayers_screen")
     ) {
         // Unified Emerald-Gold Header: قسم معلومات إسلامي
@@ -425,6 +498,20 @@ fun PillarsAndPrayersScreen(
                             onClick = { selectedTab = 4; searchQuery = "" },
                             modifier = Modifier.testTag("tab_ruqyah_shariah")
                         )
+                        InfoSegmentPill(
+                            title = DigitFormatter.format("غزوات النبي (${allBattlesCombined.size})", digitType),
+                            icon = Icons.Filled.Shield,
+                            isSelected = selectedTab == 5,
+                            onClick = { selectedTab = 5; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_prophetic_battles")
+                        )
+                        InfoSegmentPill(
+                            title = DigitFormatter.format("إختراعات المسلمين (${inventions.size})", digitType),
+                            icon = Icons.Filled.Science,
+                            isSelected = selectedTab == 6,
+                            onClick = { selectedTab = 6; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_muslim_inventions")
+                        )
                     }
                 }
 
@@ -433,7 +520,9 @@ fun PillarsAndPrayersScreen(
                     val searchHint = when (selectedTab) {
                         2 -> "ابحث عن صلاة، حكمها، أو عدد ركعاتها..."
                         3 -> "ابحث في أسماء الله الحسنى ومعانيها..."
-                        else -> "ابحث في آيات وأدعية الرقية الشرعية..."
+                        4 -> "ابحث في آيات وأدعية الرقية الشرعية..."
+                        5 -> "ابحث عن غزوة، قائد، أو معركة..."
+                        else -> "ابحث عن اختراع، عالم مسلم، أو مجال..."
                     }
                     OutlinedTextField(
                         value = searchQuery,
@@ -455,6 +544,17 @@ fun PillarsAndPrayersScreen(
                         singleLine = true
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                ReaderFontAndZoomToolbar(
+                    selectedFontId = effectiveFontId,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
+                )
             }
         }
 
@@ -467,7 +567,7 @@ fun PillarsAndPrayersScreen(
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         Card(
@@ -491,8 +591,9 @@ fun PillarsAndPrayersScreen(
                                 )
                                 Text(
                                     text = "«بُنِيَ الإِسْلَامُ عَلَى خَمْسٍ: شَهَادَةِ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَأَنَّ مُحَمَّدًا رَسُولُ اللَّهِ، وَإِقَامِ الصَّلَاةِ، وَإِيتَاءِ الزَّكَاةِ، وَالحَجِّ، وَصَوْمِ رَمَضَانَ»",
-                                    fontSize = 13.sp,
-                                    lineHeight = 21.sp,
+                                    fontFamily = readerFontFamily,
+                                    fontSize = (13 + fontSizeDelta).coerceIn(11, 24).sp,
+                                    lineHeight = (21 + fontSizeDelta).coerceIn(18, 34).sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.End
                                 )
@@ -501,10 +602,14 @@ fun PillarsAndPrayersScreen(
                     }
 
                     itemsIndexed(pillars, key = { _, p -> p.id }) { _, pillar ->
-                        PillarJewelCard(
-                            pillar = pillar,
-                            digitType = digitType,
-                            onClick = { selectedPillar = pillar }
+                        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "pillar_${pillar.id}"
+                        ScreenshotListPillRow(
+                            titleAr = DigitFormatter.format("${pillar.orderNumber}. ${pillar.titleAr}", digitType),
+                            subtitleAr = DigitFormatter.format(pillar.subtitleAr, digitType),
+                            accentColor = ScreenshotRowAccentBlue,
+                            isHighlighted = isPlayingThis,
+                            onClick = { selectedPillar = pillar },
+                            modifier = Modifier.testTag("pillar_card_${pillar.id}")
                         )
                     }
                 }
@@ -516,7 +621,7 @@ fun PillarsAndPrayersScreen(
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         Card(
@@ -540,8 +645,9 @@ fun PillarsAndPrayersScreen(
                                 )
                                 Text(
                                     text = "«الإِيمَانُ أَنْ تُؤْمِنَ بِاللَّهِ، وَمَلَائِكَتِهِ، وَكُتُبِهِ، وَرُسُلِهِ، وَالْيَوْمِ الآخِرِ، وَتُؤْمِنَ بِالْقَدَرِ خَيْرِهِ وَشَرِّهِ»",
-                                    fontSize = 13.sp,
-                                    lineHeight = 21.sp,
+                                    fontFamily = readerFontFamily,
+                                    fontSize = (13 + fontSizeDelta).coerceIn(11, 24).sp,
+                                    lineHeight = (21 + fontSizeDelta).coerceIn(18, 34).sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.End
                                 )
@@ -550,10 +656,14 @@ fun PillarsAndPrayersScreen(
                     }
 
                     itemsIndexed(imanList, key = { _, p -> p.id }) { _, pillar ->
-                        PillarJewelCard(
-                            pillar = pillar,
-                            digitType = digitType,
-                            onClick = { selectedImanPillar = pillar }
+                        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "pillar_${pillar.id}"
+                        ScreenshotListPillRow(
+                            titleAr = DigitFormatter.format("${pillar.orderNumber}. ${pillar.titleAr}", digitType),
+                            subtitleAr = DigitFormatter.format(pillar.subtitleAr, digitType),
+                            accentColor = ScreenshotRowAccentBlue,
+                            isHighlighted = isPlayingThis,
+                            onClick = { selectedImanPillar = pillar },
+                            modifier = Modifier.testTag("iman_pillar_card_${pillar.id}")
                         )
                     }
                 }
@@ -570,13 +680,15 @@ fun PillarsAndPrayersScreen(
                         contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        itemsIndexed(filteredPrayers, key = { _, pr -> pr.id }) { index, prayer ->
-                            PrayerArchCard(
-                                orderIndex = index + 1,
-                                prayer = prayer,
-                                digitType = digitType,
-                                testTag = "prayer_def_card_${prayer.id}",
-                                onClick = { selectedPrayer = prayer }
+                        itemsIndexed(filteredPrayers, key = { _, pr -> pr.id }) { _, prayer ->
+                            val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "prayer_def_${prayer.id}"
+                            ScreenshotListPillRow(
+                                titleAr = DigitFormatter.format(prayer.titleAr, digitType),
+                                subtitleAr = DigitFormatter.format("${prayer.rulingAr} • ${prayer.rakaatAr}", digitType),
+                                accentColor = ScreenshotRowAccentBlue,
+                                isHighlighted = isPlayingThis,
+                                onClick = { selectedPrayer = prayer },
+                                modifier = Modifier.testTag("prayer_def_card_${prayer.id}")
                             )
                         }
                     }
@@ -619,8 +731,9 @@ fun PillarsAndPrayersScreen(
                                             "قال رسول الله ﷺ: «إِنَّ لِلَّهِ تِسْعَةً وَتِسْعِينَ اسْمًا مِائَةً إِلَّا وَاحِدًا، مَنْ أَحْصَاهَا دَخَلَ الْجَنَّةَ» — متفق عليه.",
                                             digitType
                                         ),
-                                        fontSize = 12.5.sp,
-                                        lineHeight = 20.sp,
+                                        fontFamily = readerFontFamily,
+                                        fontSize = (12.5f + fontSizeDelta * 0.7f).coerceIn(11f, 22f).sp,
+                                        lineHeight = (20 + fontSizeDelta).coerceIn(18, 32).sp,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.End
                                     )
@@ -628,18 +741,22 @@ fun PillarsAndPrayersScreen(
                             }
                         }
 
-                        items(filteredAsma, key = { it.id }) { asma ->
-                            AsmaNameCard(
-                                entry = asma,
-                                digitType = digitType,
-                                onClick = { selectedAsma = asma }
+                        itemsIndexed(filteredAsma, key = { _, it -> it.id }) { _, asma ->
+                            val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "asma_${asma.id}"
+                            ScreenshotListPillRow(
+                                titleAr = DigitFormatter.format("${asma.orderNumber}. ${asma.nameAr}", digitType),
+                                subtitleAr = asma.meaningAr,
+                                accentColor = ScreenshotRowAccentBlue,
+                                isHighlighted = isPlayingThis,
+                                onClick = { selectedAsma = asma },
+                                modifier = Modifier.testTag("asma_card_${asma.id}")
                             )
                         }
                     }
                 }
             }
 
-            else -> {
+            4 -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     LazyRow(
                         modifier = Modifier
@@ -682,28 +799,124 @@ fun PillarsAndPrayersScreen(
                             contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filteredRuqyah, key = { it.id }) { ruqyah ->
-                                RuqyahItemCard(
-                                    entry = ruqyah,
-                                    digitType = digitType,
-                                    onSpeak = {
-                                        if (appPreferences != null && readerController != null) {
-                                            val queue = filteredRuqyah.toRuqyahReaderItems()
-                                            val idx = filteredRuqyah.indexOfFirst { it.id == ruqyah.id }.coerceAtLeast(0)
-                                            readerController.openQueue(queue, idx, autoPlay = true)
-                                            directPlayerQueue = queue to idx
-                                        } else {
-                                            onSpeakText(ruqyah.textAr)
-                                        }
-                                    },
-                                    onClick = { selectedRuqyah = ruqyah }
+                            itemsIndexed(filteredRuqyah, key = { _, it -> it.id }) { _, ruqyah ->
+                                val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "ruqyah_${ruqyah.id}"
+                                ScreenshotListPillRow(
+                                    titleAr = ruqyah.titleAr,
+                                    subtitleAr = DigitFormatter.format("${ruqyah.categoryAr} • ×${ruqyah.repeatCount}", digitType),
+                                    accentColor = ScreenshotRowAccentBlue,
+                                    isHighlighted = isPlayingThis,
+                                    onClick = { selectedRuqyah = ruqyah },
+                                    modifier = Modifier.testTag("ruqyah_card_${ruqyah.id}")
                                 )
                             }
                         }
                     }
                 }
             }
+
+            5 -> {
+                IslamicInfoBattlesTab(
+                    battles = allBattlesCombined,
+                    searchQuery = searchQuery,
+                    digitType = digitType,
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = selectedBgId,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = { queue, idx, battle ->
+                        if (readerController != null) {
+                            val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "battle_${battle.id}"
+                            if (isPlayingThis) {
+                                readerController.pause()
+                            } else {
+                                readerController.openQueue(queue, idx, autoPlay = true)
+                            }
+                        } else {
+                            onSpeakText("${battle.nameAr}. ${battle.detailsAr}. ${battle.eventsAr}. ${battle.lessonsAr}")
+                        }
+                    },
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    showTopToolbar = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            else -> {
+                IslamicInfoInventionsTab(
+                    inventions = inventions,
+                    searchQuery = searchQuery,
+                    digitType = digitType,
+                    selectedFontId = effectiveFontId,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activeVoiceNameAr = activeVoice.shortChipNameAr,
+                    activeBackgroundId = selectedBgId,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    onToggleImage3And4 = toggleImage3And4,
+                    onLaunchFullscreenQueue = launchFullscreenQueue,
+                    onPlayPauseItem = { queue, idx, inv ->
+                        if (readerController != null) {
+                            val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "invention_${inv.id}"
+                            if (isPlayingThis) {
+                                readerController.pause()
+                            } else {
+                                readerController.openQueue(queue, idx, autoPlay = true)
+                            }
+                        } else {
+                            onSpeakText("${inv.nameAr}. ${inv.inventorAr}. ${inv.howItWorksAr}. ${inv.impactAr}")
+                        }
+                    },
+                    onOpenFontSheet = { showFontSheet = true },
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onOpenVoiceSheet = { showVoiceSheet = true },
+                    showTopToolbar = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
+    }
+
+    if (showVoiceSheet) {
+        VoiceSelectorBottomSheet(
+            selectedVoiceId = selectedVoiceId,
+            playbackSpeed = playbackState.playbackSpeed,
+            backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+            digitType = digitType,
+            domain = ReaderContentDomain.ISLAMIC_INFO,
+            isQuranContent = false,
+            onSelectVoice = { voiceId ->
+                if (readerController != null) {
+                    readerController.setVoice(voiceId)
+                } else {
+                    appPreferences?.setReaderVoiceId(voiceId)
+                }
+            },
+            onSelectSpeed = { readerController?.setSpeed(it) },
+            onToggleBackgroundPlay = { readerController?.setBackgroundPlayEnabled(it) },
+            onDismiss = { showVoiceSheet = false }
+        )
+    }
+
+    if (showFontSheet) {
+        FontSelectorBottomSheet(
+            selectedFontId = effectiveFontId,
+            onSelectFont = { fontId ->
+                if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                else localFontId = fontId
+            },
+            onDismiss = { showFontSheet = false }
+        )
     }
 }
 

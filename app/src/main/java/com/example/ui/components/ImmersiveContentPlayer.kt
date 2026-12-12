@@ -35,6 +35,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,11 +71,14 @@ fun UnifiedContentReaderScreen(
     val isImmersiveMode by appPreferences.readerImmersiveMode.collectAsStateWithLifecycle()
     val selectedBackgroundId by appPreferences.readerBackgroundId.collectAsStateWithLifecycle()
     val customBgPath by appPreferences.readerCustomBgPath.collectAsStateWithLifecycle()
+    val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+    val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+    val readerFontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
 
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showBackgroundSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
-    var fontSizeDelta by remember { mutableStateOf(0) }
     val manualRepeatCounts = remember { mutableStateMapOf<String, Int>() }
 
     // Synchronize queue when caller opens this list
@@ -102,8 +106,8 @@ fun UnifiedContentReaderScreen(
     }
 
     val activeItem = playbackState.currentItem ?: items.getOrNull(initialIndex) ?: return
-    val voice = remember(playbackState.selectedVoiceId) {
-        ReaderVoicesCatalog.getVoiceById(playbackState.selectedVoiceId)
+    val voice = remember(playbackState.selectedVoiceId, activeItem.id, activeItem.surahNumber) {
+        ReaderVoicesCatalog.resolveEffectiveVoiceForItem(playbackState.selectedVoiceId, activeItem)
     }
 
     val onShareItem: () -> Unit = {
@@ -161,8 +165,12 @@ fun UnifiedContentReaderScreen(
                     customBgPath = customBgPath,
                     digitType = digitType,
                     fontSizeDelta = fontSizeDelta,
-                    onIncreaseFont = { fontSizeDelta = (fontSizeDelta + 2).coerceAtMost(12) },
-                    onDecreaseFont = { fontSizeDelta = (fontSizeDelta - 2).coerceAtLeast(-4) },
+                    fontFamily = readerFontFamily,
+                    copiedNotice = copiedNotice,
+                    onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+                    onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+                    onOpenFontSheet = { showFontSheet = true },
+                    onCopy = onCopyItem,
                     onTogglePlayPause = { readerController.togglePlayPause() },
                     onNextItem = { readerController.nextItem() },
                     onPrevItem = { readerController.previousItem() },
@@ -189,10 +197,12 @@ fun UnifiedContentReaderScreen(
                     customBgPath = customBgPath,
                     digitType = digitType,
                     fontSizeDelta = fontSizeDelta,
+                    fontFamily = readerFontFamily,
                     copiedNotice = copiedNotice,
                     manualCount = manualRepeatCounts[activeItem.id] ?: 0,
-                    onIncreaseFont = { fontSizeDelta = (fontSizeDelta + 2).coerceAtMost(12) },
-                    onDecreaseFont = { fontSizeDelta = (fontSizeDelta - 2).coerceAtLeast(-4) },
+                    onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+                    onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+                    onOpenFontSheet = { showFontSheet = true },
                     onIncrementManualCount = {
                         val next = (manualRepeatCounts[activeItem.id] ?: 0) + 1
                         manualRepeatCounts[activeItem.id] = next
@@ -227,6 +237,8 @@ fun UnifiedContentReaderScreen(
                 playbackSpeed = playbackState.playbackSpeed,
                 backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
                 digitType = digitType,
+                domain = activeItem.domain,
+                isQuranContent = activeItem.surahNumber != null,
                 onSelectVoice = { readerController.setVoice(it) },
                 onSelectSpeed = { readerController.setSpeed(it) },
                 onToggleBackgroundPlay = { readerController.setBackgroundPlayEnabled(it) },
@@ -243,6 +255,14 @@ fun UnifiedContentReaderScreen(
                 onDismiss = { showBackgroundSheet = false }
             )
         }
+
+        if (showFontSheet) {
+            FontSelectorBottomSheet(
+                selectedFontId = selectedFontId,
+                onSelectFont = { appPreferences.setReaderFontFamily(it) },
+                onDismiss = { showFontSheet = false }
+            )
+        }
     }
 }
 
@@ -255,10 +275,12 @@ private fun SheetCardReaderView(
     customBgPath: String,
     digitType: String,
     fontSizeDelta: Int,
+    fontFamily: FontFamily,
     copiedNotice: Boolean,
     manualCount: Int,
     onIncreaseFont: () -> Unit,
     onDecreaseFont: () -> Unit,
+    onOpenFontSheet: () -> Unit,
     onIncrementManualCount: () -> Unit,
     onResetManualCount: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -407,7 +429,25 @@ private fun SheetCardReaderView(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // A- and A+ font scale buttons from Image 2
+                        Surface(
+                            onClick = onOpenFontSheet,
+                            shape = RoundedCornerShape(10.dp),
+                            color = neutralGlass,
+                            border = BorderStroke(1.dp, neutralBorder),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("sheet_reader_font_family")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Filled.TextFields, contentDescription = "نوع الخط", tint = GoldAccent, modifier = Modifier.size(14.dp))
+                                Text("نوع الخط", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
                         Surface(
                             onClick = onDecreaseFont,
                             shape = RoundedCornerShape(10.dp),
@@ -541,6 +581,7 @@ private fun SheetCardReaderView(
                             fontSize = scaledFont.sp,
                             lineHeight = scaledLine.sp,
                             textAlign = if (fullText.length > 500) TextAlign.End else TextAlign.Center,
+                            fontFamily = fontFamily,
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -565,6 +606,7 @@ private fun SheetCardReaderView(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = Color(0xFFC8A035),
                                                 textAlign = TextAlign.End,
+                                                fontFamily = fontFamily,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             HighlightedArabicText(
@@ -574,6 +616,7 @@ private fun SheetCardReaderView(
                                                 fontSize = (15 + fontSizeDelta).coerceIn(13, 28).sp,
                                                 lineHeight = (27 + fontSizeDelta).coerceIn(22, 42).sp,
                                                 textAlign = TextAlign.End,
+                                                fontFamily = fontFamily,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
@@ -839,8 +882,12 @@ private fun ImmersiveFullscreenPlayerView(
     customBgPath: String,
     digitType: String,
     fontSizeDelta: Int,
+    fontFamily: FontFamily,
+    copiedNotice: Boolean,
     onIncreaseFont: () -> Unit,
     onDecreaseFont: () -> Unit,
+    onOpenFontSheet: () -> Unit,
+    onCopy: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNextItem: () -> Unit,
     onPrevItem: () -> Unit,
@@ -965,6 +1012,40 @@ private fun ImmersiveFullscreenPlayerView(
                             Text("A+", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Surface(
+                        onClick = onOpenFontSheet,
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .testTag("immersive_font_family")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Icon(Icons.Filled.TextFields, contentDescription = "نوع الخط", tint = GoldAccent, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Surface(
+                        onClick = onCopy,
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (copiedNotice) EmeraldLight.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f)
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .testTag("immersive_copy_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Icon(
+                                imageVector = if (copiedNotice) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                contentDescription = "نسخ",
+                                tint = if (copiedNotice) EmeraldLight else Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                 }
 
                 Column(
@@ -1026,6 +1107,7 @@ private fun ImmersiveFullscreenPlayerView(
                         lineHeight = (finalSize + 17).sp,
                         textAlign = TextAlign.Center,
                         glowEffect = true,
+                        fontFamily = fontFamily,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -1113,7 +1195,10 @@ private fun ImmersiveFullscreenPlayerView(
                             ) {
                                 Icon(Icons.Filled.Repeat, contentDescription = "التكرار", tint = Color.White, modifier = Modifier.size(22.dp))
                                 Text(
-                                    text = DigitFormatter.format("${state.repeatTarget}", digitType),
+                                    text = DigitFormatter.format(
+                                        if (state.repeatTarget > 1) "${state.currentRepeatIteration}/${state.repeatTarget}" else "${state.repeatTarget}",
+                                        digitType
+                                    ),
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -1228,7 +1313,8 @@ fun HighlightedArabicText(
     lineHeight: TextUnit,
     textAlign: TextAlign,
     modifier: Modifier = Modifier,
-    glowEffect: Boolean = false
+    glowEffect: Boolean = false,
+    fontFamily: FontFamily = FontFamily.Default
 ) {
     val spans = remember(text) { ArabicReaderFormatter.computeWordSpans(text) }
 
@@ -1283,10 +1369,12 @@ fun HighlightedArabicText(
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         lineHeight = lineHeight,
+        fontFamily = fontFamily,
         color = Color.White,
         textAlign = textAlign,
         style = if (glowEffect) {
             TextStyle(
+                fontFamily = fontFamily,
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.85f),
                     offset = Offset(0f, 2f),
@@ -1294,7 +1382,7 @@ fun HighlightedArabicText(
                 )
             )
         } else {
-            LocalTextStyle.current
+            LocalTextStyle.current.copy(fontFamily = fontFamily)
         },
         modifier = modifier
     )

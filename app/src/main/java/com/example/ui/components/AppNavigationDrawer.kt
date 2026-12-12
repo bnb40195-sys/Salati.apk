@@ -112,6 +112,12 @@ fun AppNavigationDrawer(
                 "معلومات"
             ),
             DrawerItemDef(
+                DrawerDestination.INVENTIONS_AND_BATTLES,
+                "غزوات النبي والمعارك الإسلامية",
+                Icons.Filled.Shield,
+                "التاريخ"
+            ),
+            DrawerItemDef(
                 DrawerDestination.QUESTIONS_RELIGIOUS_AND_GENERAL,
                 "أسئلة دينية وعامة",
                 Icons.Filled.HelpOutline,

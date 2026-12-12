@@ -2,6 +2,7 @@ package com.example.data.services
 
 import android.content.Context
 import android.os.Vibrator
+import com.example.data.local.AlertSoundsCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,7 +17,7 @@ data class SalawatAlert(
     val id: Long = 0,
     val textAr: String = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
     val isVisible: Boolean = false,
-    val soundName: String = "نغمة الروضة الشريفة"
+    val soundName: String = "صلِّ على محمد ﷺ"
 )
 
 class SalawatReminderManager(
@@ -33,26 +34,31 @@ class SalawatReminderManager(
 
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
-    fun startSalawatTimer(intervalMinutes: Int, soundType: String = "chime_madinah") {
+    fun startSalawatTimer(
+        intervalMinutes: Int,
+        soundType: String = "raw_salawat_muhammad",
+        customAudioUrl: String? = null,
+        customSoundName: String? = null
+    ) {
         stopSalawatTimer()
         if (intervalMinutes <= 0) return
 
         reminderJob = scope.launch {
             while (isActive) {
                 delay(intervalMinutes * 60 * 1000L)
-                triggerSalawatNotification(soundType)
+                triggerSalawatNotification(soundType, customAudioUrl, customSoundName)
             }
         }
     }
 
-    fun triggerSalawatNotification(soundType: String = "chime_madinah") {
-        val soundLabel = when (soundType) {
-            "chime_madinah" -> "نغمة الروضة الشريفة"
-            "chime_gentle" -> "رنين إسلامي عذب"
-            "adhan_reminder_makkah" -> "نغمة الحرم المكي"
-            "vibrate_only" -> "اهتزاز لطيف"
-            else -> "نغمة الروضة الشريفة"
-        }
+    fun triggerSalawatNotification(
+        soundType: String = "raw_salawat_muhammad",
+        customAudioUrl: String? = null,
+        customSoundName: String? = null
+    ) {
+        val normalizedSound = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_salawat_muhammad")
+        val soundLabel = customSoundName?.takeIf { it.isNotBlank() }
+            ?: AlertSoundsCatalog.resolveSoundName(normalizedSound)
 
         val salawatText = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
 
@@ -63,16 +69,13 @@ class SalawatReminderManager(
             soundName = soundLabel
         )
 
-        // 1. تنبيه صوتي هادئ بدون صوت روبوت
-        smartVoiceManager.playSalawatReminder(soundType)
+        smartVoiceManager.playSalawatReminder(normalizedSound, customAudioUrl)
 
-        // 2. بالكتابة وفي مركز الإشعارات: إشعار أندرويد في شريط الإشعارات
         prayerNotificationManager.showSalawatNotification(
             title = "🕌 تذكير بالصلاة على النبي ﷺ",
             message = salawatText
         )
 
-        // Auto dismiss in-app banner after 12 seconds
         scope.launch {
             delay(12000)
             if (_currentAlert.value.isVisible) {

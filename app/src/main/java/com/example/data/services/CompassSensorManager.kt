@@ -20,7 +20,9 @@ class CompassSensorManager(context: Context) : SensorEventListener {
     private val _azimuth = MutableStateFlow(0f)
     val azimuth: StateFlow<Float> = _azimuth.asStateFlow()
 
-    private val _isSensorAvailable = MutableStateFlow(true)
+    private val _isSensorAvailable = MutableStateFlow(
+        sensorManager != null && (rotationSensor != null || (accelerometer != null && magnetometer != null))
+    )
     val isSensorAvailable: StateFlow<Boolean> = _isSensorAvailable.asStateFlow()
 
     private var gravity = FloatArray(3)
@@ -38,6 +40,10 @@ class CompassSensorManager(context: Context) : SensorEventListener {
             _isSensorAvailable.value = false
             return
         }
+
+        sensorManager.unregisterListener(this)
+        hasGravity = false
+        hasGeomagnetic = false
 
         if (rotationSensor != null) {
             sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI)

@@ -37,21 +37,40 @@ object IslamicDataset {
 
     val qaris = listOf(
         Qari("alafasy", "مشاري راشد العفاسي", "Mishary Rashid Alafasy", "https://server8.mp3quran.net/afs/"),
-        Qari("abdelaziz_suhaim", "عبد العزيز سحيم", "Abdulaziz Suhaim", "https://server16.mp3quran.net/a_sihim/Rewayat-Warsh-A-n-Nafi/", "warsh"),
         Qari("sudais", "عبد الرحمن السديس", "Abdurrahman As-Sudais", "https://server11.mp3quran.net/sds/"),
         Qari("yasser_dossari", "ياسر الدوسري", "Yasser Al-Dossari", "https://server11.mp3quran.net/yasser/"),
         Qari("maher", "ماهر المعيقلي", "Maher Al-Muaiqly", "https://server12.mp3quran.net/maher/"),
         Qari("minshawi", "محمد صديق المنشاوي (مرتل)", "Mohamed Siddiq El-Minshawi", "https://server10.mp3quran.net/minsh/"),
         Qari("husary", "محمود خليل الحصري", "Mahmoud Khalil Al-Husary", "https://server13.mp3quran.net/husr/"),
-        Qari("ajamy", "أحمد بن علي العجمي", "Ahmed Al-Ajamy", "https://server10.mp3quran.net/ajm/")
+        Qari("basit", "عبد الباسط عبد الصمد (مرتل)", "Abdulbasit Abdulsamad", "https://server7.mp3quran.net/basit/"),
+        Qari("ajamy", "أحمد بن علي العجمي", "Ahmed Al-Ajamy", "https://server10.mp3quran.net/ajm/"),
+        Qari("fares_abbad", "فارس عباد", "Fares Abbad", "https://server8.mp3quran.net/frs_a/"),
+        Qari("nasser_alqatami", "ناصر القطامي", "Nasser Al-Qatami", "https://server6.mp3quran.net/qtm/"),
+        Qari("shuraim", "سعود الشريم", "Saud Al-Shuraim", "https://server7.mp3quran.net/shur/"),
+        Qari("hudhaify", "علي بن عبد الرحمن الحذيفي", "Ali Al-Hudhaify", "https://server9.mp3quran.net/hthfi/"),
+        Qari("shatri", "أبو بكر الشاطري", "Abu Bakr Al-Shatri", "https://server11.mp3quran.net/shatri/"),
+        Qari("juhany", "عبد الله عواد الجهني", "Abdullah Al-Juhany", "https://server13.mp3quran.net/jhn/"),
+        Qari("saad_ghamdi", "سعد الغامدي", "Saad Al-Ghamdi", "https://server7.mp3quran.net/s_gmd/"),
+        Qari("muhammad_ayyub", "محمد أيوب", "Muhammad Ayyub", "https://server8.mp3quran.net/ayyub/"),
+        Qari("muhammad_jibril", "محمد جبريل", "Muhammad Jibreel", "https://server8.mp3quran.net/jbrl/"),
+        Qari("ali_jaber", "علي جابر", "Ali Jaber", "https://server11.mp3quran.net/a_jbr/"),
+        Qari("tablawi", "محمد محمود الطبلاوي", "Mohammad Al-Tablawi", "https://server12.mp3quran.net/tblawi/"),
+        Qari("khalifa_tunaiji", "خليفة الطنيجي", "Khalifa Al-Tunaiji", "https://server12.mp3quran.net/tnjy/"),
+        Qari("abdullah_matroud", "عبد الله المطرود", "Abdullah Al-Matroud", "https://server8.mp3quran.net/mtrod/"),
+        Qari("mahmoud_albanna", "محمود علي البنا", "Mahmoud Ali Al-Banna", "https://server8.mp3quran.net/bna/"),
+        Qari("mustafa_ismail", "مصطفى إسماعيل", "Mustafa Ismail", "https://server8.mp3quran.net/mustafa/"),
+        Qari("muhsin_qasim", "عبد المحسن القاسم", "Abdulmuhsin Al-Qasim", "https://server8.mp3quran.net/qasm/")
     )
 
     val adhanList = listOf(
-        Pair("makkah", "أذان المسجد الحرام بمكة المكرمة") to "https://download.quranicaudio.com/adhan/makkah.mp3",
-        Pair("madinah", "أذان المسجد النبوي الشريف") to "https://download.quranicaudio.com/adhan/madinah.mp3",
-        Pair("alaqsa", "أذان المسجد الأقصى المبارك") to "https://download.quranicaudio.com/adhan/alaqsa.mp3",
-        Pair("alafasy", "أذان بصوت مشاري العفاسي") to "https://download.quranicaudio.com/adhan/alafasy.mp3",
-        Pair("abdulbasit", "أذان بصوت عبد الباسط عبد الصمد") to "https://download.quranicaudio.com/adhan/abdulbasit.mp3"
+        Pair("raw_adhan_complete", "الأذان الكامل") to "android.resource://com.example/raw/adhan_complete",
+        Pair("raw_adhan_fajr_afasy", "أذان الفجر - مشاري العفاسي") to "android.resource://com.example/raw/adhan_fajr_afasy",
+        Pair("raw_adhan_fajr_mansour_zahrani", "أذان الفجر - منصور الزهراني") to "android.resource://com.example/raw/adhan_fajr_mansour_zahrani",
+        Pair("raw_adhan_nasser_qatami", "أذان - ناصر القطامي") to "android.resource://com.example/raw/adhan_nasser_qatami",
+        Pair("raw_adhan_fajr_khashi", "أذان فجر خاشع") to "android.resource://com.example/raw/adhan_fajr_khashi",
+        Pair("raw_salawat_muhammad", "صلِّ على محمد ﷺ") to "android.resource://com.example/raw/salawat_muhammad",
+        Pair("raw_talbiyah_hajj", "تلبية الحج (لبيك اللهم لبيك)") to "android.resource://com.example/raw/talbiyah_hajj",
+        Pair("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم") to "android.resource://com.example/raw/athkar_wakeup"
     )
 
     val surahs = listOf(

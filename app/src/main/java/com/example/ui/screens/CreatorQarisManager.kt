@@ -365,7 +365,7 @@ private fun QariFormDialog(
                     value = nameAr,
                     onValueChange = onNameArChange,
                     label = { Text("اسم القارئ بالعربية *") },
-                    placeholder = { Text("مثال: عبد العزيز سحيم") },
+                    placeholder = { Text("مثال: علي جابر") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -373,7 +373,7 @@ private fun QariFormDialog(
                     value = nameEn,
                     onValueChange = onNameEnChange,
                     label = { Text("الاسم بالإنجليزية (اختياري)") },
-                    placeholder = { Text("Abdulaziz Suhaim") },
+                    placeholder = { Text("Ali Jaber") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

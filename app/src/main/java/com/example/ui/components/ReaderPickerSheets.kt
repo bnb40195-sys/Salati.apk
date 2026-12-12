@@ -41,6 +41,7 @@ import com.example.R
 import com.example.data.models.ReaderBackgroundPreset
 import com.example.data.models.ReaderBackgroundType
 import com.example.data.models.ReaderBackgroundsCatalog
+import com.example.data.models.ReaderContentDomain
 import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.services.DigitFormatter
 import com.example.ui.theme.EmeraldLight
@@ -87,6 +88,7 @@ fun ReaderBackdropLayer(
                 val resId = remember(preset.id) {
                     when (preset.id) {
                         "sunset_lavender" -> R.drawable.img_bg_sunset_lavender
+                        "emerald_lantern" -> R.drawable.img_bg_emerald_lantern
                         "twilight_mosque" -> R.drawable.img_bg_twilight_mosque
                         "starry_desert" -> R.drawable.img_bg_starry_desert
                         "kaaba_night" -> R.drawable.img_kaaba_banner
@@ -162,12 +164,17 @@ fun VoiceSelectorBottomSheet(
     playbackSpeed: Float,
     backgroundPlayEnabled: Boolean,
     digitType: String,
+    domain: ReaderContentDomain? = null,
+    isQuranContent: Boolean = false,
     onSelectVoice: (String) -> Unit,
     onSelectSpeed: (Float) -> Unit,
     onToggleBackgroundPlay: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val grouped = remember { ReaderVoicesCatalog.voices.groupBy { it.categoryAr } }
+    val grouped = remember(domain, isQuranContent) {
+        ReaderVoicesCatalog.voicesForContext(domain = domain, isQuranContent = isQuranContent)
+            .groupBy { it.categoryAr }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -463,13 +470,18 @@ fun VoiceSelectorBottomSheet(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = if (hasOfflineAudio) EmeraldLight.copy(alpha = 0.2f) else GoldAccent.copy(alpha = 0.16f)
+                                            color = if (hasOfflineAudio || !voice.supportsQuran) EmeraldLight.copy(alpha = 0.2f) else GoldAccent.copy(alpha = 0.16f)
                                         ) {
                                             Text(
-                                                text = if (downloadedClips > 0) "محمل بدون نت ✓" else if (voice.everyAyahFolder != null) "عبر الإنترنت + تحميل" else "تلاوة عبر الإنترنت",
+                                                text = when {
+                                                    downloadedClips > 0 -> "محمل بدون نت ✓"
+                                                    !voice.supportsQuran -> "صوت قراءة بدون نت ✓"
+                                                    voice.everyAyahFolder != null -> "عبر الإنترنت + تحميل"
+                                                    else -> "تلاوة عبر الإنترنت"
+                                                },
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (hasOfflineAudio) EmeraldLight else GoldAccent,
+                                                color = if (hasOfflineAudio || !voice.supportsQuran) EmeraldLight else GoldAccent,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                             )
                                         }

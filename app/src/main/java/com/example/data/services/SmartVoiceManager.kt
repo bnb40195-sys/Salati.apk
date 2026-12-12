@@ -2,14 +2,19 @@ package com.example.data.services
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
-import kotlinx.coroutines.CancellationException
+import com.example.R
+import com.example.data.local.AlertSoundsCatalog
+import com.example.data.models.ArabicReaderFormatter
+import com.example.data.models.ReaderVoicesCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,9 +23,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.sin
+import java.io.File
+import java.io.FileInputStream
+import java.util.Locale
+import java.util.UUID
 
 class SmartVoiceManager(private val context: Context) {
 
@@ -36,33 +43,138 @@ class SmartVoiceManager(private val context: Context) {
     private val _activeAdhanReminderSoundId = MutableStateFlow<String?>(null)
     val activeAdhanReminderSoundId: StateFlow<String?> = _activeAdhanReminderSoundId.asStateFlow()
 
+    private val _isAthkarAlertPlaying = MutableStateFlow(false)
+    val isAthkarAlertPlaying: StateFlow<Boolean> = _isAthkarAlertPlaying.asStateFlow()
+
+    private val _activeAthkarAlertSoundId = MutableStateFlow<String?>(null)
+    val activeAthkarAlertSoundId: StateFlow<String?> = _activeAthkarAlertSoundId.asStateFlow()
+
     private val _currentSpokenAyahNumber = MutableStateFlow<Int?>(null)
     val currentSpokenAyahNumber: StateFlow<Int?> = _currentSpokenAyahNumber.asStateFlow()
 
-    private var toneJob: Job? = null
-    private val audioTrackLock = Any()
-    private var activeAudioTrack: AudioTrack? = null
+    private var activeMediaPlayer: MediaPlayer? = null
+    private var isMediaPrepared: Boolean = false
+    private var speechSafetyJob: Job? = null
 
-    private fun playChimeSequence(
-        freqs: List<Double>,
-        repeatCount: Int = 1,
-        isAdhanReminder: Boolean = false,
-        utteranceId: String = "chime"
-    ) {
-        _isSpeaking.value = true
-        if (isAdhanReminder) {
-            _isAdhanReminderPlaying.value = true
-            _activeAdhanReminderSoundId.value = utteranceId
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
+    private var isTtsInitializing = false
+    private var cachedArabicVoices: List<Voice> = emptyList()
+    private var activeUtteranceId: String? = null
+    private var activeSpeechOnDone: (() -> Unit)? = null
+
+    private var pendingSpeechText: String? = null
+    private var pendingPitch: Float = 0.95f
+    private var pendingRate: Float = 0.88f
+    private var pendingVoiceIndex: Int = 0
+    private var pendingOnDone: (() -> Unit)? = null
+
+    init {
+        ensureTtsInitialized()
+    }
+
+    private fun ensureTtsInitialized() {
+        if (tts != null || isTtsInitializing) return
+        isTtsInitializing = true
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                isTtsInitializing = false
+                if (status == TextToSpeech.SUCCESS) {
+                    val engine = tts ?: return@TextToSpeech
+                    val arLocale = Locale("ar")
+                    val res = try {
+                        engine.setLanguage(arLocale)
+                    } catch (_: Exception) {
+                        TextToSpeech.LANG_MISSING_DATA
+                    }
+                    isTtsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (!isTtsReady) {
+                        try {
+                            engine.language = Locale.forLanguageTag("ar-SA")
+                            isTtsReady = true
+                        } catch (_: Exception) {
+                        }
+                    }
+                    cachedArabicVoices = try {
+                        val allArabic = engine.voices
+                            ?.filter {
+                                it.locale.language.startsWith("ar") &&
+                                    !it.isNetworkConnectionRequired &&
+                                    !(it.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) ?: false)
+                            }
+                            .orEmpty()
+                        val naturalVoices = allArabic.filter { it.quality >= Voice.QUALITY_NORMAL }
+                        (naturalVoices.ifEmpty { allArabic }).sortedByDescending { it.quality }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+
+                        override fun onDone(utteranceId: String?) {
+                            scope.launch {
+                                if (utteranceId == activeUtteranceId) {
+                                    completeActiveSpeech()
+                                }
+                            }
+                        }
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            scope.launch {
+                                if (utteranceId == activeUtteranceId) {
+                                    completeActiveSpeech()
+                                }
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            scope.launch {
+                                if (utteranceId == activeUtteranceId) {
+                                    completeActiveSpeech()
+                                }
+                            }
+                        }
+                    })
+                    pendingSpeechText?.let { queued ->
+                        val p = pendingPitch
+                        val r = pendingRate
+                        val vIdx = pendingVoiceIndex
+                        val cb = pendingOnDone
+                        clearPendingSpeech()
+                        scope.launch {
+                            speakWithTts(queued, p, r, vIdx, cb)
+                        }
+                    }
+                } else {
+                    isTtsReady = false
+                }
+            }
+        } catch (e: Exception) {
+            isTtsInitializing = false
+            isTtsReady = false
+            Log.w("SmartVoiceManager", "TTS init unavailable: ${e.message}")
         }
-        playArpeggioTone(
-            frequencies = freqs,
-            repeatCount = repeatCount,
-            markCompleted = true
-        )
+    }
+
+    private fun clearPendingSpeech() {
+        pendingSpeechText = null
+        pendingOnDone = null
+    }
+
+    private fun completeActiveSpeech() {
+        speechSafetyJob?.cancel()
+        speechSafetyJob = null
+        activeUtteranceId = null
+        val cb = activeSpeechOnDone
+        activeSpeechOnDone = null
+        _isSpeaking.value = false
+        _currentSpokenAyahNumber.value = null
+        cb?.invoke()
     }
 
     /**
-     * Smart offline Quranic recitation of a specific Ayah text
+     * Real spoken offline Arabic reading of a specific Ayah or Hadith/Islamic sentence
      */
     fun reciteAyahOffline(
         ayahNumber: Int,
@@ -89,154 +201,350 @@ class SmartVoiceManager(private val context: Context) {
         stop()
         _currentSpokenAyahNumber.value = ayahNumber
         _isSpeaking.value = true
-        playHarmonicTone(523.25, 450, markCompleted = true) {
-            _currentSpokenAyahNumber.value = null
-            onDone()
+        val requested = qariId?.let { ReaderVoicesCatalog.getVoiceById(it) }
+        val voice = if (requested != null && !requested.supportsQuran) {
+            ReaderVoicesCatalog.getVoiceById(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+        } else {
+            requested
         }
+        val pitch = voice?.ttsPitch ?: 0.95f
+        val rate = (speechRate * (voice?.ttsRateMultiplier ?: 0.92f)).coerceIn(0.65f, 1.6f)
+        val voiceIndex = voice?.preferDistinctSystemVoiceIndex ?: 0
+        speakWithTts(ayahText, pitch, rate, voiceIndex, onDone)
     }
 
     /**
-     * Play Pre-Prayer reminder chime (without robotic TTS)
+     * Real spoken voice reading for Athkar, Hadith, Stories, or Islamic info;
+     * uses bundled raw recording if Talbiyah is requested.
      */
-    fun playPrePrayerReminder(soundType: String = "chime_makkah") {
-        stop()
-        vibrateGentle()
-
-        when (soundType) {
-            "chime_soft" -> {
-                _isSpeaking.value = true
-                playHarmonicTone(528.0, 1200, markCompleted = true)
-            }
-            "chime_madinah" -> {
-                playChimeSequence(listOf(523.25, 659.25, 783.99, 1046.50))
-            }
-            else -> {
-                playChimeSequence(listOf(440.0, 554.37, 659.25, 880.0))
-            }
-        }
+    fun speakDhikr(dhikrText: String) {
+        speakWithVoice(dhikrText, ReaderVoicesCatalog.DEFAULT_VOICE_ID)
     }
 
-    /**
-     * Play Salawat reminder chime with chosen sound type (without robotic TTS)
-     */
-    fun playSalawatReminder(soundType: String = "chime_madinah") {
+    fun speakWithVoice(
+        rawText: String,
+        voiceId: String,
+        speechRate: Float = 1.0f,
+        onDone: (() -> Unit)? = null
+    ) {
         stop()
-        vibrateGentle()
-
-        when (soundType) {
-            "vibrate_only" -> {
-                // Vibration already triggered
-            }
-            "chime_gentle" -> {
-                _isSpeaking.value = true
-                playHarmonicTone(660.0, 900, markCompleted = true)
-            }
-            "adhan_reminder_makkah", "chime_makkah" -> {
-                playChimeSequence(listOf(440.0, 554.37, 659.25, 880.0))
-            }
-            "chime_soft", "chime_fajr" -> {
-                playChimeSequence(listOf(528.0, 660.0, 784.0))
-            }
-            else -> {
-                playChimeSequence(listOf(523.25, 659.25, 783.99, 1046.50))
-            }
+        if (rawText.isBlank()) return
+        if (rawText.contains("لبيك اللهم لبيك")) {
+            playBundledAudio(
+                rawSoundId = "raw_talbiyah_hajj",
+                customAudioUrl = null,
+                markAdhanReminder = false,
+                markAthkarAlert = false
+            )
+            return
         }
-    }
-
-    /**
-     * Play dedicated chime for Adhan Reminder (صوت تذكير الأذان) without robotic TTS
-     */
-    fun playAdhanReminderSound(soundId: String = "adhan_reminder_takbeer") {
-        stop()
-        vibrateGentle()
+        val voice = ReaderVoicesCatalog.getVoiceById(voiceId)
         _isSpeaking.value = true
-        _isAdhanReminderPlaying.value = true
-        _activeAdhanReminderSoundId.value = soundId
+        speakWithTts(
+            rawText = rawText,
+            pitch = voice.ttsPitch,
+            rate = (voice.ttsRateMultiplier * speechRate).coerceIn(0.65f, 1.6f),
+            voiceIndex = voice.preferDistinctSystemVoiceIndex,
+            onDone = onDone
+        )
+    }
 
-        when (soundId) {
-            "adhan_reminder_soft", "chime_soft" -> {
-                playArpeggioTone(
-                    frequencies = listOf(440.0, 523.25, 659.25),
-                    repeatCount = 2,
-                    markCompleted = true
-                )
-            }
-            "adhan_reminder_makkah", "chime_makkah" -> {
-                playArpeggioTone(
-                    frequencies = listOf(523.25, 659.25, 783.99, 1046.50),
-                    repeatCount = 2,
-                    markCompleted = true
-                )
-            }
-            "adhan_reminder_voice" -> {
-                playArpeggioTone(
-                    frequencies = listOf(440.0, 554.37, 659.25, 880.0),
-                    repeatCount = 2,
-                    markCompleted = true
-                )
-            }
-            "adhan_reminder_ayah" -> {
-                playArpeggioTone(
-                    frequencies = listOf(528.0, 660.0, 792.0),
-                    repeatCount = 2,
-                    markCompleted = true
-                )
-            }
-            else -> {
-                playArpeggioTone(
-                    frequencies = listOf(587.33, 739.99, 880.0),
-                    repeatCount = 2,
-                    markCompleted = true
-                )
-            }
-        }
+    fun playPrePrayerReminder(
+        soundType: String = "raw_adhan_fajr_afasy",
+        customAudioUrl: String? = null
+    ) {
+        stop()
+        vibrateGentle()
+        val normalized = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_adhan_fajr_afasy")
+        if (normalized == "vibrate_only") return
+        playBundledAudio(
+            rawSoundId = normalized,
+            customAudioUrl = customAudioUrl,
+            markAdhanReminder = false,
+            markAthkarAlert = false
+        )
+    }
+
+    fun playSalawatReminder(
+        soundType: String = "raw_salawat_muhammad",
+        customAudioUrl: String? = null
+    ) {
+        stop()
+        vibrateGentle()
+        val normalized = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_salawat_muhammad")
+        if (normalized == "vibrate_only") return
+        playBundledAudio(
+            rawSoundId = normalized,
+            customAudioUrl = customAudioUrl,
+            markAdhanReminder = false,
+            markAthkarAlert = false
+        )
+    }
+
+    fun playAdhanReminderSound(
+        soundId: String = "raw_adhan_fajr_afasy",
+        customAudioUrl: String? = null
+    ) {
+        stop()
+        vibrateGentle()
+        val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
+        if (normalized == "vibrate_only") return
+        playBundledAudio(
+            rawSoundId = normalized,
+            customAudioUrl = customAudioUrl,
+            markAdhanReminder = true,
+            markAthkarAlert = false
+        )
     }
 
     fun stopAdhanReminderSound() {
         stop()
     }
 
-    /**
-     * Trigger subtle non-robot audio cue when user requests Dhikr chime
-     */
-    fun speakDhikr(dhikrText: String) {
+    fun playAthkarAlertSound(
+        soundId: String = "raw_athkar_wakeup",
+        customAudioUrl: String? = null
+    ) {
         stop()
         vibrateGentle()
-        _isSpeaking.value = true
-        playHarmonicTone(528.0, 450, markCompleted = true)
+        val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_wakeup")
+        if (normalized == "vibrate_only") return
+        playBundledAudio(
+            rawSoundId = normalized,
+            customAudioUrl = customAudioUrl,
+            markAdhanReminder = false,
+            markAthkarAlert = true
+        )
     }
 
-    fun stop() {
-        toneJob?.cancel()
-        toneJob = null
-        releaseActiveAudioTrack()
+    fun stopAthkarAlertSound() {
+        stop()
+    }
+
+    private fun speakWithTts(
+        rawText: String,
+        pitch: Float,
+        rate: Float,
+        voiceIndex: Int = 0,
+        onDone: (() -> Unit)?
+    ) {
+        val cleaned = ArabicReaderFormatter.cleanArabicForSpeech(rawText).ifBlank { rawText.trim() }
+        if (cleaned.isBlank()) {
+            completeActiveSpeech()
+            return
+        }
+
+        ensureTtsInitialized()
+        val utteranceId = "deeni_tts_${UUID.randomUUID()}"
+        activeUtteranceId = utteranceId
+        activeSpeechOnDone = onDone
+
+        val wordCount = cleaned.split(Regex("\\s+")).size.coerceAtLeast(1)
+        val estimatedDurationMs = ((wordCount * 420L) / rate.coerceIn(0.6f, 1.6f)).toLong().coerceIn(1400L, 45000L)
+
+        if (isTtsReady && tts != null) {
+            try {
+                if (cachedArabicVoices.isNotEmpty()) {
+                    val chosen = cachedArabicVoices[voiceIndex.coerceAtLeast(0) % cachedArabicVoices.size]
+                    tts?.voice = chosen
+                }
+                tts?.setPitch(pitch.coerceIn(0.86f, 1.04f))
+                tts?.setSpeechRate(rate.coerceIn(0.65f, 1.6f))
+                val res = tts?.speak(cleaned, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (res == TextToSpeech.SUCCESS) {
+                    scheduleSafetyTimeout(utteranceId, estimatedDurationMs + 3500L)
+                    return
+                }
+            } catch (e: Exception) {
+                Log.w("SmartVoiceManager", "TTS speak failed: ${e.message}")
+            }
+        } else if (isTtsInitializing) {
+            pendingSpeechText = cleaned
+            pendingPitch = pitch
+            pendingRate = rate
+            pendingVoiceIndex = voiceIndex
+            pendingOnDone = onDone
+            scheduleSafetyTimeout(utteranceId, estimatedDurationMs.coerceAtMost(6000L))
+            return
+        }
+
+        // Graceful fallback timer when device/JVM test has no TTS engine
+        scheduleSafetyTimeout(utteranceId, estimatedDurationMs.coerceAtMost(3000L))
+    }
+
+    private fun scheduleSafetyTimeout(utteranceId: String, delayMs: Long) {
+        speechSafetyJob?.cancel()
+        speechSafetyJob = scope.launch {
+            delay(delayMs)
+            if (utteranceId == activeUtteranceId) {
+                completeActiveSpeech()
+            }
+        }
+    }
+
+    private fun playBundledAudio(
+        rawSoundId: String,
+        customAudioUrl: String?,
+        markAdhanReminder: Boolean,
+        markAthkarAlert: Boolean
+    ) {
+        releaseMediaPlayer()
+        _isSpeaking.value = true
+        if (markAdhanReminder) {
+            _isAdhanReminderPlaying.value = true
+            _activeAdhanReminderSoundId.value = rawSoundId
+        }
+        if (markAthkarAlert) {
+            _isAthkarAlertPlaying.value = true
+            _activeAthkarAlertSoundId.value = rawSoundId
+        }
+
+        val rawResId = resolveRawResId(rawSoundId)
+        val sourceUrl = customAudioUrl?.trim().takeIf { !it.isNullOrBlank() }
+
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                setOnCompletionListener {
+                    scope.launch { resetAfterMediaFinished() }
+                }
+                setOnErrorListener { _, _, _ ->
+                    scope.launch { resetAfterMediaFinished() }
+                    true
+                }
+            }
+
+            activeMediaPlayer = mp
+
+            when {
+                sourceUrl != null && !sourceUrl.startsWith("android.resource://") -> {
+                    val file = resolveLocalFile(sourceUrl)
+                    mp.setOnPreparedListener { prepared ->
+                        isMediaPrepared = true
+                        try {
+                            prepared.start()
+                        } catch (_: Exception) {
+                            scope.launch { resetAfterMediaFinished() }
+                        }
+                    }
+                    if (file != null) {
+                        FileInputStream(file).use { fis -> mp.setDataSource(fis.fd) }
+                    } else if (sourceUrl.startsWith("content://") || sourceUrl.startsWith("file://")) {
+                        mp.setDataSource(context, Uri.parse(sourceUrl))
+                    } else {
+                        mp.setDataSource(sourceUrl)
+                    }
+                    mp.prepareAsync()
+                }
+                else -> {
+                    val uri = if (sourceUrl != null && sourceUrl.startsWith("android.resource://")) {
+                        Uri.parse(sourceUrl)
+                    } else {
+                        Uri.parse("android.resource://${context.packageName}/$rawResId")
+                    }
+                    mp.setOnPreparedListener { prepared ->
+                        isMediaPrepared = true
+                        try {
+                            prepared.start()
+                        } catch (_: Exception) {
+                            scope.launch { resetAfterMediaFinished() }
+                        }
+                    }
+                    mp.setDataSource(context, uri)
+                    mp.prepareAsync()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("SmartVoiceManager", "Failed to play offline audio for $rawSoundId", e)
+            resetAfterMediaFinished()
+        }
+    }
+
+    private fun resolveRawResId(soundId: String): Int {
+        val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
+        return when (normalized) {
+            "raw_adhan_complete" -> R.raw.adhan_complete
+            "raw_adhan_fajr_afasy" -> R.raw.adhan_fajr_afasy
+            "raw_adhan_fajr_mansour_zahrani" -> R.raw.adhan_fajr_mansour_zahrani
+            "raw_adhan_nasser_qatami" -> R.raw.adhan_nasser_qatami
+            "raw_adhan_fajr_khashi" -> R.raw.adhan_fajr_khashi
+            "raw_salawat_muhammad" -> R.raw.salawat_muhammad
+            "raw_talbiyah_hajj" -> R.raw.talbiyah_hajj
+            "raw_athkar_wakeup" -> R.raw.athkar_wakeup
+            else -> R.raw.adhan_fajr_afasy
+        }
+    }
+
+    private fun resolveLocalFile(source: String): File? {
+        return when {
+            source.startsWith("file://") -> {
+                val path = Uri.parse(source).path ?: return null
+                File(path).takeIf { it.exists() && it.isFile }
+            }
+            source.startsWith("/") -> File(source).takeIf { it.exists() && it.isFile }
+            else -> null
+        }
+    }
+
+    private fun resetAfterMediaFinished() {
+        releaseMediaPlayer()
         _isSpeaking.value = false
         _isAdhanReminderPlaying.value = false
         _activeAdhanReminderSoundId.value = null
+        _isAthkarAlertPlaying.value = false
+        _activeAthkarAlertSoundId.value = null
         _currentSpokenAyahNumber.value = null
     }
 
-    private fun releaseActiveAudioTrack() {
-        synchronized(audioTrackLock) {
-            val track = activeAudioTrack
-            activeAudioTrack = null
-            if (track != null) {
-                try {
-                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                        track.stop()
-                    }
-                } catch (_: Exception) {
+    fun stop() {
+        clearPendingSpeech()
+        speechSafetyJob?.cancel()
+        speechSafetyJob = null
+        activeUtteranceId = null
+        activeSpeechOnDone = null
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+        resetAfterMediaFinished()
+    }
+
+    private fun releaseMediaPlayer() {
+        val mp = activeMediaPlayer
+        activeMediaPlayer = null
+        val prepared = isMediaPrepared
+        isMediaPrepared = false
+        if (mp != null) {
+            try {
+                if (prepared && mp.isPlaying) {
+                    mp.stop()
                 }
-                try {
-                    track.release()
-                } catch (_: Exception) {
-                }
+            } catch (_: Exception) {
+            }
+            try {
+                mp.reset()
+            } catch (_: Exception) {
+            }
+            try {
+                mp.release()
+            } catch (_: Exception) {
             }
         }
     }
 
     fun release() {
         stop()
+        try {
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        isTtsReady = false
     }
 
     private fun vibrateGentle() {
@@ -250,134 +558,4 @@ class SmartVoiceManager(private val context: Context) {
         } catch (_: Exception) {
         }
     }
-
-    private suspend fun playSingleToneSuspend(freqHz: Double, durationMs: Int) {
-        val sampleRate = 44100
-        val numSamples = (sampleRate * (durationMs / 1000.0)).toInt()
-        val buffer = ShortArray(numSamples)
-
-        for (i in 0 until numSamples) {
-            val time = i.toDouble() / sampleRate
-            val envelope = (1.0 - (i.toDouble() / numSamples)).coerceIn(0.0, 1.0)
-            val wave = (sin(2.0 * Math.PI * freqHz * time) * 0.75 +
-                    sin(2.0 * Math.PI * (freqHz * 2) * time) * 0.25) * envelope
-            buffer[i] = (wave * Short.MAX_VALUE).toInt().toShort()
-        }
-
-        val audioTrack = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(buffer.size * 2)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
-
-        synchronized(audioTrackLock) {
-            activeAudioTrack = audioTrack
-        }
-
-        try {
-            audioTrack.write(buffer, 0, buffer.size)
-            audioTrack.play()
-            delay(durationMs.toLong() + 80L)
-        } finally {
-            synchronized(audioTrackLock) {
-                if (activeAudioTrack === audioTrack) {
-                    activeAudioTrack = null
-                }
-            }
-            try {
-                if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                    audioTrack.stop()
-                }
-            } catch (_: Exception) {
-            }
-            try {
-                audioTrack.release()
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    /**
-     * Generates a pure harmonic sine wave chime (100% offline via AudioTrack)
-     */
-    private fun playHarmonicTone(
-        freqHz: Double,
-        durationMs: Int,
-        markCompleted: Boolean = false,
-        onFinished: (() -> Unit)? = null
-    ) {
-        toneJob?.cancel()
-        toneJob = scope.launch(Dispatchers.Default) {
-            try {
-                playSingleToneSuspend(freqHz, durationMs)
-                if (markCompleted && isActive) {
-                    _isSpeaking.value = false
-                    _isAdhanReminderPlaying.value = false
-                    _activeAdhanReminderSoundId.value = null
-                    scope.launch { onFinished?.invoke() }
-                }
-            } catch (_: CancellationException) {
-                // Stopped by user
-            } catch (e: Exception) {
-                Log.e("SmartVoiceManager", "Error playing tone", e)
-                if (markCompleted) {
-                    _isSpeaking.value = false
-                    _isAdhanReminderPlaying.value = false
-                    _activeAdhanReminderSoundId.value = null
-                }
-            }
-        }
-    }
-
-    /**
-     * Generates an arpeggio chord of tones
-     */
-    private fun playArpeggioTone(
-        frequencies: List<Double>,
-        repeatCount: Int = 1,
-        markCompleted: Boolean = false
-    ) {
-        toneJob?.cancel()
-        toneJob = scope.launch(Dispatchers.Default) {
-            try {
-                repeat(repeatCount.coerceAtLeast(1)) { cycle ->
-                    for (freq in frequencies) {
-                        if (!isActive) break
-                        playSingleToneSuspend(freq, 360)
-                        delay(120)
-                    }
-                    if (cycle < repeatCount - 1 && isActive) {
-                        delay(450)
-                    }
-                }
-                if (markCompleted && isActive) {
-                    _isSpeaking.value = false
-                    _isAdhanReminderPlaying.value = false
-                    _activeAdhanReminderSoundId.value = null
-                }
-            } catch (_: CancellationException) {
-                // Stopped by user
-            } catch (e: Exception) {
-                Log.e("SmartVoiceManager", "Error playing arpeggio tone", e)
-                if (markCompleted) {
-                    _isSpeaking.value = false
-                    _isAdhanReminderPlaying.value = false
-                    _activeAdhanReminderSoundId.value = null
-                }
-            }
-        }
-    }
 }
-

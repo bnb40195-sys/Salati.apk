@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.models.DhikrItem
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.Image1CardActionHeader
+import com.example.ui.components.Image1CardSurface
+import com.example.ui.components.ScreenshotListPillRow
+import com.example.ui.components.ScreenshotRowAccentBlue
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -47,7 +52,8 @@ internal fun AthkarSanctuaryHeader(
     onSelectSide: (AthkarMainSide) -> Unit,
     onSearchChange: (String) -> Unit,
     onResetVisibleCounts: () -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    stickyToolbarContent: (@Composable () -> Unit)? = null
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val goldColor = GoldAccent
@@ -166,7 +172,7 @@ internal fun AthkarSanctuaryHeader(
                     )
                     if (selectedSide != AthkarMainSide.HAJJ_UMRAH) {
                         val subtitle = if (isReaderView || searchQuery.isNotBlank()) {
-                            "${selectedSide.titleAr} • المنجز: $completedCount / $totalCount"
+                            selectedSide.titleAr
                         } else {
                             "اختر القسم أو الفئة للبدء بالذكر والدعاء"
                         }
@@ -269,6 +275,8 @@ internal fun AthkarSanctuaryHeader(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp)
                 )
+
+                stickyToolbarContent?.invoke()
             }
         }
     }
@@ -285,103 +293,15 @@ internal fun AthkarCategoryHubCard(
     modifier: Modifier = Modifier
 ) {
     val isAllDone = itemCount > 0 && completedCount >= itemCount
-    val progress = if (itemCount > 0) completedCount.toFloat() / itemCount else 0f
 
-    Card(
+    ScreenshotListPillRow(
+        titleAr = category.titleAr,
+        subtitleAr = null,
+        accentColor = if (isAllDone) EmeraldLight else ScreenshotRowAccentBlue,
+        isHighlighted = isSelected,
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 114.dp)
-            .testTag("athkar_cat_${category.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                isAllDone -> EmeraldLight.copy(alpha = 0.10f)
-                isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                else -> MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = BorderStroke(
-            1.1.dp,
-            when {
-                isAllDone -> EmeraldLight.copy(alpha = 0.65f)
-                isSelected -> GoldAccent
-                else -> GoldAccent.copy(alpha = 0.28f)
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.End
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isAllDone) EmeraldLight.copy(alpha = 0.16f) else GoldAccent.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = if (isAllDone) "مكتمل ✓" else DigitFormatter.format("$itemCount", digitType),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isAllDone) EmeraldLight else GoldAccent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = category.icon, fontSize = 18.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = category.titleAr,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.End,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = DigitFormatter.format("المنجز: $completedCount من $itemCount", digitType),
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = if (isAllDone) EmeraldLight else GoldAccent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            }
-        }
-    }
+        modifier = modifier.testTag("athkar_cat_${category.id}")
+    )
 }
 
 @Composable
@@ -394,7 +314,11 @@ internal fun AthkarDhikrCard(
     onIncrement: (Int) -> Unit,
     onReset: () -> Unit,
     onSpeak: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    fontFamily: FontFamily = FontFamily.Default,
+    fontSizeDelta: Int = 0,
+    isPlaying: Boolean = false,
+    onShare: (() -> Unit)? = null
 ) {
     val isDone = currentCount >= dhikr.targetCount
 
@@ -405,13 +329,17 @@ internal fun AthkarDhikrCard(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isDone)
-                EmeraldLight.copy(alpha = 0.08f)
+                Color(0xFF102A22)
             else
-                MaterialTheme.colorScheme.surface
+                Image1CardSurface
         ),
         border = BorderStroke(
             1.1.dp,
-            if (isDone) EmeraldLight.copy(alpha = 0.65f) else GoldAccent.copy(alpha = 0.32f)
+            when {
+                isPlaying -> EmeraldLight.copy(alpha = 0.78f)
+                isDone -> EmeraldLight.copy(alpha = 0.65f)
+                else -> Color.White.copy(alpha = 0.14f)
+            }
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -427,77 +355,27 @@ internal fun AthkarDhikrCard(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            if (currentCount > 0) {
-                                IconButton(
-                                    onClick = onReset,
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.RotateLeft,
-                                        contentDescription = "تصفير",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onSpeak,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.VolumeUp,
-                                    contentDescription = "استماع",
-                                    tint = GoldAccent,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = onCopy,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                    contentDescription = "نسخ",
-                                    tint = if (isCopied) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isDone) EmeraldLight.copy(alpha = 0.18f) else GoldAccent.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = if (isDone) "تم الإكمال ✓" else DigitFormatter.format("التكرار: ${dhikr.targetCount}", digitType),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDone) EmeraldLight else GoldAccent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                    Image1CardActionHeader(
+                        isPlaying = isPlaying,
+                        isCopied = isCopied,
+                        onPlayPause = onSpeak,
+                        onShare = { onShare?.invoke() ?: onCopy() },
+                        onCopy = onCopy,
+                        trailingBadgeText = if (isDone) "تم الإكمال ✓" else DigitFormatter.format("التكرار: ${dhikr.targetCount}", digitType)
+                    )
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                        color = Color.White.copy(alpha = 0.04f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = DigitFormatter.format(dhikr.textAr, digitType),
-                            fontSize = 17.5.sp,
+                            fontFamily = fontFamily,
+                            fontSize = (18 + fontSizeDelta).coerceIn(13, 30).sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            lineHeight = 31.sp,
+                            color = Color.White,
+                            lineHeight = (31 + fontSizeDelta).coerceIn(22, 46).sp,
                             textAlign = TextAlign.End,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
@@ -506,7 +384,7 @@ internal fun AthkarDhikrCard(
                     if (dhikr.benefitAr.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            color = Color.White.copy(alpha = 0.05f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -515,9 +393,10 @@ internal fun AthkarDhikrCard(
                                     else dhikr.benefitAr,
                                     digitType
                                 ),
-                                fontSize = 11.5.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = fontFamily,
+                                fontSize = (12 + (fontSizeDelta / 2)).coerceIn(11, 20).sp,
+                                lineHeight = (19 + (fontSizeDelta / 2)).coerceIn(17, 30).sp,
+                                color = Color.White.copy(alpha = 0.78f),
                                 textAlign = TextAlign.End,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
@@ -573,15 +452,27 @@ internal fun AthkarDhikrCard(
                             )
                         }
 
-                        Text(
-                            text = DigitFormatter.format(
-                                "المتبقي: ${dhikr.targetCount - currentCount} • المنجز: $currentCount",
-                                digitType
-                            ),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDone) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (currentCount > 0) {
+                                IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Filled.RotateLeft,
+                                        contentDescription = "تصفير",
+                                        tint = Color.White.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = DigitFormatter.format(
+                                    "المتبقي: ${dhikr.targetCount - currentCount} • المنجز: $currentCount",
+                                    digitType
+                                ),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDone) EmeraldLight else Color.White.copy(alpha = 0.72f)
+                            )
+                        }
                     }
                 }
 
