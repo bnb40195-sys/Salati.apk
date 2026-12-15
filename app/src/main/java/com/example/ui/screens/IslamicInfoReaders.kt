@@ -26,14 +26,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.AsmaulHusnaEntry
 import com.example.data.local.RuqyahEntry
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.toAsmaReaderItems
 import com.example.data.models.toRuqyahReaderItems
 import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
-import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.ArticleDetailSection
+import com.example.ui.components.FullScreenArticleModalReader
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -56,17 +59,50 @@ fun AsmaulHusnaDetailReaderView(
 ) {
     val queueItems = remember(allEntries) { allEntries.toAsmaReaderItems() }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${entry.orderNumber}. ${entry.nameAr}\nالمعنى: ${entry.meaningAr}\n\n${entry.explanationAr}\n\nالدليل: ${entry.evidenceAr}\n\nثمرة الدعاء به:\n${entry.invocationBenefitAr}"
+
+        FullScreenArticleModalReader(
+            titleAr = entry.nameAr,
+            subtitleAr = DigitFormatter.format("${entry.meaningAr} • الاسم ${entry.orderNumber} من $totalCount", digitType),
+            badgeAr = "أسماء الله الحسنى",
+            bodyAr = entry.explanationAr,
+            sections = listOfNotNull(
+                entry.evidenceAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الدليل من القرآن والسنة", it, highlightAccent = true)
+                },
+                entry.invocationBenefitAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("ثمرة الإيمان والدعاء بهذا الاسم", it, highlightAccent = false)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPrevious,
+            onNext = onNext,
+            previousLabel = "الاسم السابق",
+            nextLabel = "الاسم التالي",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "asma_${entry.id}"
         )
         return
     }
@@ -282,17 +318,47 @@ fun RuqyahDetailReaderView(
 ) {
     val queueItems = remember(allEntries) { allEntries.toRuqyahReaderItems() }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${entry.titleAr}\n\n${entry.textAr}\n\nالفائدة والمصدر:\n${entry.explanationAndBenefitAr} (${entry.sourceAr})"
+
+        FullScreenArticleModalReader(
+            titleAr = entry.titleAr,
+            subtitleAr = DigitFormatter.format("${entry.categoryAr} • التكرار: ×${entry.repeatCount}", digitType),
+            badgeAr = entry.sourceAr,
+            bodyAr = entry.textAr,
+            sections = listOfNotNull(
+                entry.explanationAndBenefitAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الفضل والفائدة والتوجيه", it, highlightAccent = true)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPrevious,
+            onNext = onNext,
+            previousLabel = "السابق",
+            nextLabel = "التالي",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "ruqyah_${entry.id}"
         )
         return
     }

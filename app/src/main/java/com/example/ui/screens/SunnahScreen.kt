@@ -43,7 +43,7 @@ import com.example.data.services.BackgroundReaderUiState
 import com.example.ui.components.FontSelectorBottomSheet
 import com.example.ui.components.Image1CardActionHeader
 import com.example.ui.components.Image1CardSurface
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.components.VoiceSelectorBottomSheet
 import com.example.ui.theme.EmeraldLight
@@ -137,29 +137,6 @@ fun SunnahScreen(
 
     val hadithReaderQueue = remember(filteredHadiths) {
         filteredHadiths.toHadithReaderItems()
-    }
-
-    if (directReaderStartIndex != null && appPreferences != null && readerController != null && hadithReaderQueue.isNotEmpty()) {
-        UnifiedContentReaderScreen(
-            items = hadithReaderQueue,
-            initialIndex = directReaderStartIndex!!.coerceIn(0, hadithReaderQueue.lastIndex),
-            appPreferences = appPreferences,
-            readerController = readerController,
-            onBack = { directReaderStartIndex = null },
-            modifier = modifier
-        )
-        return
-    }
-
-    val launchFullscreenAt: (Int) -> Unit = { idx ->
-        if (appPreferences != null && readerController != null && hadithReaderQueue.isNotEmpty()) {
-            onStopSpeaking()
-            currentlyPlayingHadithId = null
-            val safeIdx = idx.coerceIn(0, hadithReaderQueue.lastIndex)
-            appPreferences.setReaderImmersiveMode(true)
-            readerController.openQueue(hadithReaderQueue, safeIdx, autoPlay = true)
-            directReaderStartIndex = safeIdx
-        }
     }
 
     val increaseFont: () -> Unit = {
@@ -328,14 +305,10 @@ fun SunnahScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = effectiveFontId,
+                ReaderZoomBar(
                     fontSizeDelta = effectiveFontDelta,
-                    activeVoiceNameAr = activeVoice.shortChipNameAr,
-                    onOpenFontSheet = { showFontSheet = true },
                     onIncreaseFont = increaseFont,
-                    onDecreaseFont = decreaseFont,
-                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
+                    onDecreaseFont = decreaseFont
                 )
             }
         }
@@ -671,25 +644,6 @@ fun SunnahScreen(
                             }
                         }
 
-                        if (appPreferences != null && readerController != null) {
-                            OutlinedButton(
-                                onClick = { launchFullscreenAt(idx) },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.05f),
-                                    contentColor = Color.White
-                                ),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .testTag("hadith_reader_btn_${hadith.id}")
-                            ) {
-                                Icon(Icons.Filled.OpenInFull, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("عرض الحديث في المشغل بالخلفيات", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
                     }
                 }
             }

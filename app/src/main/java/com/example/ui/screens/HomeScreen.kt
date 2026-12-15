@@ -101,6 +101,8 @@ fun HomeScreen(
     isAdhanReminderPlaying: Boolean = false,
     isAthkarAlertPlaying: Boolean = false,
     onStopAdhanReminder: () -> Unit = {},
+    homeHeroBannerType: String = "kaaba",
+    homeHeroCustomPath: String = "",
     modifier: Modifier = Modifier
 ) {
     var selectedCustomSection by remember { mutableStateOf<AppSectionModel?>(null) }
@@ -174,13 +176,38 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .height(240.dp)
             ) {
-                // Background Holy Kaaba Artwork
-                Image(
-                    painter = painterResource(id = R.drawable.img_kaaba_banner),
-                    contentDescription = "الكعبة المشرفة",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                // Background Hero Artwork (Kaaba / Al-Nabawi / Al-Aqsa / Custom Phone Image)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val customFile = remember(homeHeroCustomPath) {
+                    homeHeroCustomPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                }
+                if (homeHeroBannerType == "custom_file" && customFile != null && customFile.exists()) {
+                    coil.compose.AsyncImage(
+                        model = coil.request.ImageRequest.Builder(context)
+                            .data(customFile)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = "صورة الواجهة الرئيسية المخصصة",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("home_hero_custom_image"),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    val (heroDrawableId, heroDesc) = when (homeHeroBannerType) {
+                        "nabawi" -> R.drawable.img_nabawi_banner to "المسجد النبوي الشريف"
+                        "aqsa" -> R.drawable.img_aqsa_banner to "المسجد الأقصى الشريف"
+                        else -> R.drawable.img_kaaba_banner to "الكعبة المشرفة"
+                    }
+                    Image(
+                        painter = painterResource(id = heroDrawableId),
+                        contentDescription = heroDesc,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("home_hero_preset_image"),
+                        contentScale = ContentScale.Crop
+                    )
+                }
 
                 // Dark gradient overlay for perfect readability
                 Box(
@@ -346,7 +373,7 @@ fun HomeScreen(
                     // Bottom of hero: Dates & greeting
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = formattedHijriDate,
+                            text = "اليوم $formattedHijriDate",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = GoldAccentLight
@@ -476,71 +503,6 @@ fun HomeScreen(
                             color = GoldAccent,
                             letterSpacing = 2.sp
                         )
-                    }
-                }
-            }
-        }
-
-        if (isAdhanReminderPlaying || isAthkarAlertPlaying) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .testTag("home_adhan_reminder_playing_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-                    ),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
-                                contentDescription = "تنبيه صوتي نشط",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Column {
-                                Text(
-                                    text = if (isAthkarAlertPlaying && !isAdhanReminderPlaying) "إشعار الأذكار الصوتي يعمل الآن"
-                                    else "تذكير الأذان يعمل الآن",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "اضغط إيقاف لإنهاء الصوت فوراً",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = onStopAdhanReminder,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("home_stop_adhan_reminder_button")
-                        ) {
-                            Icon(Icons.Filled.Stop, contentDescription = "إيقاف", modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("إيقاف", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
             }

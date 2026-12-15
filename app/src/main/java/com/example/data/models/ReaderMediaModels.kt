@@ -39,98 +39,99 @@ data class ReaderVoiceProfile(
 
 object ReaderVoicesCatalog {
     const val DEFAULT_VOICE_ID = "mishary_alafasy"
+    const val DEFAULT_NON_QURAN_VOICE_ID = "offline_robot"
 
     val voices: List<ReaderVoiceProfile> = listOf(
         ReaderVoiceProfile(
             id = "mishary_alafasy",
             nameAr = "الشيخ مشاري راشد العفاسي",
             shortChipNameAr = "مشاري العفاسي",
-            subtitleAr = "أذكار ورقية مع تلاوة حية للآيات",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "تلاوة القرآن الكريم بصوت الشيخ مشاري العفاسي",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.95f,
             ttsRateMultiplier = 0.88f,
             everyAyahFolder = "Alafasy_128kbps",
             preferDistinctSystemVoiceIndex = 1,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "yasser_dosari",
             nameAr = "الشيخ ياسر الدوسري",
             shortChipNameAr = "ياسر الدوسري",
-            subtitleAr = "نبرة خاشعة عميقة وتلاوة متميزة",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "نبرة خاشعة عميقة وتلاوة متميزة (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.85f,
             ttsRateMultiplier = 0.84f,
             everyAyahFolder = "Yasser_Ad-Dussary_128kbps",
             preferDistinctSystemVoiceIndex = 2,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "maher_muaiqly",
             nameAr = "الشيخ ماهر المعيقلي",
             shortChipNameAr = "ماهر المعيقلي",
-            subtitleAr = "أداء ندي مطمئن من الحرم المكي",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "أداء ندي مطمئن من الحرم المكي (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.93f,
             ttsRateMultiplier = 0.87f,
             everyAyahFolder = "MaherAlMuaiqly128kbps",
             preferDistinctSystemVoiceIndex = 3,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "saad_ghamdi",
             nameAr = "الشيخ سعد الغامدي",
             shortChipNameAr = "سعد الغامدي",
-            subtitleAr = "إلقاء متأنٍ واضح المخارج",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "إلقاء متأنٍ واضح المخارج (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.92f,
             ttsRateMultiplier = 0.86f,
             everyAyahFolder = "Saad_Al-Ghamdi_128kbps",
             preferDistinctSystemVoiceIndex = 4,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "minshawi",
             nameAr = "الشيخ محمد صديق المنشاوي",
             shortChipNameAr = "المنشاوي",
-            subtitleAr = "مدرسة الخشوع والأصالة القرآنية",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "مدرسة الخشوع والأصالة القرآنية (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.88f,
             ttsRateMultiplier = 0.80f,
             everyAyahFolder = "Minshawy_Murattal_128kbps",
             preferDistinctSystemVoiceIndex = 0,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "nasser_qatami",
             nameAr = "الشيخ ناصر القطامي",
             shortChipNameAr = "ناصر القطامي",
-            subtitleAr = "قراءة مؤثرة للرقية والأدعية والآيات",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "تلاوة مؤثرة للقرآن الكريم (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.91f,
             ttsRateMultiplier = 0.85f,
             everyAyahFolder = "Nasser_Alqatami_128kbps",
             preferDistinctSystemVoiceIndex = 1,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "fares_abbad",
             nameAr = "الشيخ فارس عباد",
             shortChipNameAr = "فارس عباد",
-            subtitleAr = "أذكار وتحصين بنبرة قوية متزنة",
-            categoryAr = "أصوات القراء",
+            subtitleAr = "تلاوة مرتلة واضحة للقرآن الكريم (القرآن فقط)",
+            categoryAr = "أصوات قراء القرآن الكريم فقط",
             ttsPitch = 0.87f,
             ttsRateMultiplier = 0.85f,
             everyAyahFolder = "Fares_Abbad_64kbps",
             preferDistinctSystemVoiceIndex = 2,
             supportsQuran = true,
-            supportsNonQuranContent = true
+            supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
             id = "hudhaify_quran",
@@ -328,78 +329,13 @@ object ReaderVoicesCatalog {
             supportsNonQuranContent = false
         ),
         ReaderVoiceProfile(
-            id = "ibrahim_jibreen",
-            nameAr = "الشيخ إبراهيم الجبرين",
-            shortChipNameAr = "إبراهيم الجبرين",
-            subtitleAr = "نبرة هادئة واضحة للسيرة النبوية والأحاديث",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.96f,
-            ttsRateMultiplier = 0.86f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 0,
-            supportsQuran = false,
-            supportsNonQuranContent = true
-        ),
-        ReaderVoiceProfile(
-            id = "omar_alarabi",
-            nameAr = "القارئ عمر هشام العربي",
-            shortChipNameAr = "عمر العربي",
-            subtitleAr = "إلقاء دافئ متزن لقصص الأنبياء والتائبين",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.89f,
-            ttsRateMultiplier = 0.85f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 1,
-            supportsQuran = false,
-            supportsNonQuranContent = true
-        ),
-        ReaderVoiceProfile(
-            id = "salah_budair",
-            nameAr = "الشيخ صلاح البدير",
-            shortChipNameAr = "صلاح البدير",
-            subtitleAr = "أسلوب مهيب مترابط لأركان الإسلام والصلوات",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.86f,
-            ttsRateMultiplier = 0.83f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 2,
-            supportsQuran = false,
-            supportsNonQuranContent = true
-        ),
-        ReaderVoiceProfile(
-            id = "saud_shuraim_narration",
-            nameAr = "الشيخ سعود الشريم",
-            shortChipNameAr = "سعود الشريم",
-            subtitleAr = "سرد رصين لقصص القرآن والغزوات والسنة",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.93f,
-            ttsRateMultiplier = 0.90f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 3,
-            supportsQuran = false,
-            supportsNonQuranContent = true
-        ),
-        ReaderVoiceProfile(
-            id = "ahmed_alajmi_narration",
-            nameAr = "الشيخ أحمد بن علي العجمي",
-            shortChipNameAr = "أحمد العجمي",
-            subtitleAr = "صوت خاشع واضح لقراءة السنة النبوية والغزوات والقصص",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.94f,
-            ttsRateMultiplier = 0.87f,
-            everyAyahFolder = null,
-            preferDistinctSystemVoiceIndex = 4,
-            supportsQuran = false,
-            supportsNonQuranContent = true
-        ),
-        ReaderVoiceProfile(
-            id = "muhammad_ayyub_narration",
-            nameAr = "الشيخ محمد أيوب",
-            shortChipNameAr = "محمد أيوب",
-            subtitleAr = "أداء مدني متزن لقراءة المعلومات الإسلامية والقصص",
-            categoryAr = "أصوات المعلومات والسنة والقصص",
-            ttsPitch = 0.90f,
-            ttsRateMultiplier = 0.84f,
+            id = DEFAULT_NON_QURAN_VOICE_ID,
+            nameAr = "روبوت (بدون نت)",
+            shortChipNameAr = "روبوت",
+            subtitleAr = "القراءة الصوتية الآلية للهاتف لـ المعلومات والسنة والقصص والأذكار بدون نت",
+            categoryAr = "الصوت الآلي بدون نت",
+            ttsPitch = 1.0f,
+            ttsRateMultiplier = 1.0f,
             everyAyahFolder = null,
             preferDistinctSystemVoiceIndex = 0,
             supportsQuran = false,
@@ -427,10 +363,10 @@ object ReaderVoicesCatalog {
     ): ReaderVoiceProfile {
         val selected = getVoiceById(voiceId)
         val isQuran = item?.surahNumber != null
-        return if (isQuran && !selected.supportsQuran) {
-            getVoiceById(DEFAULT_VOICE_ID)
-        } else {
-            selected
+        return when {
+            isQuran && !selected.supportsQuran -> getVoiceById(DEFAULT_VOICE_ID)
+            !isQuran -> getVoiceById(DEFAULT_NON_QURAN_VOICE_ID)
+            else -> selected
         }
     }
 }

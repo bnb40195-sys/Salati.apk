@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,8 +73,11 @@ fun HajjUmrahScreen(
     onStopSpeaking: () -> Unit,
     onBack: () -> Unit,
     showHeader: Boolean = true,
+    fontFamily: FontFamily = FontFamily.Default,
+    fontSizeDelta: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    fun scaledSp(base: Int) = (base + fontSizeDelta).coerceIn(10, 34).sp
     var currentView by remember { mutableStateOf(HajjHubView.HUB) }
     var activeStep by remember { mutableStateOf<HajjUmrahStep?>(null) }
 
@@ -253,7 +257,8 @@ fun HajjUmrahScreen(
                                             Text(
                                                 text = "﴿وَأَتِمُّوا الْحَجَّ وَالْعُمْرَةَ لِلَّهِ﴾",
                                                 color = Color.White,
-                                                fontSize = 16.sp,
+                                                fontSize = scaledSp(16),
+                                                fontFamily = fontFamily,
                                                 fontWeight = FontWeight.ExtraBold
                                             )
                                         }
@@ -899,7 +904,8 @@ fun HajjUmrahScreen(
                         Text(
                             text = DigitFormatter.format(step.titleAr, digitType),
                             color = MaterialTheme.colorScheme.onBackground,
-                            fontSize = 22.sp,
+                            fontSize = scaledSp(22),
+                            fontFamily = fontFamily,
                             fontWeight = FontWeight.Bold
                         )
                         if (!step.sectionHeader.isNullOrBlank()) {
@@ -916,8 +922,9 @@ fun HajjUmrahScreen(
                         Text(
                             text = DigitFormatter.format(step.descriptionAr, digitType),
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 16.sp,
-                            lineHeight = 27.sp
+                            fontSize = scaledSp(16),
+                            fontFamily = fontFamily,
+                            lineHeight = ((16 + fontSizeDelta).coerceIn(10, 34) + 11).sp
                         )
 
                         Card(
@@ -930,8 +937,9 @@ fun HajjUmrahScreen(
                                 Text(
                                     text = step.duaAr,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 17.sp,
-                                    lineHeight = 28.sp
+                                    fontSize = scaledSp(17),
+                                    fontFamily = fontFamily,
+                                    lineHeight = ((17 + fontSizeDelta).coerceIn(10, 34) + 11).sp
                                 )
                                 Button(
                                     onClick = { onSpeakText(step.duaAr) },
@@ -1006,10 +1014,16 @@ fun HajjUmrahScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(dua.titleAr, color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(dua.titleAr, color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = scaledSp(15), fontFamily = fontFamily)
                                         Text(dua.categoryAr, color = greenAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    Text(dua.duaAr, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 27.sp)
+                                    Text(
+                                        text = dua.duaAr,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = scaledSp(16),
+                                        fontFamily = fontFamily,
+                                        lineHeight = ((16 + fontSizeDelta).coerceIn(10, 34) + 11).sp
+                                    )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,

@@ -134,7 +134,6 @@ class PrayerNotificationManager(private val context: Context) {
         countdownText: String,
         prePrayerCountdownText: String = "",
         temperatureText: String,
-        todayEventText: String = "",
         enabled: Boolean = true
     ) {
         if (!enabled) {
@@ -161,9 +160,6 @@ class PrayerNotificationManager(private val context: Context) {
                 bigTextBuilder.append("🔔 تنبيه الدعاء قبل الصلاة: $prePrayerCountdownText\n")
             }
             bigTextBuilder.append("☀️ درجة الحرارة الحالية: $temperatureText\n")
-            if (todayEventText.isNotEmpty()) {
-                bigTextBuilder.append("📜 حدث اليوم: $todayEventText\n")
-            }
             bigTextBuilder.append("«اللهم أعنا على ذكرك وشكرك وحسن عبادتك»")
 
             val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
@@ -195,8 +191,7 @@ class PrayerNotificationManager(private val context: Context) {
         subText: String = "مركز الإشعارات والتنبيهات",
         prayerCountdown: String = "",
         prePrayerCountdown: String = "",
-        temperatureText: String = "",
-        todayEventText: String = ""
+        temperatureText: String = ""
     ) {
         try {
             val intent = Intent(context, MainActivity::class.java).apply {
@@ -219,9 +214,6 @@ class PrayerNotificationManager(private val context: Context) {
             }
             if (temperatureText.isNotEmpty()) {
                 bigTextBuilder.append("☀️ درجة الحرارة: ").append(temperatureText).append("\n")
-            }
-            if (todayEventText.isNotEmpty()) {
-                bigTextBuilder.append("📜 حدث في مثل هذا اليوم: ").append(todayEventText).append("\n")
             }
             bigTextBuilder.append("«الصلاة عماد الدين، فحافظ عليها في وقتها»")
 

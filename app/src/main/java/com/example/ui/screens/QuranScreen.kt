@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppPreferences
 import com.example.data.local.QuranRiwayahsDataset
 import com.example.data.local.QuranTranslationsDataset
 import com.example.data.models.Ayah
@@ -41,9 +43,16 @@ import com.example.data.models.QuranRiwayah
 import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
+import com.example.data.services.OfflineAudioCacheManager
+import com.example.data.services.OfflineAudioState
 import com.example.data.services.PlaybackState
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.LocalOfflineAudioCacheManager
+import com.example.ui.components.LocalResolveQariSurahUrl
+import com.example.ui.components.OfflineAudioManagerSheet
+import com.example.ui.components.QuranFullRecitationPlayerDialog
+import com.example.ui.components.ReaderZoomBar
+import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -93,10 +102,15 @@ fun QuranScreen(
     isSpeakingText: Boolean = false,
     onBackToHub: (() -> Unit)? = null,
     initialReadingSurah: Surah? = null,
+    appPreferences: AppPreferences? = null,
+    onCycleAudioSpeed: () -> Unit = {},
+    onToggleAudioLoop: () -> Unit = {},
+    onSeekAudioTo: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var readingSurah by remember { mutableStateOf<Surah?>(initialReadingSurah) }
+    var fullPlayerSurah by remember { mutableStateOf<Surah?>(null) }
     var loadedAyahs by remember { mutableStateOf<List<Ayah>>(emptyList()) }
     var isLoadingAyahs by remember { mutableStateOf(false) }
 
@@ -113,7 +127,12 @@ fun QuranScreen(
     var showFontSheet by remember { mutableStateOf(false) }
     var showRiwayahSheet by remember { mutableStateOf(false) }
     var showKhatmDuaDialog by remember { mutableStateOf(false) }
+    var showOfflineSheet by remember { mutableStateOf(false) }
 
+    val offlineCacheManager = LocalOfflineAudioCacheManager.current
+    val resolveQariSurahUrl = LocalResolveQariSurahUrl.current
+    val offlineState by (offlineCacheManager?.state?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(OfflineAudioState()) })
     val listState = rememberLazyListState()
 
     val currentRiwayah = remember(selectedRiwayahId) {
@@ -201,43 +220,23 @@ fun QuranScreen(
                             )
                         }
 
-                        IconButton(
-                            onClick = {
-                                onUpdateQuranReaderMode(if (isCardsMode) "mushaf" else "cards")
-                            },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("quran_mode_toggle_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (isCardsMode) Icons.Filled.MenuBook else Icons.Filled.ViewAgenda,
-                                contentDescription = if (isCardsMode) "التبديل إلى المصحف المتصل" else "التبديل إلى عرض الآيات",
-                                tint = GoldAccent
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    onUpdateQuranReaderMode(if (isCardsMode) "mushaf" else "cards")
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quran_mode_toggle_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isCardsMode) Icons.Filled.MenuBook else Icons.Filled.ViewAgenda,
+                                    contentDescription = if (isCardsMode) "التبديل إلى المصحف المتصل" else "التبديل إلى عرض الآيات",
+                                    tint = GoldAccent
+                                )
+                            }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    ReaderFontAndZoomToolbar(
-                        selectedFontId = effectiveFontId,
-                        fontSizeDelta = currentFontSize - 22,
-                        fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
-                        onOpenFontSheet = { showFontSheet = true },
-                        onIncreaseFont = {
-                            if (currentFontSize < 40) {
-                                currentFontSize += 2
-                                onUpdateFontSize(currentFontSize)
-                            }
-                        },
-                        onDecreaseFont = {
-                            if (currentFontSize > 14) {
-                                currentFontSize -= 2
-                                onUpdateFontSize(currentFontSize)
-                            }
-                        },
-                        onOpenVoiceSheet = null
-                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -358,13 +357,20 @@ fun QuranScreen(
             }
         }
 
-        // Mini Audio Player bar
+        // Mini Audio Player bar (tappable to open Full Screen Quran Recitation Player)
         if (playbackState.isPlaying || playbackState.isBuffering) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clickable {
+                        fullPlayerSurah = surahs.find {
+                            it.number == playbackState.surahNumber ||
+                                playbackState.currentTitle.contains(it.nameAr)
+                        } ?: surahs.firstOrNull()
+                    }
+                    .testTag("quran_mini_player_bar"),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 tonalElevation = 8.dp,
@@ -400,7 +406,7 @@ fun QuranScreen(
                                 maxLines = 1
                             )
                             Text(
-                                text = "${playbackState.currentSubtitle} • ${currentRiwayah.nameAr}",
+                                text = "${playbackState.currentSubtitle} • اضغط للمشغل",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -409,6 +415,20 @@ fun QuranScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            fullPlayerSurah = surahs.find {
+                                it.number == playbackState.surahNumber ||
+                                    playbackState.currentTitle.contains(it.nameAr)
+                            } ?: surahs.firstOrNull()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInFull,
+                                contentDescription = "فتح المشغل الكامل",
+                                tint = EmeraldLight,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
                         IconButton(onClick = onTogglePlayPause) {
                             if (playbackState.isBuffering) {
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = GoldAccent)
@@ -652,6 +672,39 @@ fun QuranScreen(
                 onSelectFontId(fontId)
             },
             onDismiss = { showFontSheet = false }
+        )
+    }
+
+    if (showOfflineSheet && offlineCacheManager != null && resolveQariSurahUrl != null) {
+        OfflineAudioManagerSheet(
+            cacheManager = offlineCacheManager,
+            qaris = availableQarisForRiwayah,
+            selectedQari = selectedQari,
+            digitType = digitType,
+            urlProvider = resolveQariSurahUrl,
+            onDismiss = { showOfflineSheet = false }
+        )
+    }
+
+    val targetFullPlayerSurah = fullPlayerSurah
+    if (targetFullPlayerSurah != null) {
+        QuranFullRecitationPlayerDialog(
+            initialSurah = targetFullPlayerSurah,
+            allSurahs = surahs,
+            availableQaris = availableQarisForRiwayah,
+            selectedQari = selectedQari,
+            currentRiwayahName = currentRiwayah.nameAr,
+            playbackState = playbackState,
+            digitType = digitType,
+            appPreferences = appPreferences,
+            onLoadAyahs = onLoadAyahs,
+            onSelectQari = onSelectQari,
+            onPlaySurah = onPlaySurah,
+            onTogglePlayPause = onTogglePlayPause,
+            onCycleSpeed = onCycleAudioSpeed,
+            onToggleLoop = onToggleAudioLoop,
+            onSeekTo = onSeekAudioTo,
+            onDismiss = { fullPlayerSurah = null }
         )
     }
 }

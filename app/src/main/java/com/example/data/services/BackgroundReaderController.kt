@@ -319,22 +319,13 @@ class BackgroundReaderController(
         _state.update { it.copy(isPlaying = true, isPaused = false) }
         syncNotification()
 
-        val allowQuranAyahStream = item.surahNumber != null ||
-            (st.domain == ReaderContentDomain.ATHKAR || st.domain == ReaderContentDomain.DUAS)
-        val mapping = if (!allowQuranAyahStream) {
-            null
-        } else if (item.surahNumber != null && item.ayahNumbers.isNotEmpty()) {
+        val mapping = if (item.surahNumber != null && item.ayahNumbers.isNotEmpty()) {
             item.surahNumber to item.ayahNumbers
         } else {
-            ArabicReaderFormatter.detectQuranicAyahMapping("${item.titleAr} ${item.citationAr} ${item.textAr}")
+            null
         }
 
-        val voice = if (mapping != null) {
-            val selected = ReaderVoicesCatalog.getVoiceById(st.selectedVoiceId)
-            if (selected.supportsQuran) selected else ReaderVoicesCatalog.getVoiceById(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
-        } else {
-            ReaderVoicesCatalog.getVoiceById(st.selectedVoiceId)
-        }
+        val voice = ReaderVoicesCatalog.resolveEffectiveVoiceForItem(st.selectedVoiceId, item)
 
         if (st.currentSegmentIndex == 0 && mapping != null) {
             if (voice.everyAyahFolder != null) {

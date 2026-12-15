@@ -30,6 +30,21 @@ import java.util.Locale
 
 open class PrayerAppWidgetProvider(private val slot: Int = 1) : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        updateAllWidgets(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateAppWidgetForSlot(context, appWidgetManager, appWidgetId, slot)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
             updateAppWidgetForSlot(context, appWidgetManager, appWidgetId, slot)
@@ -38,7 +53,10 @@ open class PrayerAppWidgetProvider(private val slot: Int = 1) : AppWidgetProvide
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_UPDATE_WIDGET || intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+        if (intent.action == ACTION_UPDATE_WIDGET ||
+            intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
+            intent.action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED
+        ) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val thisWidget = ComponentName(context, this::class.java)
             val allWidgetIds = appWidgetManager.getAppWidgetIds(thisWidget)
@@ -190,7 +208,13 @@ open class PrayerAppWidgetProvider(private val slot: Int = 1) : AppWidgetProvide
             }
             val gregorianFormatter = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
 
-            val hijriDate = PrayerTimeCalculator.getHijriDate(Date())
+            val hijriDate = PrayerTimeCalculator.getHijriDateForCity(
+                date = Date(),
+                city = appPrefs.selectedCity.value,
+                method = methodEnum,
+                hijriCalendarType = appPrefs.hijriCalendarType.value,
+                adjustmentDays = appPrefs.hijriAdjustmentDays.value
+            )
             val gregorianDateStr = gregorianFormatter.format(Date(now))
 
             val views = RemoteViews(context.packageName, R.layout.widget_prayer_times)

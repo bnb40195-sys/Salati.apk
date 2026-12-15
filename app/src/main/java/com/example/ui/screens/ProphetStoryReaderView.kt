@@ -27,13 +27,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.ProphetMiraclesData
 import com.example.data.models.ProphetStory
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.toProphetReaderItems
 import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
-import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.ArticleDetailSection
+import com.example.ui.components.FullScreenArticleModalReader
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -56,17 +59,72 @@ fun ProphetStoryReaderView(
 ) {
     val queueItems = remember(allProphets) { allProphets.toProphetReaderItems() }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = prophetIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val richMiracleEntry = remember(prophet.id) {
+            ProphetMiraclesData.getMiraclesForProphet(prophet.id)
+        }
+        val miracleLines = remember(prophet.id, prophet.miraclesAr, richMiracleEntry) {
+            richMiracleEntry?.miraclesList
+                ?: prophet.miraclesAr.split("،", "\n").map { it.trim() }.filter { it.isNotBlank() }
+        }
+        val miraclesFormatted = remember(miracleLines, richMiracleEntry) {
+            buildString {
+                miracleLines.forEachIndexed { i, line ->
+                    append("${i + 1}. $line")
+                    if (i < miracleLines.lastIndex) append("\n")
+                }
+                if (richMiracleEntry != null && richMiracleEntry.quranEvidenceAr.isNotBlank()) {
+                    if (isNotEmpty()) append("\n\n")
+                    append("الشاهد القرآني: ${richMiracleEntry.quranEvidenceAr}")
+                }
+            }
+        }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${prophet.nameAr} (${prophet.titleAr})\n\n${prophet.fullStoryAr}\n\nالمعجزات:\n$miraclesFormatted\n\nالدروس: ${prophet.keyLessons}"
+
+        FullScreenArticleModalReader(
+            titleAr = prophet.nameAr,
+            subtitleAr = DigitFormatter.format("${prophet.titleAr} • نبي ${prophetIndex + 1} من $totalCount", digitType),
+            badgeAr = if (miracleLines.isNotEmpty()) "${miracleLines.size} معجزات" else "قصص الأنبياء",
+            bodyAr = prophet.fullStoryAr,
+            sections = listOfNotNull(
+                miraclesFormatted.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("المعجزات المؤيدة من الله", it, highlightAccent = true)
+                },
+                prophet.keyLessons.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الدروس والعبر المستفادة", it, highlightAccent = false)
+                },
+                prophet.versesMentioned.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الآيات والسور", it, highlightAccent = false)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPreviousProphet,
+            onNext = onNextProphet,
+            previousLabel = "النبي السابق",
+            nextLabel = "النبي التالي",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "prophet_${prophet.id}"
         )
         return
     }

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -409,13 +410,32 @@ fun WidgetsPreviewScreen(
         item {
             Button(
                 onClick = {
+                    saveAndBroadcast(config, showToast = false)
+                    PrayerAppWidgetProvider.updateAllWidgets(context)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
                         val providerCls = PrayerAppWidgetProvider.providerClassForSlot(activeSlot)
                         val provider = ComponentName(context, providerCls)
-                        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                            saveAndBroadcast(config, showToast = true)
-                            appWidgetManager.requestPinAppWidget(provider, null, null)
+                        if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
+                            val callbackIntent = Intent(context, providerCls).apply {
+                                action = PrayerAppWidgetProvider.ACTION_UPDATE_WIDGET
+                            }
+                            val callbackPending = android.app.PendingIntent.getBroadcast(
+                                context,
+                                2000 + activeSlot,
+                                callbackIntent,
+                                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                            )
+                            val requested = appWidgetManager.requestPinAppWidget(provider, null, callbackPending)
+                            if (requested) {
+                                Toast.makeText(
+                                    context,
+                                    "تم إرسال طلب إضافة (ويدجت ديني $activeSlot) إلى الشاشة الرئيسية",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                showPinInstructionsDialog = true
+                            }
                         } else {
                             showPinInstructionsDialog = true
                         }
@@ -427,6 +447,7 @@ fun WidgetsPreviewScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("pin_widget_to_home_button")
             ) {
                 Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = Color.Black)

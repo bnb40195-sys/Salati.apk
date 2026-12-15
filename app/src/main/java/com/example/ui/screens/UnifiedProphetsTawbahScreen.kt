@@ -49,7 +49,7 @@ import com.example.data.services.BackgroundReaderController
 import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.components.ScreenshotListPillRow
 import com.example.ui.components.ScreenshotRowAccentBlue
 import com.example.ui.components.UnifiedContentReaderScreen
@@ -122,20 +122,6 @@ fun UnifiedProphetsTawbahScreen(
                 textAr = ""
             )
         )
-    }
-
-    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
-        val (queue, startIdx) = directPlayerQueue!!
-        UnifiedContentReaderScreen(
-            items = queue,
-            initialIndex = startIdx.coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
-            digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
-            onBack = { directPlayerQueue = null },
-            modifier = modifier
-        )
-        return
     }
 
     BackHandler {
@@ -284,16 +270,7 @@ fun UnifiedProphetsTawbahScreen(
         }
     }
 
-    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { queue, idx ->
-        if (queue.isNotEmpty() && appPreferences != null && readerController != null) {
-            onStopSpeaking()
-            fallbackPlayingItemId = null
-            val safeIdx = idx.coerceIn(0, queue.lastIndex)
-            appPreferences.setReaderImmersiveMode(true)
-            readerController.openQueue(queue, safeIdx, autoPlay = true)
-            directPlayerQueue = queue to safeIdx
-        }
-    }
+    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { _, _ -> }
 
     val playPauseQueueItem: (List<ReaderPlayableItem>, Int, String) -> Unit = { queue, idx, fallbackSpeech ->
         val item = queue.getOrNull(idx)
@@ -527,18 +504,6 @@ fun UnifiedProphetsTawbahScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = effectiveFontId,
-                    fontSizeDelta = effectiveFontDelta,
-                    activeVoiceNameAr = activeVoice.shortChipNameAr,
-                    onOpenFontSheet = { showFontSheet = true },
-                    onIncreaseFont = increaseFont,
-                    onDecreaseFont = decreaseFont,
-                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
-                )
             }
         }
 
@@ -564,7 +529,7 @@ fun UnifiedProphetsTawbahScreen(
                     activeVoiceNameAr = activeVoice.shortChipNameAr,
                     activeBackgroundId = effectiveBgId,
                     activePlayingItemId = activePlayingId,
-                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    showFullscreenBanner = false,
                     onToggleImage3And4 = toggleImage3And4,
                     onLaunchFullscreenQueue = launchFullscreenQueue,
                     onPlayPauseItem = playPauseQueueItem,
@@ -593,7 +558,7 @@ fun UnifiedProphetsTawbahScreen(
                     activeVoiceNameAr = activeVoice.shortChipNameAr,
                     activeBackgroundId = effectiveBgId,
                     activePlayingItemId = activePlayingId,
-                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    showFullscreenBanner = false,
                     onToggleImage3And4 = toggleImage3And4,
                     onLaunchFullscreenQueue = launchFullscreenQueue,
                     onPlayPauseItem = playPauseQueueItem,
@@ -625,7 +590,7 @@ fun UnifiedProphetsTawbahScreen(
                     activeVoiceNameAr = activeVoice.shortChipNameAr,
                     activeBackgroundId = effectiveBgId,
                     activePlayingItemId = activePlayingId,
-                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    showFullscreenBanner = false,
                     onToggleImage3And4 = toggleImage3And4,
                     onLaunchFullscreenQueue = launchFullscreenQueue,
                     onPlayPauseItem = playPauseQueueItem,
@@ -657,7 +622,7 @@ fun UnifiedProphetsTawbahScreen(
                     activeVoiceNameAr = activeVoice.shortChipNameAr,
                     activeBackgroundId = effectiveBgId,
                     activePlayingItemId = activePlayingId,
-                    showFullscreenBanner = appPreferences != null && readerController != null,
+                    showFullscreenBanner = false,
                     onToggleImage3And4 = toggleImage3And4,
                     onLaunchFullscreenQueue = launchFullscreenQueue,
                     onPlayPauseItem = playPauseQueueItem,

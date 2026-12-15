@@ -66,6 +66,8 @@ fun MainTabDispatcher(
             val weatherOnlineEnabled by appPreferences.weatherOnlineEnabled.collectAsStateWithLifecycle()
             val isAdhanReminderPlaying by smartVoiceManager.isAdhanReminderPlaying.collectAsStateWithLifecycle()
             val isAthkarAlertPlaying by smartVoiceManager.isAthkarAlertPlaying.collectAsStateWithLifecycle()
+            val homeHeroBannerType by appPreferences.homeHeroBannerType.collectAsStateWithLifecycle()
+            val homeHeroCustomPath by appPreferences.homeHeroCustomPath.collectAsStateWithLifecycle()
             var postPrayerDismissed by remember { mutableStateOf(false) }
 
             val currentWallpaper = remember(bgTheme, wallpapersList) {
@@ -166,6 +168,8 @@ fun MainTabDispatcher(
                     managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
                     managers.prayerNotificationManager.cancelAthkarNotification(com.example.data.services.PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
                 },
+                homeHeroBannerType = homeHeroBannerType,
+                homeHeroCustomPath = homeHeroCustomPath,
                 modifier = modifier
             )
         }
@@ -335,9 +339,13 @@ fun MainTabDispatcher(
                     smartVoiceManager.playSalawatReminder(soundId, customUrl)
                 },
                 prayerOffsets = prayerOffsets,
-                onSetOffset = { type, off -> appPreferences.setPrayerOffset(type, off) },
+                onSetOffset = { type, off ->
+                    appPreferences.setPrayerOffset(type, off)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
                 onResetOffsets = {
                     PrayerType.values().forEach { appPreferences.setPrayerOffset(it, 0) }
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
                 onAddSound = { name, desc, url, cat ->
                     customContentManager.addCustomSound(name, desc, url, cat)
@@ -516,16 +524,25 @@ fun MainTabDispatcher(
                             audioPlayerManager.playAudio(
                                 url = localFile.absolutePath,
                                 title = "سورة ${surah.nameAr}",
-                                subtitle = "${qari.nameAr} • بدون نت ✓"
+                                subtitle = "${qari.nameAr} • بدون نت ✓",
+                                surahNumber = surah.number,
+                                qariId = qari.id,
+                                qari = qari
                             )
-                        } else if (!managers.weatherService.isNetworkAvailable()) {
-                            audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                         } else {
                             val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
+                            val fallbackUrls = com.example.data.local.QuranRiwayahsDataset.getFallbackSurahUrls(qari, surah.number)
+                            val everyAyahBase = com.example.data.local.QuranRiwayahsDataset.getEveryAyahBaseUrl(qari.id)
                             audioPlayerManager.playAudio(
                                 url = audioUrl,
                                 title = "سورة ${surah.nameAr}",
                                 subtitle = qari.nameAr,
+                                surahNumber = surah.number,
+                                qariId = qari.id,
+                                fallbackUrls = fallbackUrls,
+                                everyAyahBaseUrl = everyAyahBase,
+                                totalAyahs = surah.versesCount,
+                                qari = qari,
                                 onFallback = {
                                     audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                                 }
@@ -535,6 +552,9 @@ fun MainTabDispatcher(
                 },
                 onTogglePlayPause = { audioPlayerManager.togglePlayPause() },
                 onStopAudio = { audioPlayerManager.stopAudio() },
+                onCycleAudioSpeed = { audioPlayerManager.cycleSpeed() },
+                onToggleAudioLoop = { audioPlayerManager.toggleLoop() },
+                onSeekAudioTo = { audioPlayerManager.seekTo(it) },
                 onLoadAyahs = { num -> repository.getSurahAyahs(num) },
                 onSaveLastRead = { surah, ayah -> appPreferences.setLastRead(surah, ayah) },
                 bookmarkSurahNumber = bookmarkSurah,
@@ -647,6 +667,8 @@ fun MainTabDispatcher(
             val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
             val quranFontSize by appPreferences.quranFontSize.collectAsStateWithLifecycle()
             val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+            val homeHeroBannerType by appPreferences.homeHeroBannerType.collectAsStateWithLifecycle()
+            val homeHeroCustomPath by appPreferences.homeHeroCustomPath.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 selectedCity = selectedCity,
@@ -655,6 +677,10 @@ fun MainTabDispatcher(
                 onUpdateQuranFontSize = { appPreferences.setQuranFontSize(it) },
                 readerFontId = readerFontId,
                 onSelectReaderFontId = { appPreferences.setReaderFontFamily(it) },
+                homeHeroBannerType = homeHeroBannerType,
+                homeHeroCustomPath = homeHeroCustomPath,
+                onSelectHomeHeroBannerType = { appPreferences.setHomeHeroBannerType(it) },
+                onSetHomeHeroCustomPath = { appPreferences.setHomeHeroCustomPath(it) },
                 autoGpsLocation = autoGpsLocation,
                 onToggleAutoGpsLocation = { appPreferences.setAutoGpsLocation(it) },
                 calculationMethod = calcMethod,
@@ -681,9 +707,15 @@ fun MainTabDispatcher(
                 prophetStories = prophetStoriesList,
                 islamicQAs = islamicQAsList,
                 timeFormat = timeFormat,
-                onUpdateTimeFormat = { appPreferences.setTimeFormat(it) },
+                onUpdateTimeFormat = {
+                    appPreferences.setTimeFormat(it)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
                 digitType = digitType,
-                onUpdateDigitType = { appPreferences.setDigitType(it) },
+                onUpdateDigitType = {
+                    appPreferences.setDigitType(it)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
                 ongoingNotification = ongoingPrayerNotification,
                 onToggleOngoingNotification = { appPreferences.setOngoingPrayerNotification(it) },
                 onSendCenterNotification = triggerCenterNotification,
@@ -695,9 +727,18 @@ fun MainTabDispatcher(
                     appPreferences.setCity(city)
                     com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
-                onSelectCalculationMethod = { appPreferences.setCalculationMethod(it) },
-                onSelectJuristicMethod = { appPreferences.setJuristicMethod(it) },
-                onSetPrayerOffset = { type, off -> appPreferences.setPrayerOffset(type, off) },
+                onSelectCalculationMethod = {
+                    appPreferences.setCalculationMethod(it)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
+                onSelectJuristicMethod = {
+                    appPreferences.setJuristicMethod(it)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
+                onSetPrayerOffset = { type, off ->
+                    appPreferences.setPrayerOffset(type, off)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+                },
                 onRefreshWeather = {
                     scope.launch {
                         managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
@@ -713,9 +754,11 @@ fun MainTabDispatcher(
                 },
                 onUpdateHijriSettings = { type, adj, mode ->
                     appPreferences.setHijriSettings(type, adj, mode)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
                 onUpdateUtcSettings = { mode, hours ->
                     appPreferences.setUtcSettings(mode, hours)
+                    com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
                 },
                 onSelectBgTheme = { appPreferences.setAppBackgroundTheme(it) },
                 onOpenCreatorStudio = { if (isDeveloperUnlocked) onNavigateSubScreen(SubScreen.CREATOR_STUDIO) },

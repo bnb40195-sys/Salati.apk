@@ -21,9 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppPreferences
 import com.example.data.local.QuranTranslationsDataset
 import com.example.data.models.Ayah
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -34,8 +38,19 @@ fun QuranTranslationView(
     onSelectLang: (String) -> Unit,
     onLoadAyahs: suspend (Int) -> List<Ayah>,
     onBack: () -> Unit,
+    appPreferences: AppPreferences? = null,
     modifier: Modifier = Modifier
 ) {
+    var localFontDelta by remember { mutableIntStateOf(0) }
+    val prefFontId by (appPreferences?.readerFontFamily ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderFontsCatalog.DEFAULT_FONT_ID)
+    }).collectAsStateWithLifecycle()
+    val prefFontDelta by (appPreferences?.readerFontSizeDelta ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsStateWithLifecycle()
+    val effectiveFontDelta = if (appPreferences != null) prefFontDelta else localFontDelta
+    val readerFontFamily = remember(prefFontId) { ReaderFontsCatalog.resolveFontFamily(prefFontId) }
+
     var selectedSurah by remember {
         mutableStateOf(surahs.firstOrNull() ?: Surah(1, "الفاتحة", "Al-Fatihah", "The Opening", 7, "مكية", 1))
     }
@@ -204,6 +219,20 @@ fun QuranTranslationView(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ReaderZoomBar(
+                    fontSizeDelta = effectiveFontDelta,
+                    onIncreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(effectiveFontDelta + 2)
+                        else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+                    },
+                    onDecreaseFont = {
+                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(effectiveFontDelta - 2)
+                        else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+                    }
+                )
             }
         }
 
@@ -280,11 +309,12 @@ fun QuranTranslationView(
                             // Arabic Ayah
                             Text(
                                 text = ayah.textAr,
-                                fontSize = 18.sp,
+                                fontFamily = readerFontFamily,
+                                fontSize = (18 + effectiveFontDelta).coerceIn(13, 34).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Right,
-                                lineHeight = 30.sp,
+                                lineHeight = ((18 + effectiveFontDelta).coerceIn(13, 34) * 1.65f).sp,
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -295,9 +325,9 @@ fun QuranTranslationView(
                             // Translated text
                             Text(
                                 text = translationText,
-                                fontSize = 14.sp,
+                                fontSize = (14 + effectiveFontDelta).coerceIn(11, 28).sp,
                                 color = MaterialTheme.colorScheme.primary,
-                                lineHeight = 20.sp,
+                                lineHeight = ((14 + effectiveFontDelta).coerceIn(11, 28) * 1.55f).sp,
                                 textAlign = if (currentEdition.code == "ur") TextAlign.Right else TextAlign.Left,
                                 modifier = Modifier.fillMaxWidth()
                             )

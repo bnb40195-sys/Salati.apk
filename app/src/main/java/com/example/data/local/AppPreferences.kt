@@ -488,6 +488,14 @@ class AppPreferences(private val context: Context) {
     private val _adhanNotificationMode = MutableStateFlow(prefs.getString("adhan_notification_mode", "normal") ?: "normal")
     val adhanNotificationMode: StateFlow<String> = _adhanNotificationMode.asStateFlow()
 
+    // Adhan Window Visual Mode: "animated" (صورة متحركة), "video" (فيديو), "static" (صورة ثابتة)
+    private val _adhanWindowVisualMode = MutableStateFlow(prefs.getString("adhan_window_visual_mode", "animated") ?: "animated")
+    val adhanWindowVisualMode: StateFlow<String> = _adhanWindowVisualMode.asStateFlow()
+
+    // Adhan Window Scene: "minarets_sunset", "twilight_mosque", "kaaba_night", "emerald_lantern"
+    private val _adhanWindowScene = MutableStateFlow(prefs.getString("adhan_window_scene", "minarets_sunset") ?: "minarets_sunset")
+    val adhanWindowScene: StateFlow<String> = _adhanWindowScene.asStateFlow()
+
     // Quran Reader View Option: "cards" (Option 1) or "mushaf" (Option 2)
     private val _quranReaderMode = MutableStateFlow(prefs.getString("quran_reader_mode", "cards") ?: "cards")
     val quranReaderMode: StateFlow<String> = _quranReaderMode.asStateFlow()
@@ -1770,6 +1778,24 @@ class AppPreferences(private val context: Context) {
         _adhanNotificationMode.value = normalized
     }
 
+    fun setAdhanWindowVisualMode(mode: String) {
+        val normalized = when (mode) {
+            "video", "static", "animated" -> mode
+            else -> "animated"
+        }
+        prefs.edit().putString("adhan_window_visual_mode", normalized).apply()
+        _adhanWindowVisualMode.value = normalized
+    }
+
+    fun setAdhanWindowScene(scene: String) {
+        val normalized = when (scene) {
+            "twilight_mosque", "kaaba_night", "emerald_lantern", "minarets_sunset" -> scene
+            else -> "minarets_sunset"
+        }
+        prefs.edit().putString("adhan_window_scene", normalized).apply()
+        _adhanWindowScene.value = normalized
+    }
+
     fun setQuranReaderMode(mode: String) {
         val normalized = if (mode == "mushaf") "mushaf" else "cards"
         prefs.edit().putString("quran_reader_mode", normalized).apply()
@@ -2023,5 +2049,197 @@ class AppPreferences(private val context: Context) {
         val clamped = delta.coerceIn(-4, 12)
         prefs.edit().putInt("reader_font_size_delta", clamped).apply()
         _readerFontSizeDelta.value = clamped
+    }
+
+    // Home Screen Hero Banner Image Customization (الكعبة / المسجد النبوي / المسجد الأقصى / ملف مخصص)
+    private val _homeHeroBannerType = MutableStateFlow(
+        normalizeHeroBannerType(prefs.getString("home_hero_banner_type", "kaaba"))
+    )
+    val homeHeroBannerType: StateFlow<String> = _homeHeroBannerType.asStateFlow()
+
+    private val _homeHeroCustomPath = MutableStateFlow(
+        prefs.getString("home_hero_custom_path", "") ?: ""
+    )
+    val homeHeroCustomPath: StateFlow<String> = _homeHeroCustomPath.asStateFlow()
+
+    fun setHomeHeroBannerType(type: String) {
+        val cleaned = normalizeHeroBannerType(type)
+        prefs.edit().putString("home_hero_banner_type", cleaned).apply()
+        _homeHeroBannerType.value = cleaned
+    }
+
+    fun setHomeHeroCustomPath(filePath: String) {
+        val cleanedPath = filePath.trim()
+        if (cleanedPath.isBlank()) {
+            prefs.edit()
+                .putString("home_hero_custom_path", "")
+                .putString("home_hero_banner_type", "kaaba")
+                .apply()
+            _homeHeroCustomPath.value = ""
+            _homeHeroBannerType.value = "kaaba"
+        } else {
+            prefs.edit()
+                .putString("home_hero_custom_path", cleanedPath)
+                .putString("home_hero_banner_type", "custom_file")
+                .apply()
+            _homeHeroCustomPath.value = cleanedPath
+            _homeHeroBannerType.value = "custom_file"
+        }
+    }
+
+    private fun normalizeHeroBannerType(type: String?): String = when (type?.trim()?.lowercase()) {
+        "nabawi", "aqsa", "custom_file" -> type.trim().lowercase()
+        else -> "kaaba"
+    }
+
+    // Signs of the Hour Custom Photo/Video Media per Sign
+    private val _customSignsMedia = MutableStateFlow(loadCustomSignsMedia())
+    val customSignsMedia: StateFlow<Map<String, CustomSignMedia>> = _customSignsMedia.asStateFlow()
+
+    private fun loadCustomSignsMedia(): Map<String, CustomSignMedia> {
+        val raw = prefs.getString("custom_signs_media_json", null)
+        return CustomSignMediaSerializer.decodeMap(raw)
+    }
+
+    fun setCustomSignMedia(signId: String, filePath: String, isVideo: Boolean) {
+        if (signId.isBlank() || filePath.isBlank()) return
+        val current = _customSignsMedia.value.toMutableMap()
+        val previous = current[signId]
+        if (previous != null && previous.path != filePath) {
+            runCatching {
+                val oldFile = java.io.File(previous.path)
+                if (oldFile.exists() && oldFile.absolutePath.contains("signs_media")) {
+                    oldFile.delete()
+                }
+            }
+        }
+        current[signId] = CustomSignMedia(path = filePath, isVideo = isVideo)
+        val snapshot = current.toMap()
+        _customSignsMedia.value = snapshot
+        prefs.edit().putString("custom_signs_media_json", CustomSignMediaSerializer.encodeMap(snapshot)).apply()
+    }
+
+    fun clearCustomSignMedia(signId: String) {
+        val current = _customSignsMedia.value.toMutableMap()
+        val removed = current.remove(signId)
+        if (removed != null) {
+            runCatching {
+                val oldFile = java.io.File(removed.path)
+                if (oldFile.exists() && oldFile.absolutePath.contains("signs_media")) {
+                    oldFile.delete()
+                }
+            }
+        }
+        val snapshot = current.toMap()
+        _customSignsMedia.value = snapshot
+        prefs.edit().putString("custom_signs_media_json", CustomSignMediaSerializer.encodeMap(snapshot)).apply()
+    }
+
+    // Full-Screen Quran Player Background Preference (defaults to starry emerald lantern)
+    private val _quranPlayerBackgroundId = MutableStateFlow(
+        prefs.getString("quran_player_bg_id", "emerald_lantern")?.takeIf { it.isNotBlank() } ?: "emerald_lantern"
+    )
+    val quranPlayerBackgroundId: StateFlow<String> = _quranPlayerBackgroundId.asStateFlow()
+
+    private val _quranPlayerCustomBgPath = MutableStateFlow(
+        prefs.getString("quran_player_custom_bg_path", "") ?: ""
+    )
+    val quranPlayerCustomBgPath: StateFlow<String> = _quranPlayerCustomBgPath.asStateFlow()
+
+    fun setQuranPlayerBackgroundId(backgroundId: String) {
+        val cleaned = backgroundId.ifBlank { "emerald_lantern" }
+        prefs.edit().putString("quran_player_bg_id", cleaned).apply()
+        _quranPlayerBackgroundId.value = cleaned
+    }
+
+    fun setQuranPlayerCustomBgPath(filePath: String) {
+        val cleaned = filePath.trim()
+        if (cleaned.isBlank()) {
+            prefs.edit()
+                .putString("quran_player_custom_bg_path", "")
+                .putString("quran_player_bg_id", "emerald_lantern")
+                .apply()
+            _quranPlayerCustomBgPath.value = ""
+            _quranPlayerBackgroundId.value = "emerald_lantern"
+        } else {
+            prefs.edit()
+                .putString("quran_player_custom_bg_path", cleaned)
+                .putString("quran_player_bg_id", com.example.data.models.ReaderBackgroundsCatalog.CUSTOM_PHOTO_ID)
+                .apply()
+            _quranPlayerCustomBgPath.value = cleaned
+            _quranPlayerBackgroundId.value = com.example.data.models.ReaderBackgroundsCatalog.CUSTOM_PHOTO_ID
+        }
+    }
+}
+
+data class CustomSignMedia(
+    val path: String,
+    val isVideo: Boolean
+)
+
+object CustomSignMediaSerializer {
+    fun encodeMap(map: Map<String, CustomSignMedia>): String {
+        val entries = map.entries
+            .filter { (id, entry) -> id.isNotBlank() && entry.path.isNotBlank() }
+            .joinToString(separator = ",") { (id, entry) ->
+                "\"${escapeJson(id)}\":{\"path\":\"${escapeJson(entry.path)}\",\"isVideo\":${entry.isVideo}}"
+            }
+        return "{$entries}"
+    }
+
+    fun decodeMap(raw: String?): Map<String, CustomSignMedia> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return emptyMap()
+            val entryPattern = Regex(
+                "\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\\{\\s*\"path\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,\\s*\"isVideo\"\\s*:\\s*(true|false)\\s*\\}"
+            )
+            val result = mutableMapOf<String, CustomSignMedia>()
+            entryPattern.findAll(trimmed).forEach { match ->
+                val key = unescapeJson(match.groupValues[1])
+                val path = unescapeJson(match.groupValues[2]).trim()
+                val isVideo = match.groupValues[3] == "true"
+                if (key.isNotBlank() && path.isNotBlank()) {
+                    result[key] = CustomSignMedia(path = path, isVideo = isVideo)
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun escapeJson(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun unescapeJson(value: String): String = buildString(value.length) {
+        var i = 0
+        while (i < value.length) {
+            val ch = value[i]
+            if (ch == '\\' && i + 1 < value.length) {
+                when (val next = value[i + 1]) {
+                    '\\', '"' -> append(next)
+                    'n' -> append('\n')
+                    'r' -> append('\r')
+                    't' -> append('\t')
+                    else -> append(next)
+                }
+                i += 2
+            } else {
+                append(ch)
+                i++
+            }
+        }
     }
 }

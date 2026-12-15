@@ -32,6 +32,9 @@ fun UnifiedQuranSunnahScreen(
     onPlaySurah: (Surah, Qari) -> Unit,
     onTogglePlayPause: () -> Unit,
     onStopAudio: () -> Unit,
+    onCycleAudioSpeed: () -> Unit = {},
+    onToggleAudioLoop: () -> Unit = {},
+    onSeekAudioTo: (Int) -> Unit = {},
     onLoadAyahs: suspend (Int) -> List<Ayah>,
     onSaveLastRead: (Int, Int) -> Unit,
     // Quran Bookmark (فاصل القراءة وعلامة التوقف)
@@ -136,6 +139,9 @@ fun UnifiedQuranSunnahScreen(
                         onPlaySurah = onPlaySurah,
                         onTogglePlayPause = onTogglePlayPause,
                         onStopAudio = onStopAudio,
+                        onCycleAudioSpeed = onCycleAudioSpeed,
+                        onToggleAudioLoop = onToggleAudioLoop,
+                        onSeekAudioTo = onSeekAudioTo,
                         onLoadAyahs = onLoadAyahs,
                         onSaveLastRead = onSaveLastRead,
                         bookmarkSurahNumber = bookmarkSurahNumber,
@@ -169,6 +175,7 @@ fun UnifiedQuranSunnahScreen(
                             activeSection = QuranHubSection.HUB
                         },
                         initialReadingSurah = pendingSurahToOpen,
+                        appPreferences = appPreferences,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -180,10 +187,16 @@ fun UnifiedQuranSunnahScreen(
                         selectedQari = selectedQari,
                         selectedRiwayahId = selectedRiwayahId,
                         playbackState = playbackState,
+                        digitType = digitType,
+                        appPreferences = appPreferences,
+                        onLoadAyahs = onLoadAyahs,
                         onSelectQari = onSelectQari,
                         onSelectRiwayah = onSelectRiwayah,
                         onPlaySurah = onPlaySurah,
                         onTogglePlayPause = onTogglePlayPause,
+                        onCycleAudioSpeed = onCycleAudioSpeed,
+                        onToggleAudioLoop = onToggleAudioLoop,
+                        onSeekAudioTo = onSeekAudioTo,
                         onStopAudio = onStopAudio,
                         onBack = { activeSection = QuranHubSection.HUB },
                         modifier = Modifier.fillMaxSize()
@@ -208,6 +221,7 @@ fun UnifiedQuranSunnahScreen(
                         surahs = surahs,
                         onLoadAyahs = onLoadAyahs,
                         onBack = { activeSection = QuranHubSection.HUB },
+                        appPreferences = appPreferences,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -217,6 +231,7 @@ fun UnifiedQuranSunnahScreen(
                         surahs = surahs,
                         onLoadAyahs = onLoadAyahs,
                         onBack = { activeSection = QuranHubSection.HUB },
+                        appPreferences = appPreferences,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -228,6 +243,7 @@ fun UnifiedQuranSunnahScreen(
                         onSelectLang = onSelectTranslationLang,
                         onLoadAyahs = onLoadAyahs,
                         onBack = { activeSection = QuranHubSection.HUB },
+                        appPreferences = appPreferences,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

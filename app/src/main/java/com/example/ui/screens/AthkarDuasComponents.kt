@@ -14,6 +14,10 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +60,7 @@ internal fun AthkarSanctuaryHeader(
     stickyToolbarContent: (@Composable () -> Unit)? = null
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val goldColor = GoldAccent
+    var isSearchExpanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -64,132 +68,97 @@ internal fun AthkarSanctuaryHeader(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.30f),
+                        primaryColor.copy(alpha = 0.22f),
                         MaterialTheme.colorScheme.surface
                     )
                 )
             )
-            .drawBehind {
-                // Subtle Islamic geometric concentric sanctuary arcs
-                val center = Offset(size.width * 0.14f, size.height * 0.28f)
-                drawCircle(
-                    color = goldColor.copy(alpha = 0.08f),
-                    radius = 120.dp.toPx(),
-                    center = center,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-                drawCircle(
-                    color = primaryColor.copy(alpha = 0.10f),
-                    radius = 85.dp.toPx(),
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx())
-                )
-                drawCircle(
-                    color = goldColor.copy(alpha = 0.06f),
-                    radius = 60.dp.toPx(),
-                    center = Offset(size.width * 0.90f, size.height * 0.12f)
-                )
-            }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Compact Top Navigation & Tab Row (Streamlined per Image 3)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+                        .testTag("athkar_back_button")
                 ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "رجوع",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                if (selectedSide != AthkarMainSide.HAJJ_UMRAH) {
                     IconButton(
-                        onClick = onBackClick,
+                        onClick = {
+                            isSearchExpanded = !isSearchExpanded
+                            if (!isSearchExpanded && searchQuery.isNotEmpty()) {
+                                onSearchChange("")
+                            }
+                        },
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
-                            .testTag("athkar_back_button")
+                            .background(
+                                if (isSearchExpanded || searchQuery.isNotBlank())
+                                    GoldAccent.copy(alpha = 0.22f)
+                                else
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            )
+                            .testTag("athkar_toggle_search_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "رجوع",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "بحث في الأذكار",
+                            tint = GoldAccent
                         )
-                    }
-
-                    if (selectedSide != AthkarMainSide.HAJJ_UMRAH && (isReaderView || searchQuery.isNotBlank())) {
-                        IconButton(
-                            onClick = onResetVisibleCounts,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(GoldAccent.copy(alpha = 0.15f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.RestartAlt,
-                                contentDescription = "إعادة ضبط العداد",
-                                tint = GoldAccent
-                            )
-                        }
                     }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = GoldAccent.copy(alpha = 0.16f),
-                        border = BorderStroke(0.7.dp, GoldAccent.copy(alpha = 0.45f))
+                if (selectedSide != AthkarMainSide.HAJJ_UMRAH && (isReaderView || searchQuery.isNotBlank())) {
+                    IconButton(
+                        onClick = onResetVisibleCounts,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(GoldAccent.copy(alpha = 0.15f))
                     ) {
-                        Text(
-                            text = when (selectedSide) {
-                                AthkarMainSide.HAJJ_UMRAH -> "مناسك البيت الحرام"
-                                AthkarMainSide.DUAS -> "جوامع الدعاء المأثور"
-                                AthkarMainSide.ATHKAR -> "حصن المسلم اليومي"
-                            },
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = GoldAccent,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "الأذكار والأدعية والحج والعمرة",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.End
-                    )
-                    if (selectedSide != AthkarMainSide.HAJJ_UMRAH) {
-                        val subtitle = if (isReaderView || searchQuery.isNotBlank()) {
-                            selectedSide.titleAr
-                        } else {
-                            "اختر القسم أو الفئة للبدء بالذكر والدعاء"
-                        }
-                        Text(
-                            text = DigitFormatter.format(subtitle, digitType),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = "إعادة ضبط العداد",
+                            tint = GoldAccent
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Text(
+                    text = selectedSide.titleAr,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
-            // 3-Tab Segmented Sanctuary Bar (الأذكار / الأدعية وحسب الوقت / الحج والعمرة)
+            // 3-Tab Segmented Sanctuary Bar (الأذكار / الأدعية / الحج والعمرة)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
                 border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
             ) {
@@ -208,16 +177,16 @@ internal fun AthkarSanctuaryHeader(
                         }
                         Surface(
                             onClick = { onSelectSide(side) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                             border = if (isSelected) BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)) else null,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 44.dp)
                                 .testTag("athkar_main_side_${side.name.lowercase()}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -225,7 +194,7 @@ internal fun AthkarSanctuaryHeader(
                                     imageVector = sideIcon,
                                     contentDescription = null,
                                     tint = if (isSelected) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
@@ -242,13 +211,13 @@ internal fun AthkarSanctuaryHeader(
                 }
             }
 
-            if (selectedSide != AthkarMainSide.HAJJ_UMRAH) {
+            if (selectedSide != AthkarMainSide.HAJJ_UMRAH && (isSearchExpanded || searchQuery.isNotBlank())) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp),
+                        .heightIn(min = 48.dp),
                     placeholder = {
                         Text(
                             text = "ابحث عن ذكر أو دعاء أو مصدر...",
@@ -263,21 +232,23 @@ internal fun AthkarSanctuaryHeader(
                         )
                     },
                     trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchChange("") },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Filled.Clear, contentDescription = "مسح البحث")
-                            }
+                        IconButton(
+                            onClick = {
+                                onSearchChange("")
+                                isSearchExpanded = false
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(Icons.Filled.Clear, contentDescription = "إغلاق البحث")
                         }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp)
                 )
-
-                stickyToolbarContent?.invoke()
             }
+
+            // Image-3 Toolbar shown across Athkar, Duas, AND Hajj & Umrah
+            stickyToolbarContent?.invoke()
         }
     }
 }
@@ -293,15 +264,91 @@ internal fun AthkarCategoryHubCard(
     modifier: Modifier = Modifier
 ) {
     val isAllDone = itemCount > 0 && completedCount >= itemCount
+    val progress = if (itemCount > 0) (completedCount.toFloat() / itemCount).coerceIn(0f, 1f) else 0f
 
-    ScreenshotListPillRow(
-        titleAr = category.titleAr,
-        subtitleAr = null,
-        accentColor = if (isAllDone) EmeraldLight else ScreenshotRowAccentBlue,
-        isHighlighted = isSelected,
+    Card(
         onClick = onClick,
-        modifier = modifier.testTag("athkar_cat_${category.id}")
-    )
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isSelected || isAllDone) 1.3.dp else 1.dp,
+            color = when {
+                isAllDone -> EmeraldLight.copy(alpha = 0.7f)
+                isSelected -> GoldAccent.copy(alpha = 0.7f)
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            }
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .testTag("athkar_cat_${category.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "فتح القسم",
+                tint = if (isAllDone) EmeraldLight else GoldAccent,
+                modifier = Modifier.size(18.dp)
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = category.titleAr,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .width(78.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = if (isAllDone) EmeraldLight else GoldAccent,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Text(
+                        text = DigitFormatter.format("$completedCount / $itemCount", digitType),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isAllDone) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = (if (isAllDone) EmeraldLight else MaterialTheme.colorScheme.primary).copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, (if (isAllDone) EmeraldLight else GoldAccent).copy(alpha = 0.45f)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = category.icon,
+                        fontSize = 20.sp
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

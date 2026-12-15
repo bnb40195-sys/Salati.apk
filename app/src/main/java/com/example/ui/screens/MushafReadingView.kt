@@ -43,7 +43,7 @@ import com.example.data.services.PlaybackState
 import com.example.ui.components.FontSelectorBottomSheet
 import com.example.ui.components.LocalOfflineAudioCacheManager
 import com.example.ui.components.LocalResolveQariSurahUrl
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.theme.EmeraldBorderDark
 import com.example.ui.theme.EmeraldCardDark
 import com.example.ui.theme.EmeraldDeepDark
@@ -294,14 +294,11 @@ fun MushafReadingView(
                     }
                 }
 
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = selectedFontId,
+                ReaderZoomBar(
                     fontSizeDelta = currentFontSize - 22,
                     fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
-                    onOpenFontSheet = { showFontSheet = true },
                     onIncreaseFont = onIncreaseFontSize,
-                    onDecreaseFont = onDecreaseFontSize,
-                    onOpenVoiceSheet = null
+                    onDecreaseFont = onDecreaseFontSize
                 )
             }
 

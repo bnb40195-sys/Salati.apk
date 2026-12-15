@@ -16,6 +16,7 @@ import com.example.data.local.SahabaStoriesData
 import com.example.data.local.WorldContinent
 import com.example.data.local.WorldCountriesDataset
 import com.example.data.models.*
+import com.example.data.services.CalculationMethod
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.WeatherService
@@ -377,7 +378,7 @@ class DeeniNewFeaturesTest {
     }
 
     @Test
-    fun readerVoicesCatalog_removesBadrAndAddsQuranOnlyReciters() {
+    fun readerVoicesCatalog_separatesQuranRecitersFromOfflineRobot() {
         val defaultVoice = com.example.data.models.ReaderVoicesCatalog.getVoiceById(
             com.example.data.models.ReaderVoicesCatalog.DEFAULT_VOICE_ID
         )
@@ -385,17 +386,31 @@ class DeeniNewFeaturesTest {
         assertEquals("مشاري العفاسي", defaultVoice.shortChipNameAr)
         assertTrue(defaultVoice.nameAr.contains("العفاسي"))
 
+        val robotVoice = com.example.data.models.ReaderVoicesCatalog.getVoiceById(
+            com.example.data.models.ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID
+        )
+        assertEquals("offline_robot", robotVoice.id)
+        assertEquals("روبوت", robotVoice.shortChipNameAr)
+        assertFalse(robotVoice.supportsQuran)
+        assertTrue(robotVoice.supportsNonQuranContent)
+
         val voices = com.example.data.models.ReaderVoicesCatalog.voices
         assertTrue(voices.size >= 18)
         assertEquals(voices.size, voices.map { it.id }.toSet().size)
         assertTrue(voices.none { it.id == "hamad_durayhim" || it.nameAr.contains("حمد الدريهم") })
         assertTrue(voices.none { it.id == "badr_alnufais" || it.nameAr.contains("بدر النفيس") })
         assertTrue(voices.none { it.id.startsWith("narrator_") })
-        assertTrue(voices.none { it.nameAr.contains("روبوت") || it.subtitleAr.contains("روبوت") })
-        assertTrue(voices.any { it.everyAyahFolder != null })
         assertTrue(voices.none { it.id == "abdelaziz_suhaim" || it.nameAr.contains("عبد العزيز سحيم") })
+        assertTrue(voices.any { it.everyAyahFolder != null })
 
         val quranOnlyIds = listOf(
+            "mishary_alafasy",
+            "yasser_dosari",
+            "maher_muaiqly",
+            "saad_ghamdi",
+            "minshawi",
+            "nasser_qatami",
+            "fares_abbad",
             "hudhaify_quran",
             "sudais_quran",
             "husary_quran",
@@ -423,14 +438,15 @@ class DeeniNewFeaturesTest {
             domain = null,
             isQuranContent = true
         )
+        assertTrue(quranVoices.none { it.id == "offline_robot" })
         assertTrue(quranVoices.none { it.id == "badr_alnufais" })
         assertTrue(quranVoices.none { it.id == "abdelaziz_suhaim" })
         quranOnlyIds.forEach { quranId ->
             assertTrue("Quran context must include $quranId", quranVoices.any { it.id == quranId })
         }
 
-        val effectiveForDeletedBadr = com.example.data.models.ReaderVoicesCatalog.resolveEffectiveVoiceForItem(
-            voiceId = "badr_alnufais",
+        val effectiveForQuranWithRobot = com.example.data.models.ReaderVoicesCatalog.resolveEffectiveVoiceForItem(
+            voiceId = "offline_robot",
             item = com.example.data.models.ReaderPlayableItem(
                 id = "quran_test",
                 domain = com.example.data.models.ReaderContentDomain.ATHKAR,
@@ -440,45 +456,130 @@ class DeeniNewFeaturesTest {
                 ayahNumbers = listOf(1)
             )
         )
-        assertEquals("mishary_alafasy", effectiveForDeletedBadr.id)
+        assertEquals("mishary_alafasy", effectiveForQuranWithRobot.id)
+
+        val nonQuranInfoItem = com.example.data.models.ReaderPlayableItem(
+            id = "info_test",
+            domain = com.example.data.models.ReaderContentDomain.ISLAMIC_INFO,
+            categoryTitleAr = "معلومات إسلامية",
+            textAr = "أركان الإسلام خمسة"
+        )
+        val effectiveForInfo = com.example.data.models.ReaderVoicesCatalog.resolveEffectiveVoiceForItem(
+            voiceId = "mishary_alafasy",
+            item = nonQuranInfoItem
+        )
+        assertEquals("offline_robot", effectiveForInfo.id)
 
         val infoVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
             domain = com.example.data.models.ReaderContentDomain.ISLAMIC_INFO,
             isQuranContent = false
         )
-        assertTrue(infoVoices.none { it.id == "badr_alnufais" })
-        assertTrue(infoVoices.none { it.id == "abdelaziz_suhaim" })
-        quranOnlyIds.forEach { quranId ->
-            assertTrue("Non-Quran info context must NOT include $quranId", infoVoices.none { it.id == quranId })
-        }
-        assertTrue(infoVoices.any { it.id == "ibrahim_jibreen" })
-        assertTrue(infoVoices.any { it.id == "omar_alarabi" })
-        assertTrue(infoVoices.any { it.id == "salah_budair" })
-        assertTrue(infoVoices.any { it.id == "saud_shuraim_narration" })
-        assertTrue(infoVoices.any { it.id == "ahmed_alajmi_narration" })
-        assertTrue(infoVoices.any { it.id == "muhammad_ayyub_narration" })
+        assertEquals(listOf("offline_robot"), infoVoices.map { it.id })
 
         val storiesVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
             domain = com.example.data.models.ReaderContentDomain.STORIES,
             isQuranContent = false
         )
-        assertTrue(storiesVoices.none { it.id == "badr_alnufais" })
-        quranOnlyIds.forEach { quranId ->
-            assertTrue("Stories context must NOT include $quranId", storiesVoices.none { it.id == quranId })
-        }
-        assertTrue(storiesVoices.any { it.id == "ahmed_alajmi_narration" })
-        assertTrue(storiesVoices.any { it.id == "muhammad_ayyub_narration" })
+        assertEquals(listOf("offline_robot"), storiesVoices.map { it.id })
+
+        val athkarVoices = com.example.data.models.ReaderVoicesCatalog.voicesForContext(
+            domain = com.example.data.models.ReaderContentDomain.ATHKAR,
+            isQuranContent = false
+        )
+        assertEquals(listOf("offline_robot"), athkarVoices.map { it.id })
+
+        val allQaris = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+        assertTrue(
+            "Default Qaris dataset must include Sheikh Yasser Al-Dosari",
+            allQaris.any { it.id == "yasser_dossari" || it.nameAr.contains("ياسر الدوسري") }
+        )
 
         val expandedQariIds = listOf(
             "fares_abbad", "nasser_alqatami", "shuraim",
-            "hudhaify", "shatri", "juhany", "saad_ghamdi", "muhammad_ayyub"
+            "hudhaify", "shatri", "juhany", "saad_ghamdi", "muhammad_ayyub", "yasser_dossari"
         )
-        val allQaris = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
         expandedQariIds.forEach { qId ->
             assertTrue("Expanded Qaris dataset must include $qId", allQaris.any { it.id == qId })
         }
 
         assertTrue(com.example.ui.screens.QuranHubSection.entries.none { it.name == "SMART_RECITATION" })
+    }
+
+    @Test
+    fun regionalHijriCalendar_syncsWithCalculationMethodAndCityTimezone() {
+        assertEquals(0, PrayerTimeCalculator.regionalHijriOffsetDays(CalculationMethod.UMM_AL_QURA, "Saudi Arabia"))
+        assertEquals(-1, PrayerTimeCalculator.regionalHijriOffsetDays(CalculationMethod.MAGHREB_ARAB, "Morocco"))
+        assertEquals(-1, PrayerTimeCalculator.regionalHijriOffsetDays(CalculationMethod.MASHREQ_EGYPT, "مصر"))
+        assertEquals("GMT+03:00", PrayerTimeCalculator.formatGmtZoneId(3.0))
+        assertEquals("GMT+05:30", PrayerTimeCalculator.formatGmtZoneId(5.5))
+
+        val riyadh = CityLocation(
+            nameAr = "الرياض",
+            nameEn = "Riyadh",
+            countryAr = "السعودية",
+            countryEn = "Saudi Arabia",
+            latitude = 24.7136,
+            longitude = 46.6753,
+            timezoneOffsetHours = 3.0
+        )
+        val casablanca = CityLocation(
+            nameAr = "الدار البيضاء",
+            nameEn = "Casablanca",
+            countryAr = "المغرب",
+            countryEn = "Morocco",
+            latitude = 33.5731,
+            longitude = -7.5898,
+            timezoneOffsetHours = 1.0
+        )
+
+        val fixedDate = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            set(2026, java.util.Calendar.MAY, 15, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.time
+
+        val riyadhAuto = PrayerTimeCalculator.getHijriDateForCity(
+            date = fixedDate,
+            city = riyadh,
+            method = CalculationMethod.UMM_AL_QURA,
+            hijriCalendarType = "auto",
+            adjustmentDays = 0
+        )
+        val casablancaAuto = PrayerTimeCalculator.getHijriDateForCity(
+            date = fixedDate,
+            city = casablanca,
+            method = CalculationMethod.MAGHREB_ARAB,
+            hijriCalendarType = "auto",
+            adjustmentDays = 0
+        )
+        val casablancaManualZero = PrayerTimeCalculator.getHijriDateForCity(
+            date = fixedDate,
+            city = casablanca,
+            method = CalculationMethod.MAGHREB_ARAB,
+            hijriCalendarType = "manual",
+            adjustmentDays = 0
+        )
+
+        assertEquals(riyadhAuto.day, casablancaManualZero.day)
+        assertTrue(
+            "Regional Maghreb crescent offset should shift date relative to Umm Al-Qura",
+            casablancaAuto.day != riyadhAuto.day || casablancaAuto.month != riyadhAuto.month
+        )
+
+        val dec15_2026 = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            set(2026, java.util.Calendar.DECEMBER, 15, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.time
+        val dec15UmmAlQura = PrayerTimeCalculator.getHijriDateForCity(
+            date = dec15_2026,
+            city = riyadh,
+            method = CalculationMethod.UMM_AL_QURA,
+            hijriCalendarType = "auto",
+            adjustmentDays = 0
+        )
+        assertEquals(6, dec15UmmAlQura.day)
+        assertEquals(7, dec15UmmAlQura.month)
+        assertEquals(1448, dec15UmmAlQura.year)
+        assertEquals("6 رجب 1448 هـ", dec15UmmAlQura.formattedAr)
     }
 
     @Test
@@ -694,5 +795,292 @@ class DeeniNewFeaturesTest {
         assertEquals("0 م.ب", com.example.data.services.OfflineAudioCacheManager.formatStorageSize(0L))
         assertTrue(com.example.data.services.OfflineAudioCacheManager.formatStorageSize(2_500_000L).contains("م.ب"))
     }
+
+    @Test
+    fun signsOfHourDataset_hasYawmAlWaeed12Minor9MajorAndValidMappers() {
+        val yawm = com.example.data.local.SignsOfHourDataset.yawmAlWaeed
+        assertEquals("يوم الوعيد", yawm.titleAr)
+        assertTrue(yawm.primaryAyahAr.contains("الرَّاجِفَةُ"))
+        assertTrue(yawm.hadithTextAr.isNotBlank())
+        assertTrue(yawm.tafsirAndPreparationAr.isNotBlank())
+
+        val minor = com.example.data.local.SignsOfHourDataset.minorSigns
+        assertEquals(12, minor.size)
+        assertEquals(12, minor.map { it.id }.toSet().size)
+        assertEquals((1..12).toList(), minor.map { it.orderNumber })
+        assertTrue(minor.any { it.isHighlighted && it.titleAr.contains("الهرج") })
+        assertTrue(minor.all {
+            it.titleAr.isNotBlank() &&
+                it.statusBadgeAr.isNotBlank() &&
+                it.summaryAr.isNotBlank() &&
+                it.hadithTextAr.isNotBlank() &&
+                it.hadithSourceAr.isNotBlank() &&
+                it.explanationAr.isNotBlank() &&
+                it.lessonsAr.isNotBlank()
+        })
+
+        val major = com.example.data.local.SignsOfHourDataset.majorSigns
+        assertEquals(9, major.size)
+        assertEquals(9, major.map { it.id }.toSet().size)
+        assertEquals((1..9).toList(), major.map { it.orderNumber })
+        assertTrue(major.any { it.isCrimsonTitle && it.titleAr == "المسيح الدجال" })
+        assertTrue(major.all {
+            it.badgeAr.isNotBlank() &&
+                it.titleAr.isNotBlank() &&
+                it.summaryAr.isNotBlank() &&
+                it.hadithTextAr.isNotBlank() &&
+                it.hadithSourceAr.isNotBlank() &&
+                it.explanationAr.isNotBlank() &&
+                it.protectionAndLessonsAr.isNotBlank()
+        })
+
+        val minorMapped = minor.toMinorSignReaderItems()
+        assertEquals(12, minorMapped.size)
+        assertTrue(minorMapped.all { it.extraSections.isNotEmpty() && it.sharePayload.isNotBlank() })
+
+        val majorMapped = major.toMajorSignReaderItems()
+        assertEquals(9, majorMapped.size)
+        assertTrue(majorMapped.all { it.extraSections.isNotEmpty() && it.sharePayload.isNotBlank() })
+    }
+
+    @Test
+    fun hijriMonthsData_has4Guides12OrderedMonths4SacredMonthsAndValidMappers() {
+        val guides = com.example.data.local.HijriMonthsData.guideTopics
+        assertEquals(4, guides.size)
+        assertEquals(4, guides.map { it.id }.toSet().size)
+        assertTrue(guides.all { it.titleAr.isNotBlank() && it.badgeAr.isNotBlank() && it.bodyAr.isNotBlank() })
+
+        val months = com.example.data.local.HijriMonthsData.months
+        assertEquals(12, months.size)
+        assertEquals(12, months.map { it.id }.toSet().size)
+        assertEquals((1..12).toList(), months.map { it.orderNumber })
+
+        val sacredOrders = months.filter { it.isSacredMonth }.map { it.orderNumber }
+        assertEquals(listOf(1, 7, 11, 12), sacredOrders)
+
+        assertTrue(months.all {
+            it.nameAr.isNotBlank() &&
+                it.subtitleAr.isNotBlank() &&
+                it.definitionAndEtymologyAr.isNotBlank() &&
+                it.conditionsAndRulingsAr.isNotBlank() &&
+                it.virtuesAndBenefitsAr.isNotBlank() &&
+                it.quranAndHadithEvidenceAr.isNotBlank() &&
+                it.historicalEventsAr.isNotBlank()
+        })
+
+        val guidesMapped = guides.toHijriGuideReaderItems()
+        assertEquals(4, guidesMapped.size)
+        assertTrue(guidesMapped.all { it.id.startsWith("hijri_guide_") && it.textAr.isNotBlank() })
+
+        val monthsMapped = months.toHijriMonthReaderItems()
+        assertEquals(12, monthsMapped.size)
+        assertTrue(monthsMapped.all { it.id.startsWith("hijri_month_") && it.extraSections.size == 4 })
+    }
+
+    @Test
+    fun reminderAlarmScheduler_parsesWesternAndEasternTimesAndComputesNextTrigger() {
+        assertEquals(420, com.example.data.services.ReminderAlarmScheduler.parseTimeMinutes("07:00"))
+        assertEquals(1350, com.example.data.services.ReminderAlarmScheduler.parseTimeMinutes("22:30"))
+        assertEquals(420, com.example.data.services.ReminderAlarmScheduler.parseTimeMinutes("٠٧:٠٠"))
+        assertEquals(null, com.example.data.services.ReminderAlarmScheduler.parseTimeMinutes("25:00"))
+        assertEquals(null, com.example.data.services.ReminderAlarmScheduler.parseTimeMinutes("invalid"))
+
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 13, 10, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val laterToday = com.example.data.services.ReminderAlarmScheduler.nextTriggerMillisForDailyTime("18:30", now)
+        assertNotNull(laterToday)
+        assertTrue(laterToday!! > now)
+
+        val nextDay = com.example.data.services.ReminderAlarmScheduler.nextTriggerMillisForDailyTime("06:15", now)
+        assertNotNull(nextDay)
+        assertTrue(nextDay!! > now + 12 * 3_600_000L)
+    }
+
+    @Test
+    fun tawheedData_containsIntro3Divisions8Conditions10NullifiersAndValidMappers() {
+        val intro = com.example.data.local.TawheedData.intro
+        assertEquals("لا إله إلا الله", intro.titleAr)
+        assertTrue(intro.summaryAr.contains("كلمة التقوى"))
+        assertTrue(intro.pillarsOfShahadahAr.isNotBlank() && intro.quranAndHadithAr.isNotBlank())
+
+        val divisions = com.example.data.local.TawheedData.divisions
+        assertEquals(3, divisions.size)
+        assertEquals(3, divisions.map { it.id }.toSet().size)
+        assertEquals(listOf("توحيد الربوبية", "توحيد الألوهية", "الأسماء والصفات"), divisions.map { it.titleAr })
+        assertTrue(divisions.all { it.summaryAr.isNotBlank() && it.quranAndHadithEvidenceAr.isNotBlank() && it.detailedExplanationAr.isNotBlank() })
+
+        val conditions = com.example.data.local.TawheedData.conditions
+        assertEquals(8, conditions.size)
+        assertEquals(8, conditions.map { it.id }.toSet().size)
+        assertEquals((1..8).toList(), conditions.map { it.orderNumber })
+        assertTrue(conditions.any { it.titleAr == "العلم" && it.oppositeAr == "المنافي للجهل" })
+        assertTrue(conditions.any { it.titleAr == "الكفر بالطاغوت" })
+
+        val nullifiers = com.example.data.local.TawheedData.nullifiers
+        assertEquals(10, nullifiers.size)
+        assertEquals(10, nullifiers.map { it.id }.toSet().size)
+        assertEquals((1..10).toList(), nullifiers.map { it.orderNumber })
+        assertTrue(nullifiers.first().titleAr.contains("الشرك في عبادة الله"))
+        assertTrue(nullifiers.last().titleAr.contains("الإعراض عن دين الله"))
+        assertTrue(nullifiers.all { it.summaryAr.isNotBlank() && it.quranAndHadithEvidenceAr.isNotBlank() && it.detailedExplanationAr.isNotBlank() })
+
+        val divMapped = divisions.toTawheedDivisionReaderItems()
+        val condMapped = conditions.toTawheedConditionReaderItems()
+        val nullMapped = nullifiers.toIslamNullifierReaderItems()
+        assertEquals(3, divMapped.size)
+        assertEquals(8, condMapped.size)
+        assertEquals(10, nullMapped.size)
+        assertTrue(divMapped.all { it.extraSections.isNotEmpty() && it.sharePayload.isNotBlank() })
+        assertTrue(condMapped.all { it.extraSections.isNotEmpty() && it.sharePayload.isNotBlank() })
+        assertTrue(nullMapped.all { it.extraSections.isNotEmpty() && it.sharePayload.isNotBlank() })
+    }
+
+    @Test
+    fun majorSignVideoRawRes_mapsAll9VisualTypesToUniqueRawResources() {
+        val types = com.example.data.local.MajorSignVisualType.values().toList()
+        assertEquals(9, types.size)
+        val rawIds = types.map { com.example.ui.components.majorSignVideoRawRes(it) }
+        assertTrue(rawIds.all { it != 0 })
+        assertEquals(9, rawIds.toSet().size)
+
+        val drawableIds = types.map { com.example.ui.components.majorSignDrawableRes(it) }
+        assertTrue(drawableIds.all { it != 0 })
+        assertEquals(9, drawableIds.toSet().size)
+    }
+
+    @Test
+    fun customSignMediaSerializer_roundTripsValidEntriesAndIgnoresCorruptData() {
+        val sample = mapOf(
+            "dajjal" to com.example.data.local.CustomSignMedia(path = "/data/user/0/app/files/signs_media/dajjal.jpg", isVideo = false),
+            "smoke" to com.example.data.local.CustomSignMedia(path = "/data/user/0/app/files/signs_media/smoke.mp4", isVideo = true)
+        )
+        val encoded = com.example.data.local.CustomSignMediaSerializer.encodeMap(sample)
+        val decoded = com.example.data.local.CustomSignMediaSerializer.decodeMap(encoded)
+
+        assertEquals(2, decoded.size)
+        assertEquals(sample["dajjal"], decoded["dajjal"])
+        assertEquals(sample["smoke"], decoded["smoke"])
+
+        assertTrue(com.example.data.local.CustomSignMediaSerializer.decodeMap(null).isEmpty())
+        assertTrue(com.example.data.local.CustomSignMediaSerializer.decodeMap("").isEmpty())
+        assertTrue(com.example.data.local.CustomSignMediaSerializer.decodeMap("not-json").isEmpty())
+
+        val defaults = com.example.data.services.PlaybackState()
+        assertEquals(1.0f, defaults.playbackSpeed, 0.001f)
+        assertFalse(defaults.isLooping)
+        assertEquals(0, defaults.surahNumber)
+    }
+
+    @Test
+    fun quranAudioFallbackUrls_resolveCleanlyForPopularReciters() {
+        val qaris = com.example.data.local.QuranRiwayahsDataset.getAllDefaultQaris()
+        val alafasy = qaris.first { it.id == "alafasy" }
+        val dosari = qaris.first { it.id == "yasser_dossari" }
+
+        val alafasyMirrors = com.example.data.local.QuranRiwayahsDataset.getFallbackSurahUrls(alafasy, 1)
+        assertTrue(alafasyMirrors.any { it.contains("download.quranicaudio.com") && it.endsWith("/001.mp3") })
+        assertTrue(alafasyMirrors.any { it.contains("cdn.islamic.network") && it.endsWith("/1.mp3") })
+
+        val dosariMirrors = com.example.data.local.QuranRiwayahsDataset.getFallbackSurahUrls(dosari, 112)
+        assertTrue(dosariMirrors.any { it.contains("download.quranicaudio.com") && it.endsWith("/112.mp3") })
+        assertNotNull(com.example.data.local.QuranRiwayahsDataset.getEveryAyahBaseUrl(dosari.id))
+    }
+
+    @Test
+    fun quranSyncEngine_resolvesStudioTimingsWordSegmentsAndOpeningBasmalah() {
+        val sampleAyahs = listOf(
+            Ayah(1, "ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ ۛ فِيهِ ۛ هُدًۭى لِّلْمُتَّقِينَ", "", ""),
+            Ayah(2, "ٱلَّذِينَ يُؤْمِنُونَ بِٱلْغَيْبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ", "", "")
+        )
+        val timings = listOf(
+            com.example.data.services.VerseTiming(
+                verseNumber = 1,
+                timestampFromMs = 5000,
+                timestampToMs = 12000,
+                segments = listOf(
+                    com.example.data.services.WordSegment(1, 5000, 6200),
+                    com.example.data.services.WordSegment(2, 6200, 7600),
+                    com.example.data.services.WordSegment(5, 9200, 10200)
+                )
+            ),
+            com.example.data.services.VerseTiming(
+                verseNumber = 2,
+                timestampFromMs = 12000,
+                timestampToMs = 20000
+            )
+        )
+
+        // Before timestampFromMs in Surah 2 -> opening Basmalah with active word span
+        val basmalahSnap = com.example.data.services.QuranSyncEngine.resolveSyncSnapshot(
+            surahNumber = 2,
+            ayahs = sampleAyahs,
+            positionMs = 2400,
+            durationMs = 20000,
+            verseTimings = timings
+        )
+        assertTrue(basmalahSnap.isBasmalah)
+        assertEquals(com.example.data.services.QuranSyncEngine.BASMALAH_TEXT, basmalahSnap.displayText)
+        assertTrue(basmalahSnap.activeWordStart >= 0 && basmalahSnap.activeWordEnd > basmalahSnap.activeWordStart)
+
+        // Inside Ayah 1 at 9500ms -> segment 5 ("فِيهِ", skipping standalone waqf mark ۛ)
+        val ayah1Word5 = com.example.data.services.QuranSyncEngine.resolveSyncSnapshot(
+            surahNumber = 2,
+            ayahs = sampleAyahs,
+            positionMs = 9500,
+            durationMs = 20000,
+            verseTimings = timings
+        )
+        assertFalse(ayah1Word5.isBasmalah)
+        assertEquals(0, ayah1Word5.ayahIndex)
+        val highlightedWord = ayah1Word5.displayText.substring(ayah1Word5.activeWordStart, ayah1Word5.activeWordEnd)
+        assertEquals("فِيهِ", highlightedWord)
+
+        // Surah 9 (At-Tawbah) NEVER inserts opening Basmalah
+        val tawbahStart = com.example.data.services.QuranSyncEngine.resolveSyncSnapshot(
+            surahNumber = 9,
+            ayahs = sampleAyahs,
+            positionMs = 1000,
+            durationMs = 20000
+        )
+        assertFalse(tawbahStart.isBasmalah)
+        assertEquals(0, tawbahStart.ayahIndex)
+    }
+
+    @Test
+    fun quranSyncEngine_supportsDirectPerAyahAndPhoneticWeights() {
+        val sampleAyahs = listOf(
+            Ayah(1, "قُلْ هُوَ ٱللَّهُ أَحَدٌ", "", ""),
+            Ayah(
+                2,
+                "ٱللَّهُ ٱلصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌ",
+                "",
+                ""
+            )
+        )
+
+        // Direct per-ayah mode (EveryAyah) selects Ayah 2 and highlights an active word
+        val directSnap = com.example.data.services.QuranSyncEngine.resolveSyncSnapshot(
+            surahNumber = 112,
+            ayahs = sampleAyahs,
+            positionMs = 2500,
+            durationMs = 5000,
+            activeAyahNumber = 2,
+            ayahPositionMs = 2500,
+            ayahDurationMs = 5000
+        )
+        assertEquals(1, directSnap.ayahIndex)
+        assertEquals(sampleAyahs[1].textAr, directSnap.displayText)
+        assertTrue(directSnap.activeWordStart >= 0 && directSnap.activeWordEnd > directSnap.activeWordStart)
+
+        // Phonetic weight gives longer Ayah significantly more timeline share than short Ayah
+        val shortW = com.example.data.services.QuranSyncEngine.computePhoneticWeight(sampleAyahs[0].textAr)
+        val longW = com.example.data.services.QuranSyncEngine.computePhoneticWeight(sampleAyahs[1].textAr)
+        assertTrue("Expected long ayah weight ($longW) > 2x short ayah weight ($shortW)", longW > shortW * 2.0f)
+    }
 }
+
+
 

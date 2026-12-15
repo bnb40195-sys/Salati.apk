@@ -35,157 +35,98 @@ val Image2BannerSurface = Color(0xFF18181A)
 val Image2BannerBorder = Color.White.copy(alpha = 0.16f)
 
 /**
- * Compact Font Family ("نوع الخط") and Zoom ("A+" / "A-") bar modeled after Image 1,
- * with an optional Voice Selector pill when applicable.
+ * Clean compact Zoom Bar ("A-" / "A+") used across reading sections.
+ * Font family selection is managed exclusively in Settings ("نوع الخط في التطبيق").
  */
 @Composable
-fun ReaderFontAndZoomToolbar(
-    selectedFontId: String,
+fun ReaderZoomBar(
     fontSizeDelta: Int,
-    activeVoiceNameAr: String = "",
-    onOpenFontSheet: () -> Unit,
     onIncreaseFont: () -> Unit,
     onDecreaseFont: () -> Unit,
-    onOpenVoiceSheet: (() -> Unit)? = null,
     fontSizeBadgeText: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val activeFontOption = remember(selectedFontId) {
-        ReaderFontsCatalog.getFontOptionOrDefault(selectedFontId)
-    }
-
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF17191D),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
         modifier = modifier.fillMaxWidth()
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left cluster: A- and A+ buttons
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         onClick = onDecreaseFont,
                         shape = RoundedCornerShape(10.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .heightIn(min = 42.dp)
                             .testTag("toolbar_font_decrease")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 11.dp)) {
-                            Text("A-", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text(
+                                text = "A-",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
 
                     Surface(
                         onClick = onIncreaseFont,
                         shape = RoundedCornerShape(10.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .heightIn(min = 42.dp)
                             .testTag("toolbar_font_increase")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 11.dp)) {
-                            Text("A+", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text(
+                                text = "A+",
+                                color = GoldAccent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
 
-                    val badge = fontSizeBadgeText ?: if (fontSizeDelta != 0) {
-                        if (fontSizeDelta > 0) "+$fontSizeDelta" else "$fontSizeDelta"
-                    } else null
-                    if (!badge.isNullOrBlank()) {
+                    val badge = fontSizeBadgeText ?: when {
+                        fontSizeDelta > 0 -> "+$fontSizeDelta"
+                        fontSizeDelta < 0 -> "$fontSizeDelta"
+                        else -> "عادي"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = GoldAccent.copy(alpha = 0.14f)
+                    ) {
                         Text(
                             text = badge,
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             color = GoldAccent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                // Middle + Right: Font Type Pill & Optional Active Voice Pill
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Surface(
-                        onClick = onOpenFontSheet,
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier
-                            .heightIn(min = 42.dp)
-                            .testTag("toolbar_font_family_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.TextFields,
-                                contentDescription = "نوع الخط",
-                                tint = GoldAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "نوع الخط: ${activeFontOption.titleAr.replace("الخط ", "").replace("خط ", "")}",
-                                color = Color.White,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (onOpenVoiceSheet != null) {
-                        Surface(
-                            onClick = onOpenVoiceSheet,
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                            modifier = Modifier
-                                .heightIn(min = 42.dp)
-                                .testTag("toolbar_voice_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RecordVoiceOver,
-                                    contentDescription = "تغيير الصوت",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                if (activeVoiceNameAr.isNotBlank()) {
-                                    Text(
-                                        text = activeVoiceNameAr,
-                                        color = Color.White,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = "حجم الخط",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

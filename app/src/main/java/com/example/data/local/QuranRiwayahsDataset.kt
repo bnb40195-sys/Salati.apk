@@ -229,6 +229,61 @@ object QuranRiwayahsDataset {
         else -> null
     }
 
+    fun getFallbackSurahUrls(qari: Qari, surahNumber: Int): List<String> {
+        val padded = String.format(java.util.Locale.US, "%03d", surahNumber.coerceIn(1, 114))
+        val unpadded = surahNumber.coerceIn(1, 114).toString()
+        val urls = mutableListOf<String>()
+
+        val quranicAudioSlug = when (qari.id) {
+            "alafasy" -> "mishaari_raashid_al_3afaasee"
+            "yasser_dossari" -> "yasser_ad-dussary"
+            "maher" -> "maher_almuaiqly"
+            "sudais" -> "abdurrahmaan_as-sudays"
+            "minshawi" -> "muhammad_siddeeq_al-minshaawee"
+            "husary" -> "mahmood_khaleel_al-husaree"
+            "basit" -> "abdul_basit_murattal"
+            "ajamy" -> "ahmed_ibn_ali_al_ajamy"
+            "fares_abbad" -> "fares"
+            "nasser_alqatami" -> "nasser_bin_ali_alqatami"
+            "shuraim" -> "sa3ood_al-shuraym"
+            "hudhaify" -> "ali_al-hudhaify"
+            "shatri" -> "abu_bakr_ash-shaatree"
+            "juhany" -> "abdullaah_3awwaad_al-juhaynee"
+            "saad_ghamdi" -> "sa3d_al-ghaamidi"
+            "muhammad_ayyub" -> "muhammad_ayyoob"
+            "muhammad_jibril" -> "muhammad_jibreel"
+            "ali_jaber" -> "ali_jaber"
+            "abdullah_matroud" -> "abdullah_matroud"
+            "mahmoud_albanna" -> "mahmood_ali_al-banna"
+            "mustafa_ismail" -> "mustafa_ismaeel"
+            else -> null
+        }
+        if (quranicAudioSlug != null) {
+            urls.add("https://download.quranicaudio.com/quran/$quranicAudioSlug/$padded.mp3")
+        }
+
+        val islamicNetworkEdition = when (qari.id) {
+            "alafasy" -> "ar.alafasy"
+            "maher" -> "ar.mahermuaiqly"
+            "sudais" -> "ar.abdurrahmaansudais"
+            "minshawi" -> "ar.minshawi"
+            "husary" -> "ar.husary"
+            "basit" -> "ar.abdulbasitmurattal"
+            "ajamy" -> "ar.ahmedajamy"
+            "hudhaify" -> "ar.hudhaify"
+            "shuraim" -> "ar.saoodshuraym"
+            "shatri" -> "ar.shaatree"
+            "muhammad_ayyub" -> "ar.muhammadayyoub"
+            "muhammad_jibril" -> "ar.muhammadjibreel"
+            else -> null
+        }
+        if (islamicNetworkEdition != null) {
+            urls.add("https://cdn.islamic.network/quran/audio-surah/128/$islamicNetworkEdition/$unpadded.mp3")
+        }
+
+        return urls.distinct()
+    }
+
     /**
      * Canonical text differences across Riwayahs for educational comparison and recitation display
      */

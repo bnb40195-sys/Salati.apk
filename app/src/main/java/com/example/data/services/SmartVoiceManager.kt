@@ -218,7 +218,7 @@ class SmartVoiceManager(private val context: Context) {
      * uses bundled raw recording if Talbiyah is requested.
      */
     fun speakDhikr(dhikrText: String) {
-        speakWithVoice(dhikrText, ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+        speakWithVoice(dhikrText, ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID)
     }
 
     fun speakWithVoice(

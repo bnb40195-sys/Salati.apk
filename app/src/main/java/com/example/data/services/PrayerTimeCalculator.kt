@@ -240,7 +240,7 @@ object PrayerTimeCalculator {
     private fun toRadians(deg: Double) = deg * (PI / 180.0)
     private fun toDegrees(rad: Double) = rad * (180.0 / PI)
 
-    // Accurate Hijri conversion algorithm
+    // Accurate Hijri conversion (Umm al-Qura calendar on API 26+/JVM with rounded Kuwaiti fallback)
     fun getHijriDate(date: Date = Date(), adjustmentDays: Int = 0, timeZoneId: String? = null): HijriDate {
         val cal = (if (!timeZoneId.isNullOrBlank()) {
             Calendar.getInstance(TimeZone.getTimeZone(timeZoneId))
@@ -254,17 +254,36 @@ object PrayerTimeCalculator {
         val m = cal.get(Calendar.MONTH) + 1
         val d = cal.get(Calendar.DAY_OF_MONTH)
 
-        val jd = getJulianDate(y, m, d).toInt()
-        val l = jd - 1948440 + 10632
-        val n = floor((l - 1) / 10631.0).toInt()
-        val l2 = l - 10631 * n + 354
-        val j = (floor((10985 - l2) / 5316.0) * floor((50 * l2) / 17719.0) +
-                floor(l2 / 5670.0) * floor((43 * l2) / 15238.0)).toInt()
-        val l3 = l2 - floor((30 - j) / 15.0).toInt() * floor((17719 * j) / 50.0).toInt() -
-                floor(j / 16.0).toInt() * floor((15238 * j) / 43.0).toInt() + 29
-        val month = floor((24 * l3) / 709.0).toInt()
-        val day = l3 - floor((709 * month) / 24.0).toInt()
-        val year = 30 * n + j - 30
+        var month: Int
+        var day: Int
+        var year: Int
+
+        val ummAlQuraTriple = runCatching {
+            val hijrah = java.time.chrono.HijrahChronology.INSTANCE.date(java.time.LocalDate.of(y, m, d))
+            Triple(
+                hijrah.get(java.time.temporal.ChronoField.YEAR),
+                hijrah.get(java.time.temporal.ChronoField.MONTH_OF_YEAR),
+                hijrah.get(java.time.temporal.ChronoField.DAY_OF_MONTH)
+            )
+        }.getOrNull()
+
+        if (ummAlQuraTriple != null) {
+            year = ummAlQuraTriple.first
+            month = ummAlQuraTriple.second
+            day = ummAlQuraTriple.third
+        } else {
+            val jd = floor(getJulianDate(y, m, d) + 0.5).toInt()
+            val l = jd - 1948440 + 10632
+            val n = floor((l - 1) / 10631.0).toInt()
+            val l2 = l - 10631 * n + 354
+            val j = (floor((10985 - l2) / 5316.0) * floor((50 * l2) / 17719.0) +
+                    floor(l2 / 5670.0) * floor((43 * l2) / 15238.0)).toInt()
+            val l3 = l2 - floor((30 - j) / 15.0).toInt() * floor((17719 * j) / 50.0).toInt() -
+                    floor(j / 16.0).toInt() * floor((15238 * j) / 43.0).toInt() + 29
+            month = floor((24 * l3) / 709.0).toInt()
+            day = l3 - floor((709 * month) / 24.0).toInt()
+            year = 30 * n + j - 30
+        }
 
         val hijriMonthsAr = listOf(
             "محرم", "صفر", "ربيع الأول", "ربيع الآخر",
@@ -291,4 +310,57 @@ object PrayerTimeCalculator {
             formattedAr = formattedAr
         )
     }
+
+    /**
+     * Aligns Hijri crescent-sighting conventions with the regional prayer calculation method
+     * and country when `hijriCalendarType == "auto"`.
+     */
+    fun regionalHijriOffsetDays(
+        method: CalculationMethod,
+        countryName: String = ""
+    ): Int {
+        val lower = countryName.lowercase()
+        val isWestCrescentRegion = method == CalculationMethod.MAGHREB_ARAB ||
+            method == CalculationMethod.MASHREQ_EGYPT ||
+            method == CalculationMethod.KARACHI ||
+            lower.contains("morocco") || lower.contains("المغرب") ||
+            lower.contains("algeria") || lower.contains("الجزائر") ||
+            lower.contains("tunisia") || lower.contains("تونس") ||
+            lower.contains("egypt") || lower.contains("مصر") ||
+            lower.contains("oman") || lower.contains("عمان") ||
+            lower.contains("pakistan") || lower.contains("باكستان") ||
+            lower.contains("india") || lower.contains("الهند") ||
+            lower.contains("bangladesh") || lower.contains("بنغلاديش")
+        return if (isWestCrescentRegion) -1 else 0
+    }
+
+    fun formatGmtZoneId(timezoneOffsetHours: Double): String {
+        val totalMinutes = (timezoneOffsetHours * 60.0).roundToInt()
+        val sign = if (totalMinutes >= 0) "+" else "-"
+        val absMinutes = abs(totalMinutes)
+        val hours = absMinutes / 60
+        val mins = absMinutes % 60
+        return String.format(java.util.Locale.US, "GMT%s%02d:%02d", sign, hours, mins)
+    }
+
+    fun getHijriDateForCity(
+        date: Date = Date(),
+        city: CityLocation,
+        method: CalculationMethod,
+        hijriCalendarType: String = "auto",
+        adjustmentDays: Int = 0
+    ): HijriDate {
+        val effectiveOffset = adjustmentDays + if (hijriCalendarType == "auto") {
+            regionalHijriOffsetDays(method, "${city.countryEn} ${city.countryAr}")
+        } else {
+            0
+        }
+        val zoneId = formatGmtZoneId(city.timezoneOffsetHours)
+        return getHijriDate(
+            date = date,
+            adjustmentDays = effectiveOffset,
+            timeZoneId = zoneId
+        )
+    }
 }
+

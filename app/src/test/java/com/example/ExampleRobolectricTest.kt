@@ -489,4 +489,26 @@ class ExampleRobolectricTest {
         assertEquals("صلاة على النبي معدلة", editedSound.nameAr)
         assertEquals("/data/user/0/com.aistudio.deeni.app/files/custom_audio/snd_salawat.mp3", editedSound.audioUrl)
     }
+
+    @Test
+    fun `test home hero banner preferences default kaaba presets and custom file path`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.local.AppPreferences(context)
+
+        assertEquals("kaaba", prefs.homeHeroBannerType.value)
+        assertEquals("", prefs.homeHeroCustomPath.value)
+
+        prefs.setHomeHeroBannerType("nabawi")
+        assertEquals("nabawi", prefs.homeHeroBannerType.value)
+
+        prefs.setHomeHeroBannerType("aqsa")
+        assertEquals("aqsa", prefs.homeHeroBannerType.value)
+
+        prefs.setHomeHeroBannerType("invalid_preset")
+        assertEquals("kaaba", prefs.homeHeroBannerType.value)
+
+        prefs.setHomeHeroCustomPath("/tmp/custom_mosque.jpg")
+        assertEquals("/tmp/custom_mosque.jpg", prefs.homeHeroCustomPath.value)
+        assertEquals("custom_file", prefs.homeHeroBannerType.value)
+    }
 }

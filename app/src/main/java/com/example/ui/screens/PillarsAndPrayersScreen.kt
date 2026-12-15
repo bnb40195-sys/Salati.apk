@@ -39,12 +39,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.AsmaulHusnaData
 import com.example.data.local.AsmaulHusnaEntry
+import com.example.data.local.HijriGuideTopic
+import com.example.data.local.HijriMonthEntry
+import com.example.data.local.HijriMonthsData
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.PrayerDefinitionEntry
 import com.example.data.local.RuqyahData
 import com.example.data.local.RuqyahEntry
 import com.example.data.models.BattleInfo
+import com.example.data.models.CityLocation
 import com.example.data.models.InventionInfo
 import com.example.data.models.ReaderBackgroundsCatalog
 import com.example.data.models.ReaderContentDomain
@@ -54,8 +58,9 @@ import com.example.data.models.ReaderVoicesCatalog
 import com.example.data.services.BackgroundReaderController
 import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
+import com.example.data.services.WeatherService
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.components.ScreenshotListPillRow
 import com.example.ui.components.ScreenshotRowAccentBlue
 import com.example.ui.components.UnifiedContentReaderScreen
@@ -75,6 +80,9 @@ fun PillarsAndPrayersScreen(
     majorConquests: List<BattleInfo> = emptyList(),
     majorSaraya: List<BattleInfo> = emptyList(),
     inventions: List<InventionInfo> = emptyList(),
+    selectedCity: CityLocation = CityLocation("مكة المكرمة", "Makkah", "السعودية", "Saudi Arabia", 21.4225, 39.8262, 3.0),
+    timeFormat: String = "24h",
+    weatherService: WeatherService? = null,
     onSpeakText: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
@@ -83,7 +91,7 @@ fun PillarsAndPrayersScreen(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 6)) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 10)) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRuqyahCategory by remember { mutableStateOf(RuqyahData.categories.first()) }
     var selectedPillar by remember { mutableStateOf<IslamPillarEntry?>(null) }
@@ -91,7 +99,9 @@ fun PillarsAndPrayersScreen(
     var selectedPrayer by remember { mutableStateOf<PrayerDefinitionEntry?>(null) }
     var selectedAsma by remember { mutableStateOf<AsmaulHusnaEntry?>(null) }
     var selectedRuqyah by remember { mutableStateOf<RuqyahEntry?>(null) }
-    var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+    var selectedHijriGuide by remember { mutableStateOf<HijriGuideTopic?>(null) }
+    var selectedHijriMonth by remember { mutableStateOf<HijriMonthEntry?>(null) }
+    var selectedFullBattle by remember { mutableStateOf<Triple<BattleInfo, List<ReaderPlayableItem>, Int>?>(null) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
 
@@ -111,12 +121,14 @@ fun PillarsAndPrayersScreen(
         kotlinx.coroutines.flow.MutableStateFlow(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
     }).collectAsStateWithLifecycle()
     val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
-        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID)
     }).collectAsStateWithLifecycle()
     val playbackState by (readerController?.state ?: remember {
         kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
     }).collectAsStateWithLifecycle()
-    val activeVoice = remember(selectedVoiceId) { ReaderVoicesCatalog.getVoiceById(selectedVoiceId) }
+    val activeVoice = remember(selectedVoiceId) {
+        ReaderVoicesCatalog.getVoiceById(ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID)
+    }
     val increaseFont: () -> Unit = {
         if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
         else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
@@ -126,25 +138,6 @@ fun PillarsAndPrayersScreen(
         else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
     }
 
-    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
-        val (queue, startIdx) = directPlayerQueue!!
-        UnifiedContentReaderScreen(
-            items = queue,
-            initialIndex = startIdx,
-            digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
-            onBack = { directPlayerQueue = null },
-            modifier = modifier
-        )
-        return
-    }
-
-    val pillars = islamPillars
-    val imanList = imanPillars
-    val prayers = prayerDefinitions
-    val asmaList = AsmaulHusnaData.names
-    val ruqyahList = ruqyahItems
     val allBattlesCombined = remember(battles, majorConquests, majorSaraya) {
         val combined = mutableListOf<BattleInfo>()
         combined.addAll(battles)
@@ -158,14 +151,13 @@ fun PillarsAndPrayersScreen(
         appPreferences?.setReaderBackgroundId(nextBg)
     }
 
-    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { queue, idx ->
-        if (queue.isNotEmpty() && appPreferences != null && readerController != null) {
-            onStopSpeaking()
-            appPreferences.setReaderImmersiveMode(true)
-            readerController.openQueue(queue, idx, autoPlay = true)
-            directPlayerQueue = queue to idx
-        }
-    }
+    val launchFullscreenQueue: (List<ReaderPlayableItem>, Int) -> Unit = { _, _ -> }
+
+    val pillars = islamPillars
+    val imanList = imanPillars
+    val prayers = prayerDefinitions
+    val asmaList = AsmaulHusnaData.names
+    val ruqyahList = ruqyahItems
 
     val filteredPrayers = remember(prayers, searchQuery) {
         if (searchQuery.isBlank()) prayers
@@ -219,8 +211,78 @@ fun PillarsAndPrayersScreen(
                 onStopSpeaking()
                 selectedRuqyah = null
             }
+            selectedHijriGuide != null -> {
+                onStopSpeaking()
+                selectedHijriGuide = null
+            }
+            selectedHijriMonth != null -> {
+                onStopSpeaking()
+                selectedHijriMonth = null
+            }
+            selectedFullBattle != null -> {
+                onStopSpeaking()
+                selectedFullBattle = null
+            }
             else -> onBack()
         }
+    }
+
+    if (selectedFullBattle != null) {
+        val (battle, battleQueue, battleIdx) = selectedFullBattle!!
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "battle_${battle.id}"
+        BattleFullScreenReaderView(
+            battle = battle,
+            digitType = digitType,
+            selectedFontId = effectiveFontId,
+            fontFamily = readerFontFamily,
+            fontSizeDelta = fontSizeDelta,
+            activeVoiceNameAr = activeVoice.shortChipNameAr,
+            isPlaying = isPlayingThis,
+            sharePayload = battleQueue.getOrNull(battleIdx)?.sharePayload ?: battle.detailsAr,
+            onPlayPause = {
+                if (readerController != null) {
+                    if (isPlayingThis) readerController.pause()
+                    else readerController.openQueue(battleQueue, battleIdx, autoPlay = true)
+                } else {
+                    onSpeakText("${battle.nameAr}. ${battle.detailsAr}. ${battle.eventsAr}. ${battle.lessonsAr}")
+                }
+            },
+            onLaunchFullscreenQueue = { launchFullscreenQueue(battleQueue, battleIdx) },
+            onOpenFontSheet = { showFontSheet = true },
+            onIncreaseFont = increaseFont,
+            onDecreaseFont = decreaseFont,
+            onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null,
+            onBack = { selectedFullBattle = null },
+            modifier = modifier
+        )
+        if (showVoiceSheet) {
+            VoiceSelectorBottomSheet(
+                selectedVoiceId = activeVoice.id,
+                playbackSpeed = playbackState.playbackSpeed,
+                backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+                digitType = digitType,
+                domain = ReaderContentDomain.ISLAMIC_INFO,
+                isQuranContent = false,
+                onSelectVoice = { voiceId ->
+                    if (readerController != null) readerController.setVoice(voiceId)
+                    else appPreferences?.setReaderVoiceId(voiceId)
+                },
+                onSelectSpeed = { readerController?.setSpeed(it) },
+                onToggleBackgroundPlay = { readerController?.setBackgroundPlayEnabled(it) },
+                onDismiss = { showVoiceSheet = false }
+            )
+        }
+        if (showFontSheet) {
+            FontSelectorBottomSheet(
+                selectedFontId = effectiveFontId,
+                onSelectFont = { fontId ->
+                    if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                    else localFontId = fontId
+                },
+                onDismiss = { showFontSheet = false }
+            )
+        }
+        return
     }
 
     if (selectedPillar != null) {
@@ -334,6 +396,58 @@ fun PillarsAndPrayersScreen(
         return
     }
 
+    if (selectedHijriGuide != null) {
+        val current = selectedHijriGuide!!
+        val guides = HijriMonthsData.guideTopics
+        val idx = guides.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "hijri_guide_${current.id}"
+        HijriGuideDetailReaderView(
+            guide = current,
+            index = idx,
+            allGuides = guides,
+            digitType = digitType,
+            fontFamily = readerFontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onIncreaseFont = increaseFont,
+            onDecreaseFont = decreaseFont,
+            onPrevious = if (idx > 0) ({ selectedHijriGuide = guides[idx - 1] }) else null,
+            onNext = if (idx < guides.lastIndex) ({ selectedHijriGuide = guides[idx + 1] }) else null,
+            onBackToList = { selectedHijriGuide = null },
+            onLaunchQueue = launchFullscreenQueue,
+            onSpeakText = onSpeakText,
+            appPreferences = appPreferences,
+            readerController = readerController
+        )
+        return
+    }
+
+    if (selectedHijriMonth != null) {
+        val current = selectedHijriMonth!!
+        val months = HijriMonthsData.months
+        val idx = months.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "hijri_month_${current.id}"
+        HijriMonthDetailReaderView(
+            month = current,
+            index = idx,
+            allMonths = months,
+            digitType = digitType,
+            fontFamily = readerFontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onIncreaseFont = increaseFont,
+            onDecreaseFont = decreaseFont,
+            onPrevious = if (idx > 0) ({ selectedHijriMonth = months[idx - 1] }) else null,
+            onNext = if (idx < months.lastIndex) ({ selectedHijriMonth = months[idx + 1] }) else null,
+            onBackToList = { selectedHijriMonth = null },
+            onLaunchQueue = launchFullscreenQueue,
+            onSpeakText = onSpeakText,
+            appPreferences = appPreferences,
+            readerController = readerController
+        )
+        return
+    }
+
     val tabSubtitle = when (selectedTab) {
         0 -> "${pillars.size} أركان مع الأدلة والشروط"
         1 -> "${imanList.size} أركان للإيمان مع الأدلة والتفصيل"
@@ -341,7 +455,11 @@ fun PillarsAndPrayersScreen(
         3 -> "${asmaList.size} اسماً من أسماء الله الحسنى مع الشرح والأدلة"
         4 -> "${ruqyahList.size} آية ودعاء للرقية والتحصين الشرعي"
         5 -> "${allBattlesCombined.size} غزوة وفتح وسرية من التاريخ الإسلامي"
-        else -> "${inventions.size} اختراعاً وإنجازاً من الحضارة الإسلامية"
+        6 -> "${inventions.size} اختراعاً وإنجازاً من الحضارة الإسلامية"
+        7 -> "التعريف والشروط والأحكام والفوائد لـ ${HijriMonthsData.months.size} شهراً هجرياً"
+        8 -> "معنى لا إله إلا الله، أقسام التوحيد، الشروط الـ 8، ونواقض الإسلام الـ 10"
+        9 -> "يوم الوعيد، 12 علامة صغرى، و 9 علامات كبرى مع الأحاديث الصحيحة"
+        else -> "مواقيت الصلاة لدول وعواصم العالم حسب القارات الست بتوقيتها المحلي"
     }
 
     val tabBadge = when (selectedTab) {
@@ -351,7 +469,11 @@ fun PillarsAndPrayersScreen(
         3 -> "الأسماء الحسنى"
         4 -> "الرقية والتحصين"
         5 -> "غزوات النبي ﷺ"
-        else -> "إختراعات المسلمين"
+        6 -> "إختراعات المسلمين"
+        7 -> "الأشهر الهجرية"
+        8 -> "قسم التوحيد"
+        9 -> "علامات الساعة"
+        else -> "أوقات الصلاة العالمية"
     }
 
     Column(
@@ -512,6 +634,34 @@ fun PillarsAndPrayersScreen(
                             onClick = { selectedTab = 6; searchQuery = "" },
                             modifier = Modifier.testTag("tab_muslim_inventions")
                         )
+                        InfoSegmentPill(
+                            title = DigitFormatter.format("الأشهر الهجرية (${HijriMonthsData.months.size})", digitType),
+                            icon = Icons.Filled.CalendarMonth,
+                            isSelected = selectedTab == 7,
+                            onClick = { selectedTab = 7; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_hijri_months")
+                        )
+                        InfoSegmentPill(
+                            title = "التوحيد ولا إله إلا الله",
+                            icon = Icons.Filled.Stars,
+                            isSelected = selectedTab == 8,
+                            onClick = { selectedTab = 8; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_tawheed")
+                        )
+                        InfoSegmentPill(
+                            title = "علامات الساعة",
+                            icon = Icons.Filled.Warning,
+                            isSelected = selectedTab == 9,
+                            onClick = { selectedTab = 9; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_signs_of_hour")
+                        )
+                        InfoSegmentPill(
+                            title = "أوقات الصلاة العالمية",
+                            icon = Icons.Filled.Public,
+                            isSelected = selectedTab == 10,
+                            onClick = { selectedTab = 10; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_world_prayer_times")
+                        )
                     }
                 }
 
@@ -522,7 +672,11 @@ fun PillarsAndPrayersScreen(
                         3 -> "ابحث في أسماء الله الحسنى ومعانيها..."
                         4 -> "ابحث في آيات وأدعية الرقية الشرعية..."
                         5 -> "ابحث عن غزوة، قائد، أو معركة..."
-                        else -> "ابحث عن اختراع، عالم مسلم، أو مجال..."
+                        6 -> "ابحث عن اختراع، عالم مسلم، أو مجال..."
+                        7 -> "ابحث في الأشهر الهجرية، شروطها، أحكامها، والأشهر الحرم..."
+                        8 -> "ابحث في التوحيد، شروط لا إله إلا الله، ونواقض الإسلام..."
+                        9 -> "ابحث في علامات الساعة والأحاديث النبوية..."
+                        else -> "ابحث عن دولة أو عاصمة..."
                     }
                     OutlinedTextField(
                         value = searchQuery,
@@ -544,17 +698,6 @@ fun PillarsAndPrayersScreen(
                         singleLine = true
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = effectiveFontId,
-                    fontSizeDelta = fontSizeDelta,
-                    activeVoiceNameAr = activeVoice.shortChipNameAr,
-                    onOpenFontSheet = { showFontSheet = true },
-                    onIncreaseFont = increaseFont,
-                    onDecreaseFont = decreaseFont,
-                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
-                )
             }
         }
 
@@ -845,12 +988,16 @@ fun PillarsAndPrayersScreen(
                     onIncreaseFont = increaseFont,
                     onDecreaseFont = decreaseFont,
                     onOpenVoiceSheet = { showVoiceSheet = true },
+                    onOpenBattleFullScreen = { battle, queue, idx ->
+                        selectedFullBattle = Triple(battle, queue, idx)
+                    },
+                    showFilterChips = false,
                     showTopToolbar = false,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            else -> {
+            6 -> {
                 IslamicInfoInventionsTab(
                     inventions = inventions,
                     searchQuery = searchQuery,
@@ -884,12 +1031,73 @@ fun PillarsAndPrayersScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+
+            7 -> {
+                HijriMonthsTabContent(
+                    searchQuery = searchQuery,
+                    digitType = digitType,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    onSelectGuide = { selectedHijriGuide = it },
+                    onSelectMonth = { selectedHijriMonth = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            8 -> {
+                TawheedTabContent(
+                    searchQuery = searchQuery,
+                    digitType = digitType,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    activePlayingItemId = playbackState.currentItem?.id,
+                    isAudioPlaying = playbackState.isPlaying,
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onLaunchQueue = launchFullscreenQueue,
+                    onSpeakText = onSpeakText,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            9 -> {
+                SignsOfHourScreen(
+                    digitType = digitType,
+                    onSpeakText = onSpeakText,
+                    onStopSpeaking = onStopSpeaking,
+                    onOpenDrawer = onOpenDrawer,
+                    onBack = onBack,
+                    appPreferences = appPreferences,
+                    readerController = readerController,
+                    embeddedInIslamicInfo = true,
+                    externalSearchQuery = searchQuery,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            else -> {
+                WorldPrayerTimesScreen(
+                    selectedCity = selectedCity,
+                    timeFormat = timeFormat,
+                    digitType = digitType,
+                    weatherService = weatherService,
+                    onSelectCountryAsCity = {},
+                    onBack = onBack,
+                    embeddedInIslamicInfo = true,
+                    externalSearchQuery = searchQuery,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 
     if (showVoiceSheet) {
         VoiceSelectorBottomSheet(
-            selectedVoiceId = selectedVoiceId,
+            selectedVoiceId = activeVoice.id,
             playbackSpeed = playbackState.playbackSpeed,
             backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
             digitType = digitType,

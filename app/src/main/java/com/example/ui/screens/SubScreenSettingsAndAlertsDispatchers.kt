@@ -79,6 +79,8 @@ internal fun DispatchAdvancedSettingsScreen(
     val adhanNotificationMode by appPreferences.adhanNotificationMode.collectAsStateWithLifecycle()
     val quranFontSize by appPreferences.quranFontSize.collectAsStateWithLifecycle()
     val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+    val homeHeroBannerType by appPreferences.homeHeroBannerType.collectAsStateWithLifecycle()
+    val homeHeroCustomPath by appPreferences.homeHeroCustomPath.collectAsStateWithLifecycle()
 
     SettingsScreen(
         selectedCity = selectedCity,
@@ -86,6 +88,10 @@ internal fun DispatchAdvancedSettingsScreen(
         onUpdateQuranFontSize = { appPreferences.setQuranFontSize(it) },
         readerFontId = readerFontId,
         onSelectReaderFontId = { appPreferences.setReaderFontFamily(it) },
+        homeHeroBannerType = homeHeroBannerType,
+        homeHeroCustomPath = homeHeroCustomPath,
+        onSelectHomeHeroBannerType = { appPreferences.setHomeHeroBannerType(it) },
+        onSetHomeHeroCustomPath = { appPreferences.setHomeHeroCustomPath(it) },
         autoGpsLocation = autoGpsLocation,
         onToggleAutoGpsLocation = { appPreferences.setAutoGpsLocation(it) },
         calculationMethod = calcMethod,
@@ -112,9 +118,15 @@ internal fun DispatchAdvancedSettingsScreen(
         prophetStories = prophetStoriesList,
         islamicQAs = islamicQAsList,
         timeFormat = timeFormat,
-        onUpdateTimeFormat = { appPreferences.setTimeFormat(it) },
+        onUpdateTimeFormat = {
+            appPreferences.setTimeFormat(it)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        },
         digitType = digitType,
-        onUpdateDigitType = { appPreferences.setDigitType(it) },
+        onUpdateDigitType = {
+            appPreferences.setDigitType(it)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        },
         ongoingNotification = ongoingPrayerNotification,
         onToggleOngoingNotification = { appPreferences.setOngoingPrayerNotification(it) },
         onSendCenterNotification = triggerCenterNotification,
@@ -127,9 +139,18 @@ internal fun DispatchAdvancedSettingsScreen(
             appPreferences.setCity(city)
             com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         },
-        onSelectCalculationMethod = { appPreferences.setCalculationMethod(it) },
-        onSelectJuristicMethod = { appPreferences.setJuristicMethod(it) },
-        onSetPrayerOffset = { type, off -> appPreferences.setPrayerOffset(type, off) },
+        onSelectCalculationMethod = {
+            appPreferences.setCalculationMethod(it)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        },
+        onSelectJuristicMethod = {
+            appPreferences.setJuristicMethod(it)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        },
+        onSetPrayerOffset = { type, off ->
+            appPreferences.setPrayerOffset(type, off)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        },
         onRefreshWeather = {
             scope.launch {
                 managers.weatherService.refreshWeather(selectedCity.latitude, selectedCity.longitude)
@@ -147,9 +168,11 @@ internal fun DispatchAdvancedSettingsScreen(
         },
         onUpdateHijriSettings = { type, adj, mode ->
             appPreferences.setHijriSettings(type, adj, mode)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         },
         onUpdateUtcSettings = { mode, hours ->
             appPreferences.setUtcSettings(mode, hours)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         },
         onSelectBgTheme = { appPreferences.setAppBackgroundTheme(it) },
         onOpenCreatorStudio = { if (isDeveloperUnlocked) onNavigateSubScreen(SubScreen.CREATOR_STUDIO) },

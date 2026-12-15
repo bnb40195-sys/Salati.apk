@@ -59,6 +59,7 @@ class OfflineAudioCacheManager(private val context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val rootDir = File(context.filesDir, "offline_audio")
@@ -556,7 +557,10 @@ class OfflineAudioCacheManager(private val context: Context) {
     ): Boolean {
         val partFile = File(destFile.parentFile, "${destFile.name}.part")
         return try {
-            val request = Request.Builder().url(url).build()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return false
                 val body = response.body ?: return false

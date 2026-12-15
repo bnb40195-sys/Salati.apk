@@ -37,7 +37,7 @@ import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.theme.GoldAccent
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,14 +138,11 @@ fun MushafContinuousPageView(
                 }
             }
 
-            ReaderFontAndZoomToolbar(
-                selectedFontId = selectedFontId,
+            ReaderZoomBar(
                 fontSizeDelta = currentFontSize - 22,
                 fontSizeBadgeText = DigitFormatter.format(currentFontSize, digitType),
-                onOpenFontSheet = { showFontSheet = true },
                 onIncreaseFont = onIncreaseFontSize,
                 onDecreaseFont = onDecreaseFontSize,
-                onOpenVoiceSheet = null,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
 

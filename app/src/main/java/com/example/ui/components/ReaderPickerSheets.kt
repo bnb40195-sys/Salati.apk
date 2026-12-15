@@ -219,7 +219,7 @@ fun VoiceSelectorBottomSheet(
                 }
             }
 
-            if (cacheManager != null) {
+            if (isQuranContent && cacheManager != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF23252C),
@@ -271,7 +271,7 @@ fun VoiceSelectorBottomSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "الأصوات تعمل بدون نت مباشرة وتتحسن بتحميل الآيات",
+                                    text = "تلاوات القرآن تعمل بدون نت عند تنزيل السور أو الآيات",
                                     fontSize = 10.sp,
                                     color = Color.White.copy(alpha = 0.7f),
                                     textAlign = TextAlign.End
@@ -287,6 +287,21 @@ fun VoiceSelectorBottomSheet(
                             )
                         }
                     }
+                }
+            } else if (!isQuranContent) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldLight.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "القراءة في المعلومات الإسلامية والسنة والقصص والأذكار تعتمد على صوت الروبوت الآلي بدون نت 100%",
+                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
                 }
             }
 
@@ -560,6 +575,22 @@ fun BackgroundSelectorBottomSheet(
         }
     }
 
+    val fileManagerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            isCopyingPhoto = true
+            scope.launch {
+                val savedPath = copyPickerImageToAppFiles(context, uri)
+                isCopyingPhoto = false
+                if (savedPath != null) {
+                    onCustomPhotoPicked(savedPath)
+                    onDismiss()
+                }
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF17181C),
@@ -597,40 +628,68 @@ fun BackgroundSelectorBottomSheet(
                 }
             }
 
-            // Pick from Gallery button (Zero-permission Android Photo Picker)
-            OutlinedButton(
-                onClick = {
-                    photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                enabled = !isCopyingPhoto,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color.White.copy(alpha = 0.10f),
-                    contentColor = Color.White
-                ),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .testTag("pick_custom_bg_button")
+            // Pick from Gallery & Phone File Manager buttons (Zero-permission)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (isCopyingPhoto) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
+                OutlinedButton(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    enabled = !isCopyingPhoto,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.10f),
+                        contentColor = Color.White
+                    ),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 50.dp)
+                        .testTag("pick_custom_bg_button")
+                ) {
+                    if (isCopyingPhoto) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "من المعرض",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                } else {
-                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "اختيار صورة خلفية من المعرض",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+
+                OutlinedButton(
+                    onClick = { fileManagerLauncher.launch(arrayOf("image/*")) },
+                    enabled = !isCopyingPhoto,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = GoldAccent.copy(alpha = 0.12f),
+                        contentColor = GoldAccent
+                    ),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 50.dp)
+                        .testTag("pick_custom_bg_file_manager_button")
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "مدير الملفات",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
 
             val allOptions = remember(customBgPath) {

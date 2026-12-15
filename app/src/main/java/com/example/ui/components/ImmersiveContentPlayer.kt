@@ -233,7 +233,7 @@ fun UnifiedContentReaderScreen(
 
         if (showVoiceSheet) {
             VoiceSelectorBottomSheet(
-                selectedVoiceId = playbackState.selectedVoiceId,
+                selectedVoiceId = voice.id,
                 playbackSpeed = playbackState.playbackSpeed,
                 backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
                 digitType = digitType,
@@ -429,25 +429,6 @@ private fun SheetCardReaderView(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            onClick = onOpenFontSheet,
-                            shape = RoundedCornerShape(10.dp),
-                            color = neutralGlass,
-                            border = BorderStroke(1.dp, neutralBorder),
-                            modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .testTag("sheet_reader_font_family")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(Icons.Filled.TextFields, contentDescription = "نوع الخط", tint = GoldAccent, modifier = Modifier.size(14.dp))
-                                Text("نوع الخط", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
                         Surface(
                             onClick = onDecreaseFont,
                             shape = RoundedCornerShape(10.dp),
@@ -1010,19 +991,6 @@ private fun ImmersiveFullscreenPlayerView(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                             Text("A+", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Surface(
-                        onClick = onOpenFontSheet,
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.Black.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .testTag("immersive_font_family")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Icon(Icons.Filled.TextFields, contentDescription = "نوع الخط", tint = GoldAccent, modifier = Modifier.size(16.dp))
                         }
                     }
                     Surface(

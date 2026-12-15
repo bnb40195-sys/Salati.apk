@@ -47,12 +47,17 @@ fun WorldPrayerTimesScreen(
     weatherService: WeatherService? = null,
     onSelectCountryAsCity: (WorldCountryInfo) -> Unit,
     onBack: () -> Unit,
+    embeddedInIslamicInfo: Boolean = false,
+    externalSearchQuery: String? = null,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
+    if (!embeddedInIslamicInfo) {
+        BackHandler(onBack = onBack)
+    }
 
     var selectedContinent by remember { mutableStateOf(WorldContinent.ALL) }
-    var searchQuery by remember { mutableStateOf("") }
+    var internalSearchQuery by remember { mutableStateOf("") }
+    val searchQuery = externalSearchQuery ?: internalSearchQuery
 
     val filteredCountries = remember(selectedContinent, searchQuery) {
         val base = WorldCountriesDataset.getCountriesForContinent(selectedContinent)
@@ -80,64 +85,72 @@ fun WorldPrayerTimesScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(
+                    if (embeddedInIslamicInfo) Modifier
+                    else Modifier.statusBarsPadding().navigationBarsPadding()
+                )
                 .testTag("world_prayer_times_screen")
         ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp).testTag("world_prayers_back_btn")
+            if (!embeddedInIslamicInfo) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع", tint = greenAccent)
-                }
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(48.dp).testTag("world_prayers_back_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع", tint = greenAccent)
+                    }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "أوقات الصلاة لدول العالم",
-                        color = GoldAccent,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "مرتبة حسب القارات الست بتوقيتها المحلي",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "أوقات الصلاة لدول العالم",
+                            color = GoldAccent,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "مرتبة حسب القارات الست بتوقيتها المحلي",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
 
-                Spacer(modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.size(48.dp))
+                }
             }
 
-            // Search bar
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("ابحث عن دولة أو عاصمة...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "بحث") },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "مسح")
+            if (externalSearchQuery == null) {
+                // Search bar
+                OutlinedTextField(
+                    value = internalSearchQuery,
+                    onValueChange = { internalSearchQuery = it },
+                    placeholder = { Text("ابحث عن دولة أو عاصمة...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "بحث") },
+                    trailingIcon = {
+                        if (internalSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { internalSearchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "مسح")
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .testTag("world_countries_search_input")
-            )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("world_countries_search_input")
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+            } else {
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             // Continent filter tabs
             Row(

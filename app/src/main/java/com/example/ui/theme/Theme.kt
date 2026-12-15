@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
 
 val LocalDeeniPalette = staticCompositionLocalOf { PresetAppPalettes.defaultEmerald }
@@ -20,6 +21,7 @@ val LocalDeeniPalette = staticCompositionLocalOf { PresetAppPalettes.defaultEmer
 fun MyApplicationTheme(
     darkTheme: Boolean = true,
     palette: AppColorPalette = PresetAppPalettes.defaultEmerald,
+    fontFamily: FontFamily = FontFamily.Default,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -105,7 +107,7 @@ fun MyApplicationTheme(
     CompositionLocalProvider(LocalDeeniPalette provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = buildDeeniTypography(fontFamily),
             content = content
         )
     }

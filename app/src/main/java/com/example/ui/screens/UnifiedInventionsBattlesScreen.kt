@@ -35,7 +35,7 @@ import com.example.data.services.BackgroundReaderController
 import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.components.ScreenshotListPillRow
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.components.VoiceSelectorBottomSheet
@@ -56,22 +56,9 @@ fun UnifiedInventionsBattlesScreen(
     modifier: Modifier = Modifier
 ) {
     var directPlayerQueue by remember { mutableStateOf<Pair<List<ReaderPlayableItem>, Int>?>(null) }
+    var selectedFullBattle by remember { mutableStateOf<Triple<BattleInfo, List<ReaderPlayableItem>, Int>?>(null) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
-
-    if (directPlayerQueue != null && appPreferences != null && readerController != null) {
-        val (queue, startIdx) = directPlayerQueue!!
-        UnifiedContentReaderScreen(
-            items = queue,
-            initialIndex = startIdx,
-            digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
-            onBack = { directPlayerQueue = null },
-            modifier = modifier
-        )
-        return
-    }
 
     var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
     var localFontDelta by remember { mutableIntStateOf(0) }
@@ -89,12 +76,73 @@ fun UnifiedInventionsBattlesScreen(
         kotlinx.coroutines.flow.MutableStateFlow(ReaderBackgroundsCatalog.DEFAULT_BACKGROUND_ID)
     }).collectAsStateWithLifecycle()
     val selectedVoiceId by (appPreferences?.readerVoiceId ?: remember {
-        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_VOICE_ID)
+        kotlinx.coroutines.flow.MutableStateFlow(ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID)
     }).collectAsStateWithLifecycle()
     val playbackState by (readerController?.state ?: remember {
         kotlinx.coroutines.flow.MutableStateFlow(BackgroundReaderUiState())
     }).collectAsStateWithLifecycle()
-    val activeVoice = remember(selectedVoiceId) { ReaderVoicesCatalog.getVoiceById(selectedVoiceId) }
+    val activeVoice = remember(selectedVoiceId) {
+        ReaderVoicesCatalog.getVoiceById(ReaderVoicesCatalog.DEFAULT_NON_QURAN_VOICE_ID)
+    }
+
+    if (selectedFullBattle != null) {
+        val (battle, battleQueue, battleIdx) = selectedFullBattle!!
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "battle_${battle.id}"
+        BattleFullScreenReaderView(
+            battle = battle,
+            digitType = digitType,
+            selectedFontId = selectedFontId,
+            fontFamily = readerFontFamily,
+            fontSizeDelta = fontSizeDelta,
+            activeVoiceNameAr = activeVoice.shortChipNameAr,
+            isPlaying = isPlayingThis,
+            sharePayload = battleQueue.getOrNull(battleIdx)?.sharePayload ?: battle.detailsAr,
+            onPlayPause = {
+                if (readerController != null) {
+                    if (isPlayingThis) readerController.pause()
+                    else readerController.openQueue(battleQueue, battleIdx, autoPlay = true)
+                }
+            },
+            onLaunchFullscreenQueue = {},
+            onOpenFontSheet = { showFontSheet = true },
+            onIncreaseFont = {
+                if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
+                else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
+            },
+            onDecreaseFont = {
+                if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
+                else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
+            },
+            onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null,
+            onBack = { selectedFullBattle = null },
+            modifier = modifier
+        )
+        if (showVoiceSheet && appPreferences != null) {
+            VoiceSelectorBottomSheet(
+                selectedVoiceId = activeVoice.id,
+                playbackSpeed = playbackState.playbackSpeed,
+                backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
+                digitType = digitType,
+                domain = ReaderContentDomain.ISLAMIC_INFO,
+                isQuranContent = false,
+                onSelectVoice = { readerController?.setVoice(it) ?: appPreferences.setReaderVoiceId(it) },
+                onSelectSpeed = { readerController?.setSpeed(it) },
+                onToggleBackgroundPlay = { readerController?.setBackgroundPlayEnabled(it) },
+                onDismiss = { showVoiceSheet = false }
+            )
+        }
+        if (showFontSheet) {
+            FontSelectorBottomSheet(
+                selectedFontId = selectedFontId,
+                onSelectFont = { fontId ->
+                    if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
+                    else localFontId = fontId
+                },
+                onDismiss = { showFontSheet = false }
+            )
+        }
+        return
+    }
 
     androidx.activity.compose.BackHandler(onBack = onBack)
 
@@ -269,56 +317,6 @@ fun UnifiedInventionsBattlesScreen(
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true
                 )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Sub-category Filter Chips
-                if (selectedTab == 0) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        val filters = listOf("الكل", "الغزوات الكبرى", "الفتوحات", "السرايا")
-                        items(filters) { f ->
-                            FilterChip(
-                                selected = selectedBattleFilter == f,
-                                onClick = { selectedBattleFilter = f },
-                                label = { Text(f, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(inventionFields) { field ->
-                            FilterChip(
-                                selected = selectedInventionField == field,
-                                onClick = { selectedInventionField = field },
-                                label = { Text(field, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = selectedFontId,
-                    fontSizeDelta = fontSizeDelta,
-                    activeVoiceNameAr = activeVoice.shortChipNameAr,
-                    onOpenFontSheet = { showFontSheet = true },
-                    onIncreaseFont = {
-                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
-                        else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
-                    },
-                    onDecreaseFont = {
-                        if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
-                        else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
-                    },
-                    onOpenVoiceSheet = if (appPreferences != null) ({ showVoiceSheet = true }) else null
-                )
             }
         }
 
@@ -361,6 +359,9 @@ fun UnifiedInventionsBattlesScreen(
                     onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
                     onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
                     onOpenVoiceSheet = { showVoiceSheet = true },
+                    onOpenBattleFullScreen = { battle, queue, idx ->
+                        selectedFullBattle = Triple(battle, queue, idx)
+                    },
                     modifier = Modifier.weight(1f)
                 )
             } else {
@@ -380,7 +381,17 @@ fun UnifiedInventionsBattlesScreen(
                         ScreenshotListPillRow(
                             titleAr = b.nameAr,
                             subtitleAr = DigitFormatter.format("${b.yearH} هـ • ${b.leaderMuslims}", digitType),
-                            onClick = { isExpanded = !isExpanded },
+                            onClick = {
+                                val fallbackItem = ReaderPlayableItem(
+                                    id = "battle_${b.id}",
+                                    domain = ReaderContentDomain.ISLAMIC_INFO,
+                                    categoryTitleAr = "غزوات النبي ﷺ",
+                                    titleAr = b.nameAr,
+                                    textAr = b.detailsAr,
+                                    sharePayload = "${b.nameAr}\n\n${b.detailsAr}\n\n${b.eventsAr}\n\n${b.lessonsAr}"
+                                )
+                                selectedFullBattle = Triple(b, listOf(fallbackItem), 0)
+                            },
                             modifier = Modifier.testTag("islamic_info_battle_card_${b.id}")
                         )
                         AnimatedVisibility(visible = isExpanded) {
@@ -515,7 +526,7 @@ fun UnifiedInventionsBattlesScreen(
 
     if (showVoiceSheet && appPreferences != null) {
         VoiceSelectorBottomSheet(
-            selectedVoiceId = selectedVoiceId,
+            selectedVoiceId = activeVoice.id,
             playbackSpeed = playbackState.playbackSpeed,
             backgroundPlayEnabled = playbackState.backgroundPlayEnabled,
             digitType = digitType,

@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,6 +31,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.FullScreenAdhanActivity
+import com.example.data.local.AppPreferences
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.PrayerType
@@ -2235,8 +2240,13 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // 7. نافذة إشعار الأذان (عادي أو شاشة كاملة تملأ الهاتف)
+                // 7. نافذة إشعار الأذان (عادي أو شاشة كاملة مع خيارات صورة متحركة أو فيديو)
                 item {
+                    val adhanContext = LocalContext.current
+                    val adhanPrefs = remember(adhanContext) { AppPreferences(adhanContext) }
+                    val visualMode by adhanPrefs.adhanWindowVisualMode.collectAsStateWithLifecycle()
+                    val selectedScene by adhanPrefs.adhanWindowScene.collectAsStateWithLifecycle()
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2262,7 +2272,7 @@ fun UnifiedAdhanReminderScreen(
                                         color = GoldAccent
                                     )
                                     Text(
-                                        text = "اختر طريقة ظهور تنبيه الأذان عند دخول وقت الصلاة",
+                                        text = "اختر طريقة ظهور تنبيه الأذان ونمط العرض (صورة متحركة أو فيديو)",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2312,16 +2322,112 @@ fun UnifiedAdhanReminderScreen(
                                 }
                             }
 
-                            Button(
-                                onClick = onTestAdhanWindowMode,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("test_adhan_window_mode_button")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                            Text(
+                                text = "خلفية ونمط شاشة الأذان",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("معاينة وتجربة نافذة الأذان", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                listOf(
+                                    "animated" to "صورة متحركة",
+                                    "video" to "فيديو",
+                                    "static" to "صورة ثابتة"
+                                ).forEach { (vMode, vTitle) ->
+                                    val selected = visualMode == vMode
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            adhanPrefs.setAdhanWindowVisualMode(vMode)
+                                            onUpdateAdhanNotificationMode("fullscreen")
+                                        },
+                                        label = {
+                                            Text(
+                                                text = vTitle,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("adhan_visual_mode_$vMode"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = GoldAccent.copy(alpha = 0.2f),
+                                            selectedLabelColor = GoldAccent
+                                        )
+                                    )
+                                }
+                            }
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(
+                                    listOf(
+                                        "minarets_sunset" to "مآذن الحرم",
+                                        "twilight_mosque" to "مسجد الغسق",
+                                        "kaaba_night" to "الكعبة المشرفة",
+                                        "emerald_lantern" to "فانوس الزمرد"
+                                    )
+                                ) { (sceneKey, sceneTitle) ->
+                                    val selected = selectedScene == sceneKey
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { adhanPrefs.setAdhanWindowScene(sceneKey) },
+                                        label = { Text(sceneTitle, fontSize = 11.sp) },
+                                        modifier = Modifier.testTag("adhan_scene_$sceneKey"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                                        )
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onTestAdhanWindowMode,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("test_adhan_window_mode_button")
+                                ) {
+                                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("تجربة التنبيه", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val city = adhanPrefs.selectedCity.value.nameAr
+                                        val intent = Intent(adhanContext, FullScreenAdhanActivity::class.java).apply {
+                                            putExtra("prayer_name", "صلاة المغرب")
+                                            putExtra("prayer_time", "18:15")
+                                            putExtra("city_name", city)
+                                        }
+                                        adhanContext.startActivity(intent)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("open_adhan_visual_preview_btn")
+                                ) {
+                                    Icon(Icons.Filled.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("معاينة النافذة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

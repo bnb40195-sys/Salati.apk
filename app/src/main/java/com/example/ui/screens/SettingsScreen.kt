@@ -32,6 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
 import com.example.data.models.*
 import com.example.data.services.CalculationMethod
 import com.example.data.services.DigitFormatter
@@ -41,12 +48,14 @@ import com.example.data.services.PrayerTimeCalculator
 import com.example.data.services.WeatherInfo
 import com.example.ui.components.AppColorCustomizerSection
 import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.PresetAppPalettes
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,6 +166,10 @@ fun SettingsScreen(
     onUpdateQuranFontSize: (Int) -> Unit = {},
     readerFontId: String = ReaderFontsCatalog.DEFAULT_FONT_ID,
     onSelectReaderFontId: (String) -> Unit = {},
+    homeHeroBannerType: String = "kaaba",
+    homeHeroCustomPath: String = "",
+    onSelectHomeHeroBannerType: (String) -> Unit = {},
+    onSetHomeHeroCustomPath: (String) -> Unit = {},
     onUpdateSound: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
     onStopTestAudio: () -> Unit = {},
     onBack: (() -> Unit)? = null,
@@ -190,17 +203,47 @@ fun SettingsScreen(
     )
 
     // Dialog States
-    var showManualLocationDialog by remember { mutableStateOf(false) }
     var showAddStoryDialog by remember { mutableStateOf(false) }
     var showAddProphetDialog by remember { mutableStateOf(false) }
     var showAddQADialog by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
-    var localFontSize by remember(quranFontSize) { mutableIntStateOf(quranFontSize) }
+    val settingsScope = rememberCoroutineScope()
+    var isCopyingHeroPhoto by remember { mutableStateOf(false) }
+    val heroFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            isCopyingHeroPhoto = true
+            settingsScope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    try {
+                        context.filesDir.listFiles { f -> f.name.startsWith("home_hero_custom_") }?.forEach { old ->
+                            runCatching { old.delete() }
+                        }
+                        val dest = File(context.filesDir, "home_hero_custom_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                isCopyingHeroPhoto = false
+                if (savedPath != null) {
+                    onSetHomeHeroCustomPath(savedPath)
+                    Toast.makeText(context, "تم تعيين الصورة من مدير الملفات بنجاح", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     var localFontId by remember(readerFontId) { mutableStateOf(readerFontId) }
     val readerFontFamily = remember(localFontId) { ReaderFontsCatalog.resolveFontFamily(localFontId) }
-    var editingSalawatSound by remember { mutableStateOf<AdhanAudioModel?>(null) }
-    var editSalawatName by remember { mutableStateOf("") }
-    var editSalawatDesc by remember { mutableStateOf("") }
+    var selectedWidgetPinSlot by remember { mutableIntStateOf(1) }
+    var showPinInstructionsDialog by remember { mutableStateOf(false) }
 
     // Search & story subtabs
     var storySearchQuery by remember { mutableStateOf("") }
@@ -588,199 +631,300 @@ fun SettingsScreen(
                 }
             }
 
-            // City & Location Card + Manual GPS button
+            // Font-Family-ONLY Card (نوع الخط فقط — applies globally across ALL sections; NO A+/A- here)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "المدينة والموقع الجغرافي", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "${selectedCity.nameAr} - ${selectedCity.countryAr}",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "طريقة الحساب: ${calculationMethod.titleAr}",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = onOpenCitySelector,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("تغيير", fontSize = 12.sp)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = onDetectLocationGps,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (isGpsDetecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("تحديد تلقائي (GPS)", fontSize = 12.sp)
-                            }
-
-                            Button(
-                                onClick = { showManualLocationDialog = true },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Filled.EditLocation, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("كتابة مكان ودولة", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "تشغيل الموقع الجغرافي تلقائياً (GPS)",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (autoGpsLocation) "مفعّل: تحديث المواقيت والقبلة تلقائياً عبر GPS عند فتح التطبيق" else "متوقف: استخدام المدينة المحددة يدوياً",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = autoGpsLocation,
-                                onCheckedChange = onToggleAutoGpsLocation
-                            )
-                        }
-                    }
+                val activeFontOption = remember(localFontId) {
+                    ReaderFontsCatalog.getFontOptionOrDefault(localFontId)
                 }
-            }
-
-            // Dark Theme Switch
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(text = "المظهر الليلي (الزمردي الداكن)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "مظهر مريح للعين بألوان إسلامية فخمة", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = isDarkMode,
-                            onCheckedChange = onToggleDarkMode
-                        )
-                    }
-                }
-            }
-
-            // Mushaf & Reading Font Customization Card (Image 1 Style Toolbar + Live Preview)
-            item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("settings_mushaf_font_card"),
+                        .testTag("settings_font_family_only_card"),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "خط المصحف والقراءة",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "تغيير نوع الخط وتكبير أو تصغير حجم النص في المصحف والأقسام",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { showFontSheet = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_open_font_sheet_btn")
+                            ) {
+                                Icon(Icons.Filled.TextFields, contentDescription = "تغيير نوع الخط", tint = GoldAccent, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("اختيار الخط", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                            }
+                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(
+                                    text = "نوع الخط في التطبيق",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "الخط النشط: ${activeFontOption.titleAr} (يُطبّق على جميع الأقسام)",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
 
-                        ReaderFontAndZoomToolbar(
-                            selectedFontId = localFontId,
-                            fontSizeDelta = localFontSize - 22,
-                            fontSizeBadgeText = DigitFormatter.format(localFontSize, digitType),
-                            onOpenFontSheet = { showFontSheet = true },
-                            onIncreaseFont = {
-                                if (localFontSize < 40) {
-                                    localFontSize += 2
-                                    onUpdateQuranFontSize(localFontSize)
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(ReaderFontsCatalog.presets, key = { it.id }) { option ->
+                                val isSelected = localFontId == option.id
+                                val optionFamily = remember(option.id) { ReaderFontsCatalog.resolveFontFamily(option.id) }
+                                Surface(
+                                    onClick = {
+                                        localFontId = option.id
+                                        onSelectReaderFontId(option.id)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_font_chip_${option.id}")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = option.titleAr,
+                                            fontFamily = optionFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
-                            },
-                            onDecreaseFont = {
-                                if (localFontSize > 14) {
-                                    localFontSize -= 2
-                                    onUpdateQuranFontSize(localFontSize)
-                                }
-                            },
-                            onOpenVoiceSheet = null
-                        )
+                            }
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
+                                text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۝ قُلْ هُوَ اللَّهُ أَحَدٌ",
                                 fontFamily = readerFontFamily,
-                                fontSize = localFontSize.sp,
-                                lineHeight = (localFontSize * 1.7f).sp,
+                                fontSize = 17.sp,
+                                lineHeight = 28.sp,
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Home Hero Banner Customization Card (الكعبة / المسجد النبوي / المسجد الأقصى / مدير الملفات)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_home_hero_banner_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = "صورة واجهة الشاشة الرئيسية",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "اختر بين الحرم المكي أو المسجد النبوي الشريف أو المسجد الأقصى الشريف أو صورة من جهازك",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.End
+                            )
+                        }
+
+                        val presets = listOf(
+                            Triple("kaaba", "المسجد الحرام", R.drawable.img_kaaba_banner),
+                            Triple("nabawi", "المسجد النبوي", R.drawable.img_nabawi_banner),
+                            Triple("aqsa", "المسجد الأقصى", R.drawable.img_aqsa_banner)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presets.forEach { (id, titleAr, drawableRes) ->
+                                val isSelected = homeHeroBannerType == id
+                                Card(
+                                    onClick = { onSelectHomeHeroBannerType(id) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(104.dp)
+                                        .testTag("settings_hero_preset_$id")
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        androidx.compose.foundation.Image(
+                                            painter = painterResource(id = drawableRes),
+                                            contentDescription = titleAr,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                                                    )
+                                                )
+                                        )
+                                        if (isSelected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(6.dp)
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(GoldAccent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "محدد",
+                                                    tint = Color.Black,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = titleAr,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) GoldAccent else Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val customFile = remember(homeHeroCustomPath) {
+                            homeHeroCustomPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                        }
+                        if (customFile != null && customFile.exists()) {
+                            val isCustomActive = homeHeroBannerType == "custom_file"
+                            Card(
+                                onClick = { onSelectHomeHeroBannerType("custom_file") },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    width = if (isCustomActive) 2.dp else 1.dp,
+                                    color = if (isCustomActive) GoldAccent else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(74.dp)
+                                    .testTag("settings_hero_custom_preview")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context).data(customFile).crossfade(true).build(),
+                                        contentDescription = "صورتك المختارة من مدير الملفات",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(104.dp)
+                                            .fillMaxHeight()
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (isCustomActive) {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = "نشط", tint = GoldAccent)
+                                        } else {
+                                            Spacer(modifier = Modifier.size(18.dp))
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "صورة مخصصة من الهاتف",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = if (isCustomActive) "مفعّلة الآن في الشاشة الرئيسية" else "اضغط للتفعيل",
+                                                fontSize = 11.sp,
+                                                color = if (isCustomActive) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = { heroFilePickerLauncher.launch(arrayOf("image/*")) },
+                            enabled = !isCopyingHeroPhoto,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_pick_hero_from_files_btn")
+                        ) {
+                            if (isCopyingHeroPhoto) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "اختيار صورة من مدير الملفات الهاتف",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -990,305 +1134,6 @@ fun SettingsScreen(
                             Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("إرسال وتحديث الإشعار في مركز الإشعارات 🔔", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Adhan Notification Window Mode Card (نافذة عادية أو شاشة كاملة تملأ الهاتف)
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_adhan_window_mode_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = GoldAccent)
-                            Column {
-                                Text(
-                                    text = "إعدادات نافذة إشعار الأذان",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "تحديد عرض تنبيه الأذان كإشعار عادي أو نافذة كاملة تملأ شاشة الهاتف",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                "normal" to "نافذة عادية",
-                                "fullscreen" to "شاشة كاملة تملأ الهاتف"
-                            ).forEach { (modeKey, modeTitle) ->
-                                val isSelected = adhanNotificationMode == modeKey
-                                Surface(
-                                    onClick = { onUpdateAdhanNotificationMode(modeKey) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    border = if (isSelected) BorderStroke(1.dp, GoldAccent) else null,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_adhan_mode_$modeKey")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = { onUpdateAdhanNotificationMode(modeKey) },
-                                            colors = RadioButtonDefaults.colors(selectedColor = GoldAccent)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = modeTitle,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = onTestAdhanWindowMode,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_test_adhan_window_button")
-                        ) {
-                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("تجربة نافذة إشعار الأذان الآن", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Salawat Reminder & Sound Editing Card
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_salawat_sound_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "تذكير الصلاة على النبي ﷺ وتعديل الصوت",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "اختر التكرار ونغمة التذكير أو عدّل اسم ووصف الصوت",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                IconButton(
-                                    onClick = {
-                                        val selectedAudio = adhanAudios.find { it.id == salawatSoundType }
-                                        onPlayTestAudio(
-                                            selectedAudio?.audioUrl ?: salawatSoundType,
-                                            selectedAudio?.nameAr ?: "تذكير الصلاة على النبي ﷺ"
-                                        )
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(Icons.Filled.PlayCircle, contentDescription = "تشغيل الصوت", tint = MaterialTheme.colorScheme.primary)
-                                }
-                                IconButton(
-                                    onClick = onStopTestAudio,
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(Icons.Filled.StopCircle, contentDescription = "إيقاف الصوت", tint = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                1 to "1 د",
-                                5 to "5 د",
-                                10 to "10 د",
-                                15 to "15 د",
-                                30 to "30 د",
-                                60 to "ساعة"
-                            ).forEach { (mins, label) ->
-                                val isSelected = salawatIntervalMinutes == mins
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onUpdateSalawatInterval(mins) },
-                                    label = { Text(DigitFormatter.format(label, digitType), fontSize = 11.sp) }
-                                )
-                            }
-                        }
-
-                        val builtInSalawat = listOf(
-                            Triple("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت"),
-                            Triple("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للفجر والتنبيه بدون نت"),
-                            Triple("raw_adhan_complete", "الأذان الكامل", "الأذان الكامل المسجل بدون إنترنت"),
-                            Triple("vibrate_only", "اهتزاز لطيف", "تنبيه صامت باهتزاز لطيف دون صوت")
-                        )
-                        val builtInIds = setOf("raw_salawat_muhammad", "raw_adhan_fajr_khashi", "raw_adhan_complete")
-                        val studioSalawat = remember(adhanAudios) {
-                            adhanAudios.filter { (!it.isPreset || it.category == "salawat") && it.id !in builtInIds }
-                                .distinctBy { it.id }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            builtInSalawat.forEach { (soundId, defaultName, defaultDesc) ->
-                                val isSelected = salawatSoundType == soundId
-                                val stored = adhanAudios.find { it.id == soundId }
-                                val displayName = stored?.nameAr?.takeIf { it.isNotBlank() } ?: defaultName
-                                Surface(
-                                    onClick = {
-                                        onUpdateSalawatSoundType(soundId)
-                                        onPlayTestAudio(stored?.audioUrl ?: soundId, displayName)
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    border = if (isSelected) BorderStroke(1.dp, GoldAccent) else null,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                            }
-                                            Text(
-                                                text = displayName,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        if (soundId != "vibrate_only") {
-                                            IconButton(
-                                                onClick = {
-                                                    val target = stored ?: AdhanAudioModel(
-                                                        id = soundId,
-                                                        nameAr = displayName,
-                                                        descriptionAr = defaultDesc,
-                                                        audioUrl = "android.resource://com.example/raw/${soundId.removePrefix("raw_")}",
-                                                        category = "salawat",
-                                                        isPreset = true
-                                                    )
-                                                    editingSalawatSound = target
-                                                    editSalawatName = target.nameAr
-                                                    editSalawatDesc = target.descriptionAr
-                                                },
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("settings_edit_salawat_$soundId")
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            studioSalawat.forEach { customAudio ->
-                                val isSelected = salawatSoundType == customAudio.id
-                                Surface(
-                                    onClick = {
-                                        onUpdateSalawatSoundType(customAudio.id)
-                                        onPlayTestAudio(customAudio.audioUrl, customAudio.nameAr)
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    border = if (isSelected) BorderStroke(1.dp, GoldAccent) else null,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = customAudio.nameAr,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = customAudio.descriptionAr.ifBlank { "صوت مضاف من قسم صانع التطبيق" },
-                                                fontSize = 10.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                editingSalawatSound = customAudio
-                                                editSalawatName = customAudio.nameAr
-                                                editSalawatDesc = customAudio.descriptionAr
-                                            },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("settings_edit_salawat_${customAudio.id}")
-                                        ) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "تعديل الصوت", tint = GoldAccent, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenPrayerAdjustments,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Filled.Tune, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("إعدادات التذكير والأذان المتقدمة", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1733,15 +1578,95 @@ fun SettingsScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        Text(
+                            text = "اختر الويدجت لتشغيله وتثبيته مباشرة على شاشة الهاتف:",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..5).forEach { slot ->
+                                val isSlotSelected = selectedWidgetPinSlot == slot
+                                FilterChip(
+                                    selected = isSlotSelected,
+                                    onClick = { selectedWidgetPinSlot = slot },
+                                    label = {
+                                        Text(
+                                            text = DigitFormatter.format("$slot", digitType),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         Button(
+                            onClick = {
+                                PrayerAppWidgetProvider.updateAllWidgets(context)
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    val appWidgetManager = context.getSystemService(android.appwidget.AppWidgetManager::class.java)
+                                    val providerCls = PrayerAppWidgetProvider.providerClassForSlot(selectedWidgetPinSlot)
+                                    val provider = android.content.ComponentName(context, providerCls)
+                                    if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
+                                        val successIntent = android.content.Intent(context, providerCls).apply {
+                                            action = PrayerAppWidgetProvider.ACTION_UPDATE_WIDGET
+                                        }
+                                        val successPending = android.app.PendingIntent.getBroadcast(
+                                            context,
+                                            1000 + selectedWidgetPinSlot,
+                                            successIntent,
+                                            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                                        )
+                                        val requested = appWidgetManager.requestPinAppWidget(provider, null, successPending)
+                                        if (requested) {
+                                            Toast.makeText(
+                                                context,
+                                                "أكد إضافة (ويدجت ديني $selectedWidgetPinSlot) في نافذة الشاشة الرئيسية",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            showPinInstructionsDialog = true
+                                        }
+                                    } else {
+                                        showPinInstructionsDialog = true
+                                    }
+                                } else {
+                                    showPinInstructionsDialog = true
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_pin_widget_button")
+                        ) {
+                            Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("تشغيل وتثبيت الويدجت على الواجهة الرئيسية", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedButton(
                             onClick = onOpenWidgetsStudio,
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
-                            modifier = Modifier.fillMaxWidth()
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("فتح استوديو الويدجت الـ 5 المخصصة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("فتح استوديو الويدجت الـ 5 المخصصة", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }
@@ -1987,129 +1912,7 @@ fun SettingsScreen(
         )
     }
 
-    // 7. Place & Country Manual Entry Dialog (No raw coordinates shown)
-    if (showManualLocationDialog) {
-        var placeText by remember { mutableStateOf(selectedCity.nameAr) }
-        var countryText by remember { mutableStateOf(selectedCity.countryAr) }
-        var isResolving by remember { mutableStateOf(false) }
-        val coroutineScope = rememberCoroutineScope()
-        val suggestions = remember(placeText, countryText) {
-            PlaceLocationResolver.searchSuggestions("$placeText $countryText".trim()).take(5)
-        }
-        val previewResolution = remember(placeText, countryText, selectedCity) {
-            PlaceLocationResolver.resolveOffline(placeText, countryText, selectedCity)
-        }
 
-        AlertDialog(
-            onDismissRequest = { if (!isResolving) showManualLocationDialog = false },
-            title = { Text("تحديد المكان والدولة", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "اكتب اسم مدينتك أو منطقتك والدولة، وسيقوم التطبيق بتحديد طريقة حساب المواقيت تلقائياً.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = placeText,
-                        onValueChange = { placeText = it },
-                        label = { Text("المدينة / المكان") },
-                        placeholder = { Text("مثال: مكة، الجزائر، القاهرة، باريس...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = countryText,
-                        onValueChange = { countryText = it },
-                        label = { Text("الدولة") },
-                        placeholder = { Text("مثال: السعودية، الجزائر، مصر...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = "طريقة الحساب التلقائية: ${previewResolution.second.titleAr}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = previewResolution.second.regionAr,
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    if (suggestions.isNotEmpty() && placeText.isNotBlank()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            suggestions.take(3).forEach { sug ->
-                                Surface(
-                                    onClick = {
-                                        placeText = sug.nameAr
-                                        countryText = sug.countryAr
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "${sug.nameAr} - ${sug.countryAr}",
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !isResolving && (placeText.isNotBlank() || countryText.isNotBlank()),
-                    onClick = {
-                        coroutineScope.launch {
-                            isResolving = true
-                            val (resolvedCity, resolvedMethod) = PlaceLocationResolver.resolve(
-                                context = context,
-                                placeQuery = placeText,
-                                countryQuery = countryText,
-                                fallbackCity = selectedCity
-                            )
-                            isResolving = false
-                            onSavePlaceLocation(resolvedCity)
-                            showManualLocationDialog = false
-                            Toast.makeText(
-                                context,
-                                "تم تطبيق ${resolvedCity.nameAr} (${resolvedMethod.titleAr})",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                ) {
-                    if (isResolving) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("تطبيق المكان")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isResolving,
-                    onClick = { showManualLocationDialog = false }
-                ) {
-                    Text("إلغاء")
-                }
-            }
-        )
-    }
 
     // 8. Account Management Dialog
     if (showGoogleAccountDialog) {
@@ -2190,80 +1993,20 @@ fun SettingsScreen(
         )
     }
 
-    editingSalawatSound?.let { targetSound ->
+    if (showPinInstructionsDialog) {
         AlertDialog(
-            onDismissRequest = { editingSalawatSound = null },
-            title = { Text("تعديل صوت تذكير الصلاة على النبي ﷺ", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+            onDismissRequest = { showPinInstructionsDialog = false },
+            title = { Text("تشغيل الويدجت على الشاشة الرئيسية", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = editSalawatName,
-                        onValueChange = { editSalawatName = it },
-                        label = { Text("اسم الصوت") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = editSalawatDesc,
-                        onValueChange = { editSalawatDesc = it },
-                        label = { Text("وصف مختصر") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { onPlayTestAudio(targetSound.audioUrl, editSalawatName.ifBlank { targetSound.nameAr }) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("تجربة", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = onStopTestAudio,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("إيقاف", fontSize = 12.sp)
-                        }
-                    }
-                }
+                Text(
+                    text = "اضغط مطولاً على أي مساحة فارغة في الشاشة الرئيسية لهاتفك، ثم اختر (الأدوات المصغرة / Widgets)، وابحث عن «ديني» واختر (ويدجت ديني $selectedWidgetPinSlot) واسحبه للشاشة الرئيسية.",
+                    fontSize = 12.5.sp,
+                    lineHeight = 20.sp
+                )
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!targetSound.isPreset) {
-                        TextButton(
-                            onClick = {
-                                if (salawatSoundType == targetSound.id) {
-                                    onUpdateSalawatSoundType("raw_salawat_muhammad")
-                                }
-                                onDeleteSound(targetSound.id)
-                                editingSalawatSound = null
-                            }
-                        ) {
-                            Text("حذف", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            onUpdateSound(
-                                targetSound.id,
-                                editSalawatName.ifBlank { targetSound.nameAr },
-                                editSalawatDesc.ifBlank { targetSound.descriptionAr },
-                                targetSound.audioUrl,
-                                targetSound.category
-                            )
-                            editingSalawatSound = null
-                        }
-                    ) {
-                        Text("حفظ التعديل")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingSalawatSound = null }) {
-                    Text("إلغاء")
+                Button(onClick = { showPinInstructionsDialog = false }) {
+                    Text("حسناً")
                 }
             }
         )

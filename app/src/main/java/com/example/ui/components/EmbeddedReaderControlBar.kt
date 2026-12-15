@@ -49,10 +49,10 @@ fun EmbeddedReaderControlBar(
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showBgSheet by remember { mutableStateOf(false) }
 
-    val voice = remember(state.selectedVoiceId) {
-        ReaderVoicesCatalog.getVoiceById(state.selectedVoiceId)
-    }
     val targetItem = queueItems.getOrNull(currentIndex)
+    val voice = remember(state.selectedVoiceId, targetItem?.id, targetItem?.surahNumber) {
+        ReaderVoicesCatalog.resolveEffectiveVoiceForItem(state.selectedVoiceId, targetItem)
+    }
     val isThisItemActive = targetItem != null && state.currentItem?.id == targetItem.id && state.isPlaying
 
     Surface(
@@ -201,7 +201,7 @@ fun EmbeddedReaderControlBar(
 
     if (showVoiceSheet) {
         VoiceSelectorBottomSheet(
-            selectedVoiceId = state.selectedVoiceId,
+            selectedVoiceId = voice.id,
             playbackSpeed = state.playbackSpeed,
             backgroundPlayEnabled = state.backgroundPlayEnabled,
             digitType = digitType,

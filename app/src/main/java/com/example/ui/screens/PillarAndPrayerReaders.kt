@@ -32,14 +32,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.PrayerDefinitionEntry
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.toPillarReaderItems
 import com.example.data.models.toPrayerDefReaderItems
 import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
-import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.ArticleDetailSection
+import com.example.ui.components.FullScreenArticleModalReader
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -352,17 +355,53 @@ fun PillarDetailReaderView(
         allPillars.toPillarReaderItems(sectionTitle)
     }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${pillar.titleAr}\n${pillar.subtitleAr}\n\n${pillar.definitionAr}\n\nالأدلة:\n${pillar.evidenceAr}\n\nالأركان والشروط:\n${pillar.conditionsAndPillarsAr}\n\nالتوجيه العملي:\n${pillar.practicalGuidanceAr}"
+
+        FullScreenArticleModalReader(
+            titleAr = pillar.titleAr,
+            subtitleAr = DigitFormatter.format("${pillar.subtitleAr} • الركن ${index + 1} من $totalCount", digitType),
+            badgeAr = sectionTitle,
+            bodyAr = pillar.definitionAr,
+            sections = listOfNotNull(
+                pillar.evidenceAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الأدلة من القرآن والسنة", it, highlightAccent = true)
+                },
+                pillar.conditionsAndPillarsAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الأركان والشروط والأحكام", it, highlightAccent = false)
+                },
+                pillar.practicalGuidanceAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("التطبيق والتوجيه العملي", it, highlightAccent = false)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPrevious,
+            onNext = onNext,
+            previousLabel = "الركن السابق",
+            nextLabel = "الركن التالي",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "pillar_${pillar.id}"
         )
         return
     }
@@ -548,17 +587,53 @@ fun PrayerDetailReaderView(
         allPrayers.toPrayerDefReaderItems()
     }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = index.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${prayer.titleAr}\nالحكم: ${prayer.rulingAr}\nالركعات: ${prayer.rakaatAr}\n\n${prayer.definitionAndVirtueAr}\n\nكيفية الأداء:\n${prayer.howToPerformAr}\n\nالدعاء المأثور:\n${prayer.specialSupplicationAr}"
+
+        FullScreenArticleModalReader(
+            titleAr = prayer.titleAr,
+            subtitleAr = DigitFormatter.format("${prayer.rulingAr} • ${prayer.rakaatAr} • ${prayer.timeAr}", digitType),
+            badgeAr = DigitFormatter.format("صلاة ${index + 1} من $totalCount", digitType),
+            bodyAr = prayer.definitionAndVirtueAr,
+            sections = listOfNotNull(
+                prayer.howToPerformAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("كيفية أداء الصلاة خطوة بخطوة", it, highlightAccent = true)
+                },
+                prayer.specialSupplicationAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الدعاء والذكر المأثور", it, highlightAccent = false)
+                },
+                prayer.sourceAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("المصدر", it, highlightAccent = false)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPrevious,
+            onNext = onNext,
+            previousLabel = "الصلاة السابقة",
+            nextLabel = "الصلاة التالية",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "prayer_${prayer.id}"
         )
         return
     }

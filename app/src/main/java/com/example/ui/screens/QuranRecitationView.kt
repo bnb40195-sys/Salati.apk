@@ -22,7 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppPreferences
 import com.example.data.local.QuranRiwayahsDataset
+import com.example.data.models.Ayah
 import com.example.data.models.Qari
 import com.example.data.models.Surah
 import com.example.data.services.DigitFormatter
@@ -31,6 +33,7 @@ import com.example.data.services.PlaybackState
 import com.example.ui.components.LocalOfflineAudioCacheManager
 import com.example.ui.components.LocalResolveQariSurahUrl
 import com.example.ui.components.OfflineAudioManagerSheet
+import com.example.ui.components.QuranFullRecitationPlayerDialog
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 import kotlinx.coroutines.launch
@@ -48,11 +51,18 @@ fun QuranRecitationView(
     onTogglePlayPause: () -> Unit,
     onStopAudio: () -> Unit,
     onBack: () -> Unit,
+    digitType: String = "western",
+    appPreferences: AppPreferences? = null,
+    onLoadAyahs: suspend (Int) -> List<Ayah> = { emptyList() },
+    onCycleAudioSpeed: () -> Unit = {},
+    onToggleAudioLoop: () -> Unit = {},
+    onSeekAudioTo: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showRiwayahMenu by remember { mutableStateOf(false) }
     var showOfflineManagerSheet by remember { mutableStateOf(false) }
+    var playerSurah by remember { mutableStateOf<Surah?>(null) }
 
     val cacheManager = LocalOfflineAudioCacheManager.current
     val urlResolver = LocalResolveQariSurahUrl.current
@@ -101,7 +111,7 @@ fun QuranRecitationView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = if (playbackState.isPlaying || playbackState.isBuffering) 84.dp else 0.dp)
+                .padding(bottom = if (playbackState.isPlaying || playbackState.isBuffering || !playbackState.errorMessage.isNullOrBlank()) 84.dp else 0.dp)
         ) {
             // Top Header
             Surface(
@@ -145,6 +155,23 @@ fun QuranRecitationView(
                                         tint = GoldAccent
                                     )
                                 }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    playerSurah = surahs.find { it.number == playbackState.surahNumber }
+                                        ?: filteredSurahs.firstOrNull()
+                                        ?: surahs.firstOrNull()
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("recitation_open_full_player_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.OpenInFull,
+                                    contentDescription = "فتح مشغل التلاوة الكامل",
+                                    tint = EmeraldLight
+                                )
                             }
 
                             Box {
@@ -279,9 +306,12 @@ fun QuranRecitationView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                if (isCurrentPlaying) onTogglePlayPause()
-                                else onPlaySurah(surah, selectedQari)
-                            },
+                                if (!isCurrentPlaying) {
+                                    onPlaySurah(surah, selectedQari)
+                                }
+                                playerSurah = surah
+                            }
+                            .testTag("recitation_surah_card_${surah.number}"),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = if (isCurrentPlaying)
@@ -409,13 +439,20 @@ fun QuranRecitationView(
             }
         }
 
-        // Bottom Audio Player Bar
+        // Bottom Audio Player Bar or Playback Error Banner
         if (playbackState.isPlaying || playbackState.isBuffering) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clickable {
+                        playerSurah = surahs.find {
+                            it.number == playbackState.surahNumber ||
+                                playbackState.currentTitle.contains(it.nameAr)
+                        } ?: surahs.firstOrNull()
+                    }
+                    .testTag("recitation_mini_player_bar"),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 tonalElevation = 8.dp,
@@ -452,7 +489,7 @@ fun QuranRecitationView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = playbackState.currentSubtitle.ifBlank { selectedQari.nameAr },
+                                text = "${playbackState.currentSubtitle.ifBlank { selectedQari.nameAr }} • اضغط للمشغل",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -462,6 +499,20 @@ fun QuranRecitationView(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            playerSurah = surahs.find {
+                                it.number == playbackState.surahNumber ||
+                                    playbackState.currentTitle.contains(it.nameAr)
+                            } ?: surahs.firstOrNull()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInFull,
+                                contentDescription = "فتح المشغل الكامل",
+                                tint = EmeraldLight,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
                         IconButton(onClick = onTogglePlayPause) {
                             if (playbackState.isBuffering) {
                                 CircularProgressIndicator(
@@ -490,6 +541,49 @@ fun QuranRecitationView(
                     }
                 }
             }
+        } else if (!playbackState.errorMessage.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("recitation_error_banner"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                tonalElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = playbackState.errorMessage,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val retrySurah = surahs.find { it.number == playbackState.surahNumber }
+                        if (retrySurah != null) {
+                            TextButton(onClick = { onPlaySurah(retrySurah, selectedQari) }) {
+                                Text("إعادة المحاولة", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        IconButton(
+                            onClick = onStopAudio,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "إغلاق التنبيه")
+                        }
+                    }
+                }
+            }
         }
 
         if (showOfflineManagerSheet && cacheManager != null) {
@@ -499,6 +593,28 @@ fun QuranRecitationView(
                 selectedQari = selectedQari,
                 urlProvider = effectiveUrlProvider,
                 onDismiss = { showOfflineManagerSheet = false }
+            )
+        }
+
+        val targetPlayerSurah = playerSurah
+        if (targetPlayerSurah != null) {
+            QuranFullRecitationPlayerDialog(
+                initialSurah = targetPlayerSurah,
+                allSurahs = surahs,
+                availableQaris = availableQaris,
+                selectedQari = selectedQari,
+                currentRiwayahName = currentRiwayah.nameAr,
+                playbackState = playbackState,
+                digitType = digitType,
+                appPreferences = appPreferences,
+                onLoadAyahs = onLoadAyahs,
+                onSelectQari = onSelectQari,
+                onPlaySurah = onPlaySurah,
+                onTogglePlayPause = onTogglePlayPause,
+                onCycleSpeed = onCycleAudioSpeed,
+                onToggleLoop = onToggleAudioLoop,
+                onSeekTo = onSeekAudioTo,
+                onDismiss = { playerSurah = null }
             )
         }
     }

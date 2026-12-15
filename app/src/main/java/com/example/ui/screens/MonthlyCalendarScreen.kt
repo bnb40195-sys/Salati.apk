@@ -30,6 +30,7 @@ import com.example.data.local.MoonPhaseInfo
 import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.HijriEvent
+import com.example.data.services.CalculationMethod
 import com.example.data.services.DigitFormatter
 import com.example.data.services.MoonPhaseCalculator
 import com.example.data.services.PrayerTimeCalculator
@@ -43,6 +44,7 @@ private data class CalendarDayCell(
     val date: Date,
     val hijriDay: Int,
     val hijriMonthName: String,
+    val hijriYear: Int,
     val isToday: Boolean,
     val isCurrentMonth: Boolean,
     val isFriday: Boolean,
@@ -56,6 +58,9 @@ fun MonthlyCalendarScreen(
     monthPrayerTimes: List<DayPrayerTimes>,
     hijriEvents: List<HijriEvent>,
     digitType: String = "western",
+    calcMethod: CalculationMethod = PrayerTimeCalculator.detectMethodForLocation(selectedCity),
+    hijriCalendarType: String = "auto",
+    hijriAdjustmentDays: Int = 0,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -86,10 +91,16 @@ fun MonthlyCalendarScreen(
     }
 
     // Mid-month Hijri info for header
-    val midMonthHijri = remember(currentCalendar) {
+    val midMonthHijri = remember(currentCalendar, selectedCity, calcMethod, hijriCalendarType, hijriAdjustmentDays) {
         val testCal = currentCalendar.clone() as Calendar
         testCal.set(Calendar.DAY_OF_MONTH, 15)
-        PrayerTimeCalculator.getHijriDate(testCal.time)
+        PrayerTimeCalculator.getHijriDateForCity(
+            date = testCal.time,
+            city = selectedCity,
+            method = calcMethod,
+            hijriCalendarType = hijriCalendarType,
+            adjustmentDays = hijriAdjustmentDays
+        )
     }
 
     // Selected Day in Calendar
@@ -98,7 +109,7 @@ fun MonthlyCalendarScreen(
     }
 
     // Build the grid days for the month
-    val daysInMonthList = remember(currentCalendar, monthPrayerTimes) {
+    val daysInMonthList = remember(currentCalendar, monthPrayerTimes, selectedCity, calcMethod, hijriCalendarType, hijriAdjustmentDays) {
         val cal = currentCalendar.clone() as Calendar
         cal.set(Calendar.DAY_OF_MONTH, 1)
         val firstDayOfWeek = cal.get(Calendar.DAY_OF_WEEK) // 1 = Sunday, 7 = Saturday
@@ -116,13 +127,20 @@ fun MonthlyCalendarScreen(
         for (i in 0 until leadingBlanks) {
             val prevCal = cal.clone() as Calendar
             prevCal.add(Calendar.DAY_OF_MONTH, -(leadingBlanks - i))
-            val hDate = PrayerTimeCalculator.getHijriDate(prevCal.time)
+            val hDate = PrayerTimeCalculator.getHijriDateForCity(
+                date = prevCal.time,
+                city = selectedCity,
+                method = calcMethod,
+                hijriCalendarType = hijriCalendarType,
+                adjustmentDays = hijriAdjustmentDays
+            )
             list.add(
                 CalendarDayCell(
                     dayOfMonth = prevCal.get(Calendar.DAY_OF_MONTH),
                     date = prevCal.time,
                     hijriDay = hDate.day,
                     hijriMonthName = hDate.monthNameAr,
+                    hijriYear = hDate.year,
                     isToday = false,
                     isCurrentMonth = false,
                     isFriday = prevCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY,
@@ -137,7 +155,13 @@ fun MonthlyCalendarScreen(
             val dayCal = cal.clone() as Calendar
             dayCal.set(Calendar.DAY_OF_MONTH, day)
             val dDate = dayCal.time
-            val hDate = PrayerTimeCalculator.getHijriDate(dDate)
+            val hDate = PrayerTimeCalculator.getHijriDateForCity(
+                date = dDate,
+                city = selectedCity,
+                method = calcMethod,
+                hijriCalendarType = hijriCalendarType,
+                adjustmentDays = hijriAdjustmentDays
+            )
             val isToday = day == todayDay
             val isFriday = dayCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
             val isWhiteDay = hDate.day in 13..15
@@ -153,6 +177,7 @@ fun MonthlyCalendarScreen(
                     date = dDate,
                     hijriDay = hDate.day,
                     hijriMonthName = hDate.monthNameAr,
+                    hijriYear = hDate.year,
                     isToday = isToday,
                     isCurrentMonth = true,
                     isFriday = isFriday,
@@ -205,8 +230,9 @@ fun MonthlyCalendarScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        val syncLabel = if (hijriCalendarType == "auto") "هجري تلقائي حسب المنطقة" else "تعديل يدوي ($hijriAdjustmentDays)"
                         Text(
-                            text = "${selectedCity.nameAr} • عرض هجري وميلادي ومواقيت الشهر",
+                            text = "${selectedCity.nameAr} • ${calcMethod.titleAr} • $syncLabel",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -433,8 +459,9 @@ fun MonthlyCalendarScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                        val hijriPrefix = if (cell.isToday) "اليوم " else ""
                                         Text(
-                                            text = DigitFormatter.format("${cell.hijriDay} ${cell.hijriMonthName} ${midMonthHijri.year} هـ", digitType),
+                                            text = DigitFormatter.format("$hijriPrefix${cell.hijriDay} ${cell.hijriMonthName} ${cell.hijriYear} هـ", digitType),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = GoldAccent

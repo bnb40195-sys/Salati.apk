@@ -3,7 +3,9 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -56,6 +58,26 @@ fun OfflineAudioManagerSheet(
         }
     }
 
+    var activeQari by remember(selectedQari, qaris) {
+        mutableStateOf(selectedQari ?: qaris.firstOrNull())
+    }
+    var surahSearchQuery by remember { mutableStateOf("") }
+
+    val filteredSurahs = remember(surahSearchQuery) {
+        val all = IslamicDataset.surahs
+        val q = surahSearchQuery.trim()
+        if (q.isEmpty()) all
+        else all.filter {
+            it.nameAr.contains(q) ||
+                it.nameEn.contains(q, ignoreCase = true) ||
+                it.number.toString() == q
+        }
+    }
+
+    val activeQariDownloaded = activeQari?.let { q ->
+        state.downloadedSurahsByQari[OfflineAudioCacheManager.sanitizeSegment(q.id)].orEmpty()
+    }.orEmpty()
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -69,7 +91,7 @@ fun OfflineAudioManagerSheet(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 20.dp)
                     .testTag("offline_audio_manager_sheet"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Header
                 Row(
@@ -79,13 +101,13 @@ fun OfflineAudioManagerSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "التحميل والاستماع بدون نت",
+                            text = "التحميل سورة بسورة بدون نت",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "حفظ تلاوات القرآن وجميع القراء وأصوات الأذكار والأذان محلياً",
+                            text = "اختر القارئ ثم حمّل السور التي تريدها منفردة للاستماع بدون إنترنت",
                             fontSize = 11.5.sp,
                             color = GoldAccent
                         )
@@ -98,43 +120,34 @@ fun OfflineAudioManagerSheet(
                     }
                 }
 
-                // Storage & Auto Offline Note
+                // Storage Summary Card
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = EmeraldLight.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = DigitFormatter.format(
-                                    "المحفوظ: ${state.totalSurahFilesCount} سورة • ${state.totalAyahFilesCount} مقطع آية • ${state.downloadedAdhanIds.size} أذان",
-                                    digitType
-                                ),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = OfflineAudioCacheManager.formatStorageSize(state.totalStorageBytes),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldLight
-                            )
-                        }
                         Text(
-                            text = "جميع القراء والأصوات تعمل تلقائياً بدون نت عبر القراءة الصوتية الذكية أو بالملفات المحفوظة بجودة الاستوديو.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 16.sp
+                            text = DigitFormatter.format(
+                                "المحفوظ: ${state.totalSurahFilesCount} سورة • ${state.downloadedAdhanIds.size} أذان",
+                                digitType
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = OfflineAudioCacheManager.formatStorageSize(state.totalStorageBytes),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = EmeraldLight
                         )
                     }
                 }
@@ -159,7 +172,7 @@ fun OfflineAudioManagerSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = state.activeDownloadLabel.ifBlank { "جاري التحميل..." },
+                                    text = state.activeDownloadLabel.ifBlank { "جاري تحميل السورة..." },
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -181,14 +194,6 @@ fun OfflineAudioManagerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(7.dp)
-                            )
-                            Text(
-                                text = DigitFormatter.format(
-                                    "${state.completedItemsCount} / ${state.totalItemsCount}",
-                                    digitType
-                                ),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -220,235 +225,236 @@ fun OfflineAudioManagerSheet(
                             )
                             IconButton(
                                 onClick = { cacheManager.clearMessages() },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = "إخلاق التنبيه", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Close, contentDescription = "إغلاق التنبيه", modifier = Modifier.size(16.dp))
                             }
                         }
                     }
                 }
 
-                // Scrollable Actions & Qari List
+                // Qari Picker Chips
+                if (qaris.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(qaris, key = { it.id }) { qari ->
+                            val isSelected = activeQari?.id == qari.id
+                            val count = state.downloadedSurahsByQari[
+                                OfflineAudioCacheManager.sanitizeSegment(qari.id)
+                            ]?.size ?: 0
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { activeQari = qari },
+                                label = {
+                                    val suffix = if (count > 0) " (${DigitFormatter.format(count.toString(), digitType)})" else ""
+                                    Text("${qari.nameAr}$suffix", fontSize = 11.5.sp)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isSelected) Icons.Filled.RecordVoiceOver else Icons.Filled.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
+                                    selectedLabelColor = GoldAccent,
+                                    selectedLeadingIconColor = GoldAccent
+                                ),
+                                modifier = Modifier.testTag("offline_sheet_qari_${qari.id}")
+                            )
+                        }
+                    }
+                }
+
+                // Search Surah Field
+                OutlinedTextField(
+                    value = surahSearchQuery,
+                    onValueChange = { surahSearchQuery = it },
+                    placeholder = { Text("ابحث عن السورة لتحميلها منفردة...", fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (surahSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { surahSearchQuery = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "مسح", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_surah_search_input")
+                )
+
+                // Surah-by-Surah List + Athkar/Adhan Audio
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Quick Batches Section
-                    item(key = "quick_batches") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "حزم التحميل السريع بدون نت",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = GoldAccent
-                            )
-
-                            if (selectedQari != null) {
-                                val count = state.downloadedSurahsByQari[
-                                    OfflineAudioCacheManager.sanitizeSegment(selectedQari.id)
-                                ]?.size ?: 0
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            cacheManager.downloadSurahListForQari(
-                                                qari = selectedQari,
-                                                surahNumbers = OfflineAudioCacheManager.SHORT_SURAH_NUMBERS,
-                                                label = "جزء عمّ والفاتحة - ${selectedQari.nameAr}",
-                                                urlProvider = urlProvider
-                                            )
-                                        },
-                                        enabled = !state.isDownloading,
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldLight, contentColor = Color.Black),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("download_juz_amma_qari_btn")
-                                    ) {
-                                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "جزء عمّ (${selectedQari.nameAr})",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    FilledTonalButton(
-                                        onClick = {
-                                            cacheManager.downloadSurahListForQari(
-                                                qari = selectedQari,
-                                                surahNumbers = OfflineAudioCacheManager.FULL_QURAN_NUMBERS,
-                                                label = "المصحف كاملاً - ${selectedQari.nameAr}",
-                                                urlProvider = urlProvider
-                                            )
-                                        },
-                                        enabled = !state.isDownloading,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("download_full_mushaf_qari_btn")
-                                    ) {
-                                        Text(
-                                            text = DigitFormatter.format("كامل المصحف ($count/114)", digitType),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
-                            Button(
-                                onClick = {
-                                    val coreShort = listOf(1, 108, 109, 110, 111, 112, 113, 114)
-                                    cacheManager.downloadSelectedSurahsForAllQaris(
-                                        qaris = qaris,
-                                        surahNumbers = coreShort,
-                                        label = "قصار السور لجميع القراء",
-                                        urlProvider = urlProvider
-                                    )
-                                },
-                                enabled = !state.isDownloading,
+                    val targetQari = activeQari
+                    if (targetQari != null) {
+                        items(filteredSurahs, key = { it.number }) { surah ->
+                            val isDownloaded = surah.number in activeQariDownloaded
+                            Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("download_all_qaris_short_btn")
+                                color = if (isDownloaded)
+                                    EmeraldLight.copy(alpha = 0.12f)
+                                else
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                border = if (isDownloaded)
+                                    BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.45f))
+                                else null,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "تحميل الفاتحة وقصار السور لجميع القراء (${qaris.size})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { cacheManager.downloadEssentialAyahsForAllVoices() },
-                                    enabled = !state.isDownloading,
-                                    shape = RoundedCornerShape(12.dp),
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("download_all_voices_athkar_btn")
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "أصوات الأذكار والرقية (${ReaderVoicesCatalog.voices.count { it.supportsQuran && it.everyAyahFolder != null }})",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2
-                                    )
-                                }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isDownloaded) EmeraldLight else GoldAccent.copy(alpha = 0.18f),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = DigitFormatter.format(surah.number.toString(), digitType),
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isDownloaded) Color.Black else GoldAccent
+                                                )
+                                            }
+                                        }
+                                        Column {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "سورة ${surah.nameAr}",
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (isDownloaded) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = EmeraldLight.copy(alpha = 0.2f)
+                                                    ) {
+                                                        Text(
+                                                            text = "بدون نت ✓",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = EmeraldLight,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = DigitFormatter.format("${surah.revelationType} • ${surah.versesCount} آية • ${targetQari.nameAr}", digitType),
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
 
-                                OutlinedButton(
-                                    onClick = { cacheManager.downloadAllAdhans(effectiveAdhans) },
-                                    enabled = !state.isDownloading,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("download_all_adhans_btn")
-                                ) {
-                                    Text(
-                                        text = "تحميل أصوات الأذان (${effectiveAdhans.size})",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isDownloaded) {
+                                            IconButton(
+                                                onClick = { cacheManager.deleteSurah(targetQari.id, surah.number) },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("offline_sheet_delete_surah_${surah.number}_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.DeleteOutline,
+                                                    contentDescription = "حذف سورة ${surah.nameAr}",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        } else {
+                                            IconButton(
+                                                onClick = {
+                                                    cacheManager.downloadSingleSurah(
+                                                        qari = targetQari,
+                                                        surah = surah,
+                                                        urlProvider = urlProvider
+                                                    )
+                                                },
+                                                enabled = !state.isDownloading,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("offline_sheet_surah_${surah.number}_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.DownloadForOffline,
+                                                    contentDescription = "تحميل سورة ${surah.nameAr} بدون نت",
+                                                    tint = GoldAccent
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Per-Qari List
-                    item(key = "qaris_header") {
-                        Text(
-                            text = "حالة القراء المحفوظة",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    items(qaris, key = { it.id }) { qari ->
-                        val count = state.downloadedSurahsByQari[
-                            OfflineAudioCacheManager.sanitizeSegment(qari.id)
-                        ]?.size ?: 0
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.fillMaxWidth()
+                    item(key = "extra_offline_audio_actions") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
+                            OutlinedButton(
+                                onClick = { cacheManager.downloadEssentialAyahsForAllVoices() },
+                                enabled = !state.isDownloading,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("download_all_voices_athkar_btn")
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = qari.nameAr,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = DigitFormatter.format("محفوظ: $count / 114 سورة • أوفلاين متاح دائماً", digitType),
-                                        fontSize = 10.5.sp,
-                                        color = if (count > 0) EmeraldLight else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (count > 0) {
-                                        IconButton(
-                                            onClick = { cacheManager.deleteQariDownloads(qari.id) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.DeleteOutline,
-                                                contentDescription = "حذف تحميلات ${qari.nameAr}",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            cacheManager.downloadSurahListForQari(
-                                                qari = qari,
-                                                surahNumbers = OfflineAudioCacheManager.SHORT_SURAH_NUMBERS,
-                                                label = "جزء عمّ - ${qari.nameAr}",
-                                                urlProvider = urlProvider
-                                            )
-                                        },
-                                        enabled = !state.isDownloading,
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Icon(
-                                            imageVector = if (count >= 37) Icons.Filled.CheckCircle else Icons.Filled.DownloadForOffline,
-                                            contentDescription = "تحميل جزء عمّ بصوت ${qari.nameAr}",
-                                            tint = if (count >= 37) EmeraldLight else GoldAccent
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = "أصوات الأذكار والرقية (${ReaderVoicesCatalog.voices.count { it.supportsQuran && it.everyAyahFolder != null }})",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { cacheManager.downloadAllAdhans(effectiveAdhans) },
+                                enabled = !state.isDownloading,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("download_all_adhans_btn")
+                            ) {
+                                Text(
+                                    text = "تحميل أصوات الأذان (${effectiveAdhans.size})",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2
+                                )
                             }
                         }
                     }
@@ -466,7 +472,10 @@ fun OfflineAudioManagerSheet(
                             ) {
                                 Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("مسح جميع الصوتيات المحفوظة (${OfflineAudioCacheManager.formatStorageSize(state.totalStorageBytes)})", fontSize = 12.sp)
+                                Text(
+                                    "مسح جميع الصوتيات المحفوظة (${OfflineAudioCacheManager.formatStorageSize(state.totalStorageBytes)})",
+                                    fontSize = 12.sp
+                                )
                             }
                         }
                     }

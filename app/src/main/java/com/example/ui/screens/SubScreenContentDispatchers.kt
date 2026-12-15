@@ -72,16 +72,25 @@ internal fun DispatchUnifiedQuranSunnahScreen(
                     audioPlayerManager.playAudio(
                         url = localFile.absolutePath,
                         title = "سورة ${surah.nameAr}",
-                        subtitle = "${qari.nameAr} • بدون نت ✓"
+                        subtitle = "${qari.nameAr} • بدون نت ✓",
+                        surahNumber = surah.number,
+                        qariId = qari.id,
+                        qari = qari
                     )
-                } else if (!managers.weatherService.isNetworkAvailable()) {
-                    audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                 } else {
                     val audioUrl = repository.resolveQariSurahAudioUrl(qari, surah.number)
+                    val fallbackUrls = com.example.data.local.QuranRiwayahsDataset.getFallbackSurahUrls(qari, surah.number)
+                    val everyAyahBase = com.example.data.local.QuranRiwayahsDataset.getEveryAyahBaseUrl(qari.id)
                     audioPlayerManager.playAudio(
                         url = audioUrl,
                         title = "سورة ${surah.nameAr}",
                         subtitle = qari.nameAr,
+                        surahNumber = surah.number,
+                        qariId = qari.id,
+                        fallbackUrls = fallbackUrls,
+                        everyAyahBaseUrl = everyAyahBase,
+                        totalAyahs = surah.versesCount,
+                        qari = qari,
                         onFallback = {
                             audioPlayerManager.reportOfflineSurahUnavailable(surah, qari)
                         }
@@ -91,6 +100,9 @@ internal fun DispatchUnifiedQuranSunnahScreen(
         },
         onTogglePlayPause = { audioPlayerManager.togglePlayPause() },
         onStopAudio = { audioPlayerManager.stopAudio() },
+        onCycleAudioSpeed = { audioPlayerManager.cycleSpeed() },
+        onToggleAudioLoop = { audioPlayerManager.toggleLoop() },
+        onSeekAudioTo = { audioPlayerManager.seekTo(it) },
         onLoadAyahs = { num -> repository.getSurahAyahs(num) },
         onSaveLastRead = { surah, ayah -> appPreferences.setLastRead(surah, ayah) },
         bookmarkSurahNumber = bookmarkSurah,
@@ -176,6 +188,8 @@ internal fun DispatchContentAndToolsSubScreen(
             val juristicMethod by appPreferences.juristicMethod.collectAsStateWithLifecycle()
             val prayerOffsets by appPreferences.prayerOffsets.collectAsStateWithLifecycle()
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val hijriCalendarType by appPreferences.hijriCalendarType.collectAsStateWithLifecycle()
+            val hijriAdjustmentDays by appPreferences.hijriAdjustmentDays.collectAsStateWithLifecycle()
             val cal = Calendar.getInstance()
             val monthTimes = remember(selectedCity, calcMethod, juristicMethod, prayerOffsets) {
                 MonthlyPrayerCalculator.generateMonthPrayerTimes(
@@ -192,6 +206,9 @@ internal fun DispatchContentAndToolsSubScreen(
                 monthPrayerTimes = monthTimes,
                 hijriEvents = repository.getHijriEvents(),
                 digitType = digitType,
+                calcMethod = calcMethod,
+                hijriCalendarType = hijriCalendarType,
+                hijriAdjustmentDays = hijriAdjustmentDays,
                 onBack = { onNavigateSubScreen(null) },
                 onOpenDrawer = onOpenDrawer,
                 modifier = modifier
@@ -356,21 +373,9 @@ internal fun DispatchContentAndToolsSubScreen(
             )
         }
 
-        SubScreen.WORLD_PRAYER_TIMES -> {
-            val timeFormat by appPreferences.timeFormat.collectAsStateWithLifecycle()
-            val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
-            WorldPrayerTimesScreen(
-                selectedCity = selectedCity,
-                timeFormat = timeFormat,
-                digitType = digitType,
-                weatherService = managers.weatherService,
-                onSelectCountryAsCity = {},
-                onBack = { onNavigateSubScreen(null) },
-                modifier = modifier
-            )
-        }
-
+        SubScreen.WORLD_PRAYER_TIMES,
         SubScreen.PILLARS_AND_PRAYERS -> {
+            val timeFormat by appPreferences.timeFormat.collectAsStateWithLifecycle()
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             val islamPillarsList by customContentManager.islamPillars.collectAsStateWithLifecycle()
             val imanPillarsList by customContentManager.imanPillars.collectAsStateWithLifecycle()
@@ -378,7 +383,7 @@ internal fun DispatchContentAndToolsSubScreen(
             val ruqyahItemsList by customContentManager.ruqyahItems.collectAsStateWithLifecycle()
 
             PillarsAndPrayersScreen(
-                initialTab = initialPillarsTab,
+                initialTab = if (currentSubScreen == SubScreen.WORLD_PRAYER_TIMES) 10 else initialPillarsTab,
                 digitType = digitType,
                 islamPillars = islamPillarsList,
                 imanPillars = imanPillarsList,
@@ -388,6 +393,9 @@ internal fun DispatchContentAndToolsSubScreen(
                 majorConquests = repository.getMajorConquests(),
                 majorSaraya = repository.getMajorSaraya(),
                 inventions = repository.getInventions(),
+                selectedCity = selectedCity,
+                timeFormat = timeFormat,
+                weatherService = managers.weatherService,
                 onSpeakText = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 onOpenDrawer = onOpenDrawer,

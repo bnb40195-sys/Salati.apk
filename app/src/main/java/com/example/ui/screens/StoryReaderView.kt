@@ -29,12 +29,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
 import com.example.data.local.IslamicStoryEntry
+import com.example.data.models.ReaderFontsCatalog
 import com.example.data.models.toStoryReaderItems
 import com.example.data.services.BackgroundReaderController
 import com.example.data.services.DigitFormatter
-import com.example.ui.components.EmbeddedReaderControlBar
+import com.example.ui.components.ArticleDetailSection
+import com.example.ui.components.FullScreenArticleModalReader
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -60,17 +63,53 @@ fun StoryReaderView(
         allStories.toStoryReaderItems(sectionTitle)
     }
     if (appPreferences != null && readerController != null) {
-        UnifiedContentReaderScreen(
-            items = queueItems,
-            initialIndex = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0)),
+        val currentIdx = storyIndex.coerceIn(0, (queueItems.size - 1).coerceAtLeast(0))
+        val selectedFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+        val fontSizeDelta by appPreferences.readerFontSizeDelta.collectAsStateWithLifecycle()
+        val playbackState by readerController.state.collectAsStateWithLifecycle()
+        val fontFamily = remember(selectedFontId) { ReaderFontsCatalog.resolveFontFamily(selectedFontId) }
+        val currentQueueItem = queueItems.getOrNull(currentIdx)
+        val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == currentQueueItem?.id
+        val sharePayload = currentQueueItem?.sharePayload
+            ?: "${story.titleAr}\n\n${story.fullStoryAr}\n\nالدروس المستفادة: ${story.lessonsAr}\nالمصدر: ${story.sourceAr}"
+
+        FullScreenArticleModalReader(
+            titleAr = story.titleAr,
+            subtitleAr = DigitFormatter.format("$sectionTitle • قصة ${storyIndex + 1} من $totalCount", digitType),
+            badgeAr = story.categoryTagAr.ifBlank { story.summaryAr.take(36) },
+            bodyAr = story.fullStoryAr,
+            sections = listOfNotNull(
+                story.summaryAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("ملخص القصة", it, highlightAccent = false)
+                },
+                story.lessonsAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("الدروس والعبر المستفادة", it, highlightAccent = true)
+                },
+                story.sourceAr.takeIf { it.isNotBlank() }?.let {
+                    ArticleDetailSection("المصدر", it, highlightAccent = false)
+                }
+            ),
+            sharePayload = sharePayload,
             digitType = digitType,
-            appPreferences = appPreferences,
-            readerController = readerController,
+            fontFamily = fontFamily,
+            fontSizeDelta = fontSizeDelta,
+            isPlaying = isPlayingThis,
+            onPlayPause = {
+                if (isPlayingThis) readerController.pause()
+                else readerController.openQueue(queueItems, currentIdx, autoPlay = true)
+            },
+            onIncreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2) },
+            onDecreaseFont = { appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2) },
+            onPrevious = onPreviousStory,
+            onNext = onNextStory,
+            previousLabel = "القصة السابقة",
+            nextLabel = "القصة التالية",
+            onLaunchAudioPlayer = null,
             onBack = {
                 onStopSpeaking()
                 onBackToList()
             },
-            modifier = modifier
+            testTagPrefix = "story_${story.id}"
         )
         return
     }

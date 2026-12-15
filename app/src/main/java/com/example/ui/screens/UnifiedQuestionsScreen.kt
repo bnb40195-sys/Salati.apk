@@ -26,8 +26,7 @@ import com.example.data.local.AppPreferences
 import com.example.data.models.GeneralQA
 import com.example.data.models.IslamicQA
 import com.example.data.models.ReaderFontsCatalog
-import com.example.ui.components.FontSelectorBottomSheet
-import com.example.ui.components.ReaderFontAndZoomToolbar
+import com.example.ui.components.ReaderZoomBar
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -281,10 +280,8 @@ fun UnifiedQuestionsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                ReaderFontAndZoomToolbar(
-                    selectedFontId = selectedFontId,
+                ReaderZoomBar(
                     fontSizeDelta = fontSizeDelta,
-                    onOpenFontSheet = { showFontSheet = true },
                     onIncreaseFont = {
                         if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta + 2)
                         else localFontDelta = (localFontDelta + 2).coerceIn(-4, 12)
@@ -292,8 +289,7 @@ fun UnifiedQuestionsScreen(
                     onDecreaseFont = {
                         if (appPreferences != null) appPreferences.setReaderFontSizeDelta(fontSizeDelta - 2)
                         else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
-                    },
-                    onOpenVoiceSheet = null
+                    }
                 )
             }
         }
@@ -609,14 +605,4 @@ fun UnifiedQuestionsScreen(
         )
     }
 
-    if (showFontSheet) {
-        FontSelectorBottomSheet(
-            selectedFontId = selectedFontId,
-            onSelectFont = { fontId ->
-                if (appPreferences != null) appPreferences.setReaderFontFamily(fontId)
-                else localFontId = fontId
-            },
-            onDismiss = { showFontSheet = false }
-        )
-    }
 }
