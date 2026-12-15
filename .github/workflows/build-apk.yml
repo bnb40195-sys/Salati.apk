@@ -49,10 +49,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            build-tools;36.0.0
-            platforms;android-36
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools build-tools;36.0.0 platforms;android-36'
 
       - name: Configure SDK Licenses & Android 36.1 Platform
         shell: bash
@@ -67,7 +65,32 @@ jobs:
             exit 1
           fi
 
-          mkdir -p "$SDK_DIR/licenses"
+          # Ensure SDK directory is writable; otherwise mirror into $HOME/android-sdk
+          if ! (mkdir -p "$SDK_DIR/licenses" 2>/dev/null && touch "$SDK_DIR/licenses/.write_test" 2>/dev/null); then
+            echo "Pre-installed SDK at $SDK_DIR is read-only; creating writable SDK workspace at $HOME/android-sdk..."
+            USER_SDK="$HOME/android-sdk"
+            mkdir -p "$USER_SDK/licenses" "$USER_SDK/platforms" "$USER_SDK/build-tools" "$USER_SDK/cmdline-tools"
+            for sub in platform-tools extras tools; do
+              if [ -e "$SDK_DIR/$sub" ] && [ ! -e "$USER_SDK/$sub" ]; then
+                ln -s "$SDK_DIR/$sub" "$USER_SDK/$sub"
+              fi
+            done
+            for dir in platforms build-tools cmdline-tools; do
+              if [ -d "$SDK_DIR/$dir" ]; then
+                for item in "$SDK_DIR/$dir"/*; do
+                  [ -e "$item" ] || continue
+                  base_item="$(basename "$item")"
+                  [ -e "$USER_SDK/$dir/$base_item" ] || ln -s "$item" "$USER_SDK/$dir/$base_item"
+                done
+              fi
+            done
+            SDK_DIR="$USER_SDK"
+            echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          else
+            rm -f "$SDK_DIR/licenses/.write_test"
+          fi
+
           printf '%s\n' \
             '24333f8a63b6825ea9c5514f83c2829b004d1fee' \
             'd56f5187479451eabf01fb78af6dfcb131a6481e' \
@@ -93,7 +116,9 @@ jobs:
 
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" >/dev/null 2>&1 || true
+            if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1"; then
+              echo "Note: sdkmanager did not install platforms;android-36.1 directly; Gradle SDK downloader will resolve if needed."
+            fi
           fi
 
           echo "Using Android SDK at: $SDK_DIR"
@@ -106,10 +131,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare Keystore and Environment
+        shell: bash
         run: |
+          set -e
           echo "Setting up debug signing keystore..."
           if [ -f "debug.keystore.base64" ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ ! -f "debug.keystore" ]; then
             echo "Generating fallback debug.keystore..."
@@ -125,7 +152,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests & Build Debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.awt.headless=true" --stacktrace --no-daemon
 
       - name: Align, Sign (V1+V2+V3) & Prepare APK Assets for Download
         id: prepare_apk
@@ -197,13 +224,16 @@ jobs:
       - name: Determine Release Tag
         id: release_info
         if: github.event_name != 'pull_request'
+        shell: bash
         env:
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          FULL_REF: ${{ github.ref }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_RELEASE_TAG" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_RELEASE_TAG" ]; then
             TAG="$INPUT_RELEASE_TAG"
-          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
+          elif [[ "$FULL_REF" == refs/tags/* ]]; then
+            TAG="${FULL_REF#refs/tags/}"
           else
             TAG="v1.0-debug"
           fi
