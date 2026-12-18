@@ -148,6 +148,7 @@ fun CreatorStudioScreen(
         "الأقسام وإدارتها",
         "المحتوى والقصص",
         "الأذكار والمعلومات",
+        "الأسئلة والمسابقات",
         "القراء والتلاوة",
         "أصوات الأذان والتنبيهات",
         "الخلفيات والتصاميم",
@@ -1010,6 +1011,12 @@ fun CreatorStudioScreen(
 
                     3 -> {
                         if (customContentManager != null) {
+                            CreatorQuestionsManager(contentManager = customContentManager)
+                        }
+                    }
+
+                    4 -> {
+                        if (customContentManager != null) {
                             CreatorQarisManager(
                                 qarisList = qarisList,
                                 contentManager = customContentManager,
@@ -1018,7 +1025,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    4 -> {
+                    5 -> {
                         // Adhan & Reminder Sounds Management with Full Deletion and Custom Addition
                         LazyColumn(
                             modifier = Modifier
@@ -1284,7 +1291,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    5 -> {
+                    6 -> {
                         // Wallpapers Management with Deletion support
                         LazyColumn(
                             modifier = Modifier
@@ -1387,7 +1394,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    6 -> {
+                    7 -> {
                         // Full Widget Studio & 5 Widgets Management
                         LazyColumn(
                             modifier = Modifier
@@ -1493,7 +1500,7 @@ fun CreatorStudioScreen(
                         }
                     }
 
-                    7 -> {
+                    8 -> {
                         // Developer Account & Preferences
                         LazyColumn(
                             modifier = Modifier

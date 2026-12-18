@@ -18,6 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -27,6 +30,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -51,7 +55,10 @@ data class PlaybackState(
     val verseTimings: List<VerseTiming> = emptyList()
 )
 
-class AudioPlayerManager(private val context: Context) {
+class AudioPlayerManager(
+    private val context: Context,
+    private val registerAsActive: Boolean = true
+) {
 
     private var mediaPlayer: MediaPlayer? = null
     private var isPrepared: Boolean = false
@@ -83,6 +90,55 @@ class AudioPlayerManager(private val context: Context) {
     private val _playbackState = MutableStateFlow(PlaybackState())
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
+    var onStateChangedListener: ((PlaybackState) -> Unit)? = null
+
+    private data class WidgetSyncSnapshot(
+        val isPlaying: Boolean,
+        val isBuffering: Boolean,
+        val surahNumber: Int,
+        val qariId: String,
+        val isLooping: Boolean,
+        val subtitle: String,
+        val errorMessage: String?
+    )
+
+    init {
+        if (registerAsActive) {
+            activePlayerRef = WeakReference(this)
+        }
+        scope.launch {
+            var lastHadSurah = false
+            _playbackState
+                .map {
+                    WidgetSyncSnapshot(
+                        isPlaying = it.isPlaying,
+                        isBuffering = it.isBuffering,
+                        surahNumber = it.surahNumber,
+                        qariId = it.qariId,
+                        isLooping = it.isLooping,
+                        subtitle = it.currentSubtitle,
+                        errorMessage = it.errorMessage
+                    )
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { snap ->
+                    val full = _playbackState.value
+                    onStateChangedListener?.invoke(full)
+                    val hasSurahNow = snap.surahNumber in 1..114
+                    if (registerAsActive && (hasSurahNow || lastHadSurah)) {
+                        runCatching {
+                            com.example.widget.QuranWidgetStateStore.syncFromPlaybackState(context, full)
+                            com.example.widget.QuranPlayerWidgetProvider.updateAllWidgets(context)
+                        }
+                    }
+                    lastHadSurah = hasSurahNow && (snap.isPlaying || snap.isBuffering || full.currentTitle.isNotEmpty())
+                }
+        }
+    }
+
+    fun hasPreparedAudio(): Boolean = isPrepared && mediaPlayer != null
+
     fun attachOfflineDependencies(
         cacheManager: OfflineAudioCacheManager,
         voiceManager: SmartVoiceManager
@@ -103,6 +159,9 @@ class AudioPlayerManager(private val context: Context) {
         qari: Qari? = null,
         onFallback: (() -> Unit)? = null
     ) {
+        if (registerAsActive) {
+            com.example.widget.QuranWidgetPlaybackService.stopIfRunning(context)
+        }
         val requestId = ++playRequestCounter
         prepareJob?.cancel()
         safeResetAndRelease()
@@ -702,12 +761,16 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun toggleLoop(): Boolean {
-        desiredLooping = !desiredLooping
+        setLooping(!desiredLooping)
+        return desiredLooping
+    }
+
+    fun setLooping(enabled: Boolean) {
+        desiredLooping = enabled
         if (isPrepared) {
             runCatching { mediaPlayer?.isLooping = desiredLooping }
         }
         _playbackState.value = _playbackState.value.copy(isLooping = desiredLooping)
-        return desiredLooping
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -829,9 +892,18 @@ class AudioPlayerManager(private val context: Context) {
 
     fun release() {
         stopAudio()
+        if (registerAsActive && activePlayerRef?.get() === this) {
+            activePlayerRef = null
+        }
     }
 
     companion object {
         private const val STREAM_USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36"
+
+        @Volatile
+        private var activePlayerRef: WeakReference<AudioPlayerManager>? = null
+
+        val activePlayer: AudioPlayerManager?
+            get() = activePlayerRef?.get()
     }
 }

@@ -67,6 +67,10 @@ fun TawheedTabContent(
     onSpeakText: (String) -> Unit,
     appPreferences: AppPreferences?,
     readerController: BackgroundReaderController?,
+    intro: TawheedIntroInfo = TawheedData.intro,
+    divisions: List<TawheedDivisionEntry> = TawheedData.divisions,
+    conditions: List<TawheedConditionEntry> = TawheedData.conditions,
+    nullifiers: List<IslamNullifierEntry> = TawheedData.nullifiers,
     modifier: Modifier = Modifier
 ) {
     var filterTab by remember { mutableIntStateOf(0) } // 0=الكل, 1=أقسام التوحيد, 2=شروط لا إله إلا الله, 3=نواقض الإسلام
@@ -74,11 +78,6 @@ fun TawheedTabContent(
     var selectedDivision by remember { mutableStateOf<TawheedDivisionEntry?>(null) }
     var selectedCondition by remember { mutableStateOf<TawheedConditionEntry?>(null) }
     var selectedNullifier by remember { mutableStateOf<IslamNullifierEntry?>(null) }
-
-    val intro = TawheedData.intro
-    val divisions = TawheedData.divisions
-    val conditions = TawheedData.conditions
-    val nullifiers = TawheedData.nullifiers
 
     val filteredDivisions = remember(divisions, searchQuery) {
         if (searchQuery.isBlank()) divisions

@@ -34,11 +34,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.FullScreenAdhanActivity
 import com.example.data.local.AppPreferences
+import com.example.data.local.PerPrayerAlertStore
+import com.example.data.local.PrayerIqamaConfig
+import com.example.data.local.PrayerPreAdhanDuaConfig
 import com.example.data.models.AdhanAudioModel
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.PrayerType
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PlaybackState
+import com.example.data.services.ReminderDeepLink
+import com.example.ui.components.PerPrayerIqamaAndDuaTab
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -163,11 +168,25 @@ fun UnifiedAdhanReminderScreen(
     activeAthkarAlertSoundId: String? = null,
     onPlayAthkarAlertTest: (String) -> Unit = {},
     onStopAthkarAlert: () -> Unit = {},
+    perPrayerIqamaConfigs: Map<PrayerType, PrayerIqamaConfig> = emptyMap(),
+    perPrayerPreAdhanDuas: Map<PrayerType, PrayerPreAdhanDuaConfig> = emptyMap(),
+    onUpdatePrayerIqamaConfig: (PrayerType, PrayerIqamaConfig) -> Unit = { _, _ -> },
+    onApplyIqamaConfigToAll: (PrayerIqamaConfig) -> Unit = {},
+    onResetPerPrayerIqamaConfigs: () -> Unit = {},
+    onUpdatePrayerPreAdhanDuaConfig: (PrayerType, PrayerPreAdhanDuaConfig) -> Unit = { _, _ -> },
+    onApplyPreAdhanDuaToAll: (PrayerPreAdhanDuaConfig) -> Unit = {},
+    onResetPerPrayerPreAdhanDuas: () -> Unit = {},
+    onImportPerPrayerSound: (String, String, String, String) -> String = { name, desc, path, cat ->
+        onAddSound(name, desc, path, cat)
+        "raw_adhan_fajr_khashi"
+    },
+    onOpenAthkarCategory: (String) -> Unit = {},
     headerTitle: String = "الأذان والتنبيهات",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableStateOf(0) }
+    var perPrayerInitialMode by remember { mutableStateOf(0) }
 
     // Dialog for picking prayer adhan sound
     var showPrayerSoundDialog by remember { mutableStateOf(false) }
@@ -338,6 +357,13 @@ fun UnifiedAdhanReminderScreen(
                         onClick = { selectedTab = 2 },
                         text = { Text("دقائق المواقيت", fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp) },
                         icon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text("الإقامة والدعاء", fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp) },
+                        icon = { Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("adhan_tab_per_prayer_iqama_dua")
                     )
                 }
             }
@@ -1468,255 +1494,7 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // 2. تذكير بعد الأذان (الإقامة) - حسب كل صلاة وتعديل الوقت والصوت
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "تذكير بعد الأذان (الإقامة)",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = DigitFormatter.format("تنبيه بعد الأذان بـ $iqamaMinutesAfter دقيقة", digitType),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = iqamaReminderEnabled,
-                                    onCheckedChange = { onUpdateIqamaSettings(it, iqamaMinutesAfter, iqamaSoundType) }
-                                )
-                            }
-
-                            if (iqamaReminderEnabled) {
-                                Text(text = DigitFormatter.format("تعديل وقت الإقامة بعد الأذان (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(5, 10, 15, 20, 25, 30).forEach { mins ->
-                                        val isSelected = iqamaMinutesAfter == mins
-                                        Surface(
-                                            onClick = { onUpdateIqamaSettings(true, mins, iqamaSoundType) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = DigitFormatter.format("$mins د", digitType),
-                                                fontSize = 10.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Sound Picker button
-                                val currentIqamaAudio = adhanAudiosList.find { it.id == iqamaSoundType }
-                                    ?: adhanAudiosList.find { it.category == "iqama" }
-                                    ?: adhanAudiosList.firstOrNull()
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = "صوت الإقامة المعتمد:", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text(text = currentIqamaAudio?.nameAr ?: "صوت الإقامة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            if (currentIqamaAudio != null) {
-                                                IconButton(
-                                                    onClick = { onTestAudio(currentIqamaAudio.audioUrl, currentIqamaAudio.nameAr) },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = MaterialTheme.colorScheme.primary)
-                                                }
-                                            }
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    selectedPrayerForSoundModal = "عام"
-                                                    showIqamaSoundPicker = true
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("تعديل الصوت", fontSize = 11.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. تذكير قبل الصلاة (الدعاء) - تعديل الوقت (5-30د) + النص + الصوت
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "تذكير قبل الصلاة (الدعاء والتنبيه)",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = GoldAccent
-                                    )
-                                    Text(
-                                        text = DigitFormatter.format("تنبيه قبل الأذان بـ $prePrayerMinutesBefore دقيقة بالدعاء المبارك", digitType),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = prePrayerBigMessage,
-                                    onCheckedChange = { onUpdatePrePrayerSettings(it, prePrayerMinutesBefore, prePrayerSoundType) }
-                                )
-                            }
-
-                            if (prePrayerBigMessage) {
-                                Text(text = DigitFormatter.format("تعديل وقت الدعاء قبل الأذان (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(5, 10, 15, 20, 25, 30).forEach { mins ->
-                                        val isSelected = prePrayerMinutesBefore == mins
-                                        Surface(
-                                            onClick = { onUpdatePrePrayerSettings(true, mins, prePrayerSoundType) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = DigitFormatter.format("$mins د", digitType),
-                                                fontSize = 10.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurface,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Editable Dua Text Box
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = GoldAccent.copy(alpha = 0.1f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(text = "نص دعاء وتنبيه قبل الصلاة:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                            OutlinedButton(
-                                                onClick = {
-                                                    currentPrayerForDuaText = "عام"
-                                                    customDuaInput = prePrayerDuaCustomText
-                                                    showDuaTextDialog = true
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(13.dp), tint = GoldAccent)
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("تعديل النص ✍️", fontSize = 10.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        Text(
-                                            text = prePrayerDuaCustomText,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-
-                                // Sound Picker button
-                                val currentDuaAudio = adhanAudiosList.find { it.id == prePrayerSoundType }
-                                    ?: adhanAudiosList.find { it.category == "dua" }
-                                    ?: adhanAudiosList.firstOrNull()
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = GoldAccent.copy(alpha = 0.15f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = "صوت الدعاء المعتمد:", fontSize = 11.sp, color = GoldAccent)
-                                            Text(text = currentDuaAudio?.nameAr ?: "دعاء وتنبيه", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            if (currentDuaAudio != null) {
-                                                IconButton(
-                                                    onClick = { onTestAudio(currentDuaAudio.audioUrl, currentDuaAudio.nameAr) },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.VolumeUp, contentDescription = "استماع", tint = GoldAccent)
-                                                }
-                                            }
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    selectedPrayerForSoundModal = "عام"
-                                                    showDuaSoundPicker = true
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("تعديل الصوت", fontSize = 11.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                // تم نقل إعدادات الإقامة ودعاء قبل الأذان إلى تبويب «الإقامة والدعاء»
 
                 // 4. تذكير أذكار ما بعد الصلاة (على شكل نص صامت بدون صوت + تعديل الوقت 5-30د + تعديل النص)
                 item {
@@ -1732,7 +1510,15 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_POST_PRAYER) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("post_prayer_athkar_header_btn")
+                                ) {
                                     Text(
                                         text = "تذكير أذكار بعد الصلاة (بالنص)",
                                         fontSize = 15.sp,
@@ -1833,16 +1619,20 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
 
-                                Button(
-                                    onClick = { showFullAthkarDialog = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("عرض أذكار الصلاة كاملة 📜 (تذكير بالنص صامت)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
+                            }
+
+                            Button(
+                                onClick = { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_POST_PRAYER) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_full_post_prayer_athkar_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("عرض أذكار الصلاة كاملة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1862,7 +1652,15 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_MORNING) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("morning_athkar_header_btn")
+                                ) {
                                     Text(
                                         text = "تذكير أذكار الصباح (نص + صوت)",
                                         fontSize = 15.sp,
@@ -2040,6 +1838,19 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
                             }
+
+                            FilledTonalButton(
+                                onClick = { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_MORNING) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_full_morning_athkar_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = GoldAccent)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("عرض أذكار الصباح كاملة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -2058,7 +1869,15 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_EVENING) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("evening_athkar_header_btn")
+                                ) {
                                     Text(
                                         text = "تذكير أذكار المساء (نص + صوت)",
                                         fontSize = 15.sp,
@@ -2235,6 +2054,19 @@ fun UnifiedAdhanReminderScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            FilledTonalButton(
+                                onClick = { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_EVENING) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_full_evening_athkar_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("عرض أذكار المساء كاملة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2460,7 +2292,15 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_WAKEUP) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("wakeup_athkar_header_btn")
+                                ) {
                                     Text(
                                         text = "تذكير أذكار الاستيقاظ من النوم",
                                         fontSize = 13.sp,
@@ -2670,6 +2510,19 @@ fun UnifiedAdhanReminderScreen(
                                 }
                             }
 
+                            FilledTonalButton(
+                                onClick = { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_WAKEUP) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_full_wakeup_athkar_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = GoldAccent)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("عرض أذكار الاستيقاظ كاملة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+
                             Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                             // Sleep Athkar
@@ -2678,7 +2531,15 @@ fun UnifiedAdhanReminderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_SLEEP) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("sleep_athkar_header_btn")
+                                ) {
                                     Text(
                                         text = "تذكير أذكار النوم",
                                         fontSize = 13.sp,
@@ -2887,10 +2748,45 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
                             }
+
+                            FilledTonalButton(
+                                onClick = { onOpenAthkarCategory(ReminderDeepLink.CATEGORY_SLEEP) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("open_full_sleep_athkar_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("عرض أذكار النوم كاملة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
+        }
+
+        if (selectedTab == 3) {
+            PerPrayerIqamaAndDuaTab(
+                initialMode = perPrayerInitialMode,
+                iqamaConfigs = perPrayerIqamaConfigs,
+                preAdhanConfigs = perPrayerPreAdhanDuas,
+                adhanAudiosList = adhanAudiosList,
+                digitType = digitType,
+                onUpdateIqamaConfig = onUpdatePrayerIqamaConfig,
+                onApplyIqamaToAll = onApplyIqamaConfigToAll,
+                onResetIqamaConfigs = onResetPerPrayerIqamaConfigs,
+                onUpdatePreAdhanConfig = onUpdatePrayerPreAdhanDuaConfig,
+                onApplyPreAdhanToAll = onApplyPreAdhanDuaToAll,
+                onResetPreAdhanConfigs = onResetPerPrayerPreAdhanDuas,
+                onPlaySoundPreview = onPlaySalawatTest,
+                onStopSoundPreview = {
+                    onStopSalawatTest()
+                    onStopAdhanReminder()
+                },
+                onImportCustomSound = onImportPerPrayerSound
+            )
         }
 
         // ==========================================

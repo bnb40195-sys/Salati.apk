@@ -63,7 +63,22 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { test ->
+        val repoUrl = providers.gradleProperty("robolectric.dependency.repo.url")
+          .orElse("https://maven-central.storage-download.googleapis.com/maven2")
+          .get()
+        test.systemProperty("robolectric.dependency.repo.url", repoUrl)
+        test.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+        val localRepo = providers.gradleProperty("maven.repo.local").orNull
+        if (!localRepo.isNullOrBlank()) {
+          test.systemProperty("maven.repo.local", localRepo)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

@@ -42,11 +42,20 @@ import com.example.data.local.AsmaulHusnaEntry
 import com.example.data.local.HijriGuideTopic
 import com.example.data.local.HijriMonthEntry
 import com.example.data.local.HijriMonthsData
+import com.example.data.local.IslamNullifierEntry
 import com.example.data.local.IslamPillarEntry
+import com.example.data.local.MajorSignEntry
+import com.example.data.local.MinorSignEntry
 import com.example.data.local.PillarsAndPrayersData
 import com.example.data.local.PrayerDefinitionEntry
 import com.example.data.local.RuqyahData
 import com.example.data.local.RuqyahEntry
+import com.example.data.local.SignsOfHourDataset
+import com.example.data.local.TawheedConditionEntry
+import com.example.data.local.TawheedData
+import com.example.data.local.TawheedDivisionEntry
+import com.example.data.local.TawheedIntroInfo
+import com.example.data.local.YawmAlWaeedInfo
 import com.example.data.models.BattleInfo
 import com.example.data.models.CityLocation
 import com.example.data.models.InventionInfo
@@ -80,6 +89,16 @@ fun PillarsAndPrayersScreen(
     majorConquests: List<BattleInfo> = emptyList(),
     majorSaraya: List<BattleInfo> = emptyList(),
     inventions: List<InventionInfo> = emptyList(),
+    asmaulHusna: List<AsmaulHusnaEntry> = AsmaulHusnaData.names,
+    hijriMonths: List<HijriMonthEntry> = HijriMonthsData.months,
+    hijriGuides: List<HijriGuideTopic> = HijriMonthsData.guideTopics,
+    tawheedIntro: TawheedIntroInfo = TawheedData.intro,
+    tawheedDivisions: List<TawheedDivisionEntry> = TawheedData.divisions,
+    tawheedConditions: List<TawheedConditionEntry> = TawheedData.conditions,
+    islamNullifiers: List<IslamNullifierEntry> = TawheedData.nullifiers,
+    yawmAlWaeed: YawmAlWaeedInfo = SignsOfHourDataset.yawmAlWaeed,
+    minorSigns: List<MinorSignEntry> = SignsOfHourDataset.minorSigns,
+    majorSigns: List<MajorSignEntry> = SignsOfHourDataset.majorSigns,
     selectedCity: CityLocation = CityLocation("مكة المكرمة", "Makkah", "السعودية", "Saudi Arabia", 21.4225, 39.8262, 3.0),
     timeFormat: String = "24h",
     weatherService: WeatherService? = null,
@@ -156,7 +175,7 @@ fun PillarsAndPrayersScreen(
     val pillars = islamPillars
     val imanList = imanPillars
     val prayers = prayerDefinitions
-    val asmaList = AsmaulHusnaData.names
+    val asmaList = asmaulHusna
     val ruqyahList = ruqyahItems
 
     val filteredPrayers = remember(prayers, searchQuery) {
@@ -398,7 +417,7 @@ fun PillarsAndPrayersScreen(
 
     if (selectedHijriGuide != null) {
         val current = selectedHijriGuide!!
-        val guides = HijriMonthsData.guideTopics
+        val guides = hijriGuides
         val idx = guides.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "hijri_guide_${current.id}"
         HijriGuideDetailReaderView(
@@ -424,7 +443,7 @@ fun PillarsAndPrayersScreen(
 
     if (selectedHijriMonth != null) {
         val current = selectedHijriMonth!!
-        val months = HijriMonthsData.months
+        val months = hijriMonths
         val idx = months.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "hijri_month_${current.id}"
         HijriMonthDetailReaderView(
@@ -456,9 +475,9 @@ fun PillarsAndPrayersScreen(
         4 -> "${ruqyahList.size} آية ودعاء للرقية والتحصين الشرعي"
         5 -> "${allBattlesCombined.size} غزوة وفتح وسرية من التاريخ الإسلامي"
         6 -> "${inventions.size} اختراعاً وإنجازاً من الحضارة الإسلامية"
-        7 -> "التعريف والشروط والأحكام والفوائد لـ ${HijriMonthsData.months.size} شهراً هجرياً"
-        8 -> "معنى لا إله إلا الله، أقسام التوحيد، الشروط الـ 8، ونواقض الإسلام الـ 10"
-        9 -> "يوم الوعيد، 12 علامة صغرى، و 9 علامات كبرى مع الأحاديث الصحيحة"
+        7 -> "التعريف والشروط والأحكام والفوائد لـ ${hijriMonths.size} شهراً هجرياً"
+        8 -> "معنى لا إله إلا الله، ${tawheedDivisions.size} أقسام للتوحيد، ${tawheedConditions.size} شروط، و${islamNullifiers.size} نواقض"
+        9 -> "يوم الوعيد، ${minorSigns.size} علامة صغرى، و${majorSigns.size} علامات كبرى مع الأحاديث الصحيحة"
         else -> "مواقيت الصلاة لدول وعواصم العالم حسب القارات الست بتوقيتها المحلي"
     }
 
@@ -635,7 +654,7 @@ fun PillarsAndPrayersScreen(
                             modifier = Modifier.testTag("tab_muslim_inventions")
                         )
                         InfoSegmentPill(
-                            title = DigitFormatter.format("الأشهر الهجرية (${HijriMonthsData.months.size})", digitType),
+                            title = DigitFormatter.format("الأشهر الهجرية (${hijriMonths.size})", digitType),
                             icon = Icons.Filled.CalendarMonth,
                             isSelected = selectedTab == 7,
                             onClick = { selectedTab = 7; searchQuery = "" },
@@ -1042,6 +1061,8 @@ fun PillarsAndPrayersScreen(
                     isAudioPlaying = playbackState.isPlaying,
                     onSelectGuide = { selectedHijriGuide = it },
                     onSelectMonth = { selectedHijriMonth = it },
+                    guides = hijriGuides,
+                    months = hijriMonths,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1060,6 +1081,10 @@ fun PillarsAndPrayersScreen(
                     onSpeakText = onSpeakText,
                     appPreferences = appPreferences,
                     readerController = readerController,
+                    intro = tawheedIntro,
+                    divisions = tawheedDivisions,
+                    conditions = tawheedConditions,
+                    nullifiers = islamNullifiers,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1075,6 +1100,9 @@ fun PillarsAndPrayersScreen(
                     readerController = readerController,
                     embeddedInIslamicInfo = true,
                     externalSearchQuery = searchQuery,
+                    yawmAlWaeed = yawmAlWaeed,
+                    minorSigns = minorSigns,
+                    majorSigns = majorSigns,
                     modifier = Modifier.fillMaxSize()
                 )
             }

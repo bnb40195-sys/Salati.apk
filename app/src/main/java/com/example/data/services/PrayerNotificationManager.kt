@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.DailyInspirationType
 
 class PrayerNotificationManager(private val context: Context) {
 
@@ -335,11 +336,21 @@ class PrayerNotificationManager(private val context: Context) {
     fun showDailyInspirationNotification(
         notificationId: Int,
         title: String,
-        body: String
+        body: String,
+        type: DailyInspirationType? = null,
+        itemId: String? = null
     ) {
         try {
+            val resolvedType = type ?: ReminderDeepLink.dailyTypeForNotificationId(notificationId)
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = "com.example.OPEN_DAILY_$notificationId"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (resolvedType != null) {
+                    ReminderDeepLink.applyToIntent(
+                        this,
+                        ReminderDestination.DailyInspiration(type = resolvedType, itemId = itemId)
+                    )
+                }
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
@@ -366,11 +377,21 @@ class PrayerNotificationManager(private val context: Context) {
         notificationId: Int,
         title: String,
         body: String,
-        withAudioStopAction: Boolean = false
+        withAudioStopAction: Boolean = false,
+        athkarCategoryId: String? = null
     ) {
         try {
+            val resolvedCategory = athkarCategoryId?.takeIf { it.isNotBlank() }
+                ?: ReminderDeepLink.athkarCategoryForNotificationId(notificationId)
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = "com.example.OPEN_ATHKAR_$notificationId"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (resolvedCategory != null) {
+                    ReminderDeepLink.applyToIntent(
+                        this,
+                        ReminderDestination.Athkar(categoryId = resolvedCategory)
+                    )
+                }
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,

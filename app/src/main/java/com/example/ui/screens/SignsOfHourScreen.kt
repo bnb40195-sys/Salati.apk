@@ -78,6 +78,9 @@ fun SignsOfHourScreen(
     readerController: BackgroundReaderController? = null,
     embeddedInIslamicInfo: Boolean = false,
     externalSearchQuery: String? = null,
+    yawmAlWaeed: YawmAlWaeedInfo = SignsOfHourDataset.yawmAlWaeed,
+    minorSigns: List<MinorSignEntry> = SignsOfHourDataset.minorSigns,
+    majorSigns: List<MajorSignEntry> = SignsOfHourDataset.majorSigns,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0=الكل, 1=يوم الوعيد, 2=العلامات الكبرى, 3=العلامات الصغرى
@@ -157,9 +160,9 @@ fun SignsOfHourScreen(
         else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
     }
 
-    val waeed = SignsOfHourDataset.yawmAlWaeed
-    val minorList = SignsOfHourDataset.minorSigns
-    val majorList = SignsOfHourDataset.majorSigns
+    val waeed = yawmAlWaeed
+    val minorList = minorSigns
+    val majorList = majorSigns
 
     val filteredMinor = remember(minorList, searchQuery) {
         if (searchQuery.isBlank()) minorList

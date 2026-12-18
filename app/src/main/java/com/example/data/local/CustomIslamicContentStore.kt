@@ -50,7 +50,7 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
                     )
                 )
             }
-            if (list.isEmpty()) defaultAdhkar() else list
+            list
         } catch (e: Exception) {
             defaultAdhkar()
         }
@@ -134,7 +134,7 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
                     )
                 )
             }
-            if (list.isEmpty()) PillarsAndPrayersData.prayerDefinitions else list
+            list
         } catch (e: Exception) {
             PillarsAndPrayersData.prayerDefinitions
         }
@@ -245,7 +245,7 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
                     )
                 )
             }
-            if (list.isEmpty()) defaults else list
+            list
         } catch (e: Exception) {
             defaults
         }
@@ -407,7 +407,7 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
                     )
                 )
             }
-            if (list.isEmpty()) RuqyahData.items else list
+            list
         } catch (e: Exception) {
             RuqyahData.items
         }

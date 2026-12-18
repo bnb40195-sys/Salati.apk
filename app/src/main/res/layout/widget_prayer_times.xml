@@ -12,6 +12,14 @@
         android:src="@drawable/widget_bg_forest"
         android:contentDescription="@null" />
 
+    <ImageView
+        android:id="@+id/widget_bg_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_overlay_r18"
+        android:contentDescription="@null" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -56,7 +64,7 @@
                 android:id="@+id/widget_tv_location_temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Oran, Algeria • 24°C"
+                android:text="مكة المكرمة • 24°C"
                 android:textColor="#D1D5DB"
                 android:textSize="11sp"
                 android:layout_marginTop="2dp" />

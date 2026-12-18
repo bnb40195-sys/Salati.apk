@@ -44,6 +44,7 @@ internal fun DispatchUnifiedQuranSunnahScreen(
     val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
     val quranReaderMode by appPreferences.quranReaderMode.collectAsStateWithLifecycle()
     val managedQaris by customContentManager.qaris.collectAsStateWithLifecycle()
+    val managedHadiths by customContentManager.sunnahHadiths.collectAsStateWithLifecycle()
 
     val activeRiwayahQaris = remember(selectedRiwayahId, managedQaris) {
         val filtered = managedQaris.filter { q ->
@@ -133,7 +134,7 @@ internal fun DispatchUnifiedQuranSunnahScreen(
         digitType = digitType,
         quranReaderMode = quranReaderMode,
         onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
-        hadiths = repository.getSunnahHadiths(),
+        hadiths = managedHadiths,
         onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
         onStopSpeaking = { smartVoiceManager.stop() },
         isSpeaking = isSmartSpeaking,
@@ -156,7 +157,11 @@ internal fun DispatchContentAndToolsSubScreen(
     hijriDate: HijriDate,
     weatherInfo: WeatherInfo,
     initialAthkarCat: String,
+    athkarOpenNonce: Long = 0L,
     onUpdateInitialAthkarCat: (String) -> Unit,
+    onOpenAthkarCategoryDirectly: (String) -> Unit = { cat ->
+        onUpdateInitialAthkarCat(cat)
+    },
     initialStoriesTab: Int,
     initialPillarsTab: Int,
     onNavigateSubScreen: (SubScreen?) -> Unit,
@@ -171,8 +176,9 @@ internal fun DispatchContentAndToolsSubScreen(
     when (currentSubScreen) {
         SubScreen.SUNNAH_HADITH -> {
             val isSmartSpeaking by smartVoiceManager.isSpeaking.collectAsStateWithLifecycle()
+            val managedHadiths by customContentManager.sunnahHadiths.collectAsStateWithLifecycle()
             SunnahScreen(
-                hadiths = repository.getSunnahHadiths(),
+                hadiths = managedHadiths,
                 onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
@@ -279,8 +285,7 @@ internal fun DispatchContentAndToolsSubScreen(
                 },
                 onStopSalawatTest = { smartVoiceManager.stop() },
                 onOpenPostPrayerAthkar = {
-                    onUpdateInitialAthkarCat("post_prayer")
-                    onNavigateSubScreen(SubScreen.ATHKAR_DUAS)
+                    onOpenAthkarCategoryDirectly("post_prayer")
                 },
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
@@ -298,6 +303,8 @@ internal fun DispatchContentAndToolsSubScreen(
             AthkarDuasScreen(
                 adhkarList = adhkarList,
                 initialCategory = if (currentSubScreen == SubScreen.HAJJ_UMRAH) "hajj_umrah" else initialAthkarCat,
+                openCategoryDirectly = athkarOpenNonce > 0L && currentSubScreen != SubScreen.HAJJ_UMRAH,
+                categoryOpenNonce = if (currentSubScreen == SubScreen.HAJJ_UMRAH) 0L else athkarOpenNonce,
                 digitType = digitType,
                 hajjReadSteps = hajjReadSteps,
                 umrahReadSteps = umrahReadSteps,
@@ -317,11 +324,15 @@ internal fun DispatchContentAndToolsSubScreen(
 
         SubScreen.UNIFIED_INVENTIONS_BATTLES -> {
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
+            val battlesList by customContentManager.battles.collectAsStateWithLifecycle()
+            val conquestsList by customContentManager.majorConquests.collectAsStateWithLifecycle()
+            val sarayaList by customContentManager.majorSaraya.collectAsStateWithLifecycle()
+            val inventionsList by customContentManager.inventions.collectAsStateWithLifecycle()
             UnifiedInventionsBattlesScreen(
-                battles = repository.getBattles(),
-                majorConquests = repository.getMajorConquests(),
-                majorSaraya = repository.getMajorSaraya(),
-                inventions = repository.getInventions(),
+                battles = battlesList,
+                majorConquests = conquestsList,
+                majorSaraya = sarayaList,
+                inventions = inventionsList,
                 digitType = digitType,
                 appPreferences = appPreferences,
                 readerController = managers.backgroundReaderController,
@@ -364,9 +375,11 @@ internal fun DispatchContentAndToolsSubScreen(
         }
 
         SubScreen.UNIFIED_QUESTIONS -> {
+            val religiousQAsList by customContentManager.islamicQAs.collectAsStateWithLifecycle()
+            val generalQAsList by customContentManager.generalQAs.collectAsStateWithLifecycle()
             UnifiedQuestionsScreen(
-                religiousQAs = repository.getQAs(),
-                generalQAs = repository.getGeneralQAs(),
+                religiousQAs = religiousQAsList,
+                generalQAs = generalQAsList,
                 appPreferences = appPreferences,
                 onBack = { onNavigateSubScreen(null) },
                 modifier = modifier
@@ -381,6 +394,20 @@ internal fun DispatchContentAndToolsSubScreen(
             val imanPillarsList by customContentManager.imanPillars.collectAsStateWithLifecycle()
             val prayerDefinitionsList by customContentManager.prayerDefinitions.collectAsStateWithLifecycle()
             val ruqyahItemsList by customContentManager.ruqyahItems.collectAsStateWithLifecycle()
+            val asmaulHusnaList by customContentManager.asmaulHusna.collectAsStateWithLifecycle()
+            val battlesList by customContentManager.battles.collectAsStateWithLifecycle()
+            val conquestsList by customContentManager.majorConquests.collectAsStateWithLifecycle()
+            val sarayaList by customContentManager.majorSaraya.collectAsStateWithLifecycle()
+            val inventionsList by customContentManager.inventions.collectAsStateWithLifecycle()
+            val hijriMonthsList by customContentManager.hijriMonths.collectAsStateWithLifecycle()
+            val hijriGuidesList by customContentManager.hijriGuides.collectAsStateWithLifecycle()
+            val tawheedIntro by customContentManager.tawheedIntro.collectAsStateWithLifecycle()
+            val tawheedDivisions by customContentManager.tawheedDivisions.collectAsStateWithLifecycle()
+            val tawheedConditions by customContentManager.tawheedConditions.collectAsStateWithLifecycle()
+            val islamNullifiers by customContentManager.islamNullifiers.collectAsStateWithLifecycle()
+            val yawmAlWaeed by customContentManager.yawmAlWaeed.collectAsStateWithLifecycle()
+            val minorSigns by customContentManager.minorSigns.collectAsStateWithLifecycle()
+            val majorSigns by customContentManager.majorSigns.collectAsStateWithLifecycle()
 
             PillarsAndPrayersScreen(
                 initialTab = if (currentSubScreen == SubScreen.WORLD_PRAYER_TIMES) 10 else initialPillarsTab,
@@ -389,10 +416,20 @@ internal fun DispatchContentAndToolsSubScreen(
                 imanPillars = imanPillarsList,
                 prayerDefinitions = prayerDefinitionsList,
                 ruqyahItems = ruqyahItemsList,
-                battles = repository.getBattles(),
-                majorConquests = repository.getMajorConquests(),
-                majorSaraya = repository.getMajorSaraya(),
-                inventions = repository.getInventions(),
+                battles = battlesList,
+                majorConquests = conquestsList,
+                majorSaraya = sarayaList,
+                inventions = inventionsList,
+                asmaulHusna = asmaulHusnaList,
+                hijriMonths = hijriMonthsList,
+                hijriGuides = hijriGuidesList,
+                tawheedIntro = tawheedIntro,
+                tawheedDivisions = tawheedDivisions,
+                tawheedConditions = tawheedConditions,
+                islamNullifiers = islamNullifiers,
+                yawmAlWaeed = yawmAlWaeed,
+                minorSigns = minorSigns,
+                majorSigns = majorSigns,
                 selectedCity = selectedCity,
                 timeFormat = timeFormat,
                 weatherService = managers.weatherService,

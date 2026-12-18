@@ -59,6 +59,8 @@ data class AthkarSubCategory(
 fun AthkarDuasScreen(
     adhkarList: List<DhikrItem>,
     initialCategory: String = "post_prayer",
+    openCategoryDirectly: Boolean = false,
+    categoryOpenNonce: Long = 0L,
     digitType: String = "western",
     hajjReadSteps: Set<Int> = emptySet(),
     umrahReadSteps: Set<Int> = emptySet(),
@@ -105,7 +107,7 @@ fun AthkarDuasScreen(
     }
 
     val initialFound = allSubCategories.find { it.id == initialCategory }
-    var selectedSide by remember(initialCategory) {
+    var selectedSide by remember(initialCategory, categoryOpenNonce) {
         mutableStateOf(
             when (initialCategory) {
                 "hajj_umrah" -> AthkarMainSide.HAJJ_UMRAH
@@ -113,19 +115,34 @@ fun AthkarDuasScreen(
             }
         )
     }
-    var selectedCategoryId by remember(initialCategory) {
+    var selectedCategoryId by remember(initialCategory, categoryOpenNonce) {
         mutableStateOf(initialFound?.id ?: "post_prayer")
     }
-    var isReaderView by remember(initialCategory) {
+    var isReaderView by remember(initialCategory, categoryOpenNonce) {
         mutableStateOf(
-            initialCategory != "post_prayer" &&
-                initialCategory != "hajj_umrah" &&
-                initialFound != null
+            (openCategoryDirectly && initialFound != null && initialCategory != "hajj_umrah") ||
+                (initialCategory != "post_prayer" &&
+                    initialCategory != "hajj_umrah" &&
+                    initialFound != null)
         )
     }
     var showCardsListView by remember { mutableStateOf(true) }
     var selectedReaderIndex by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(categoryOpenNonce, initialCategory) {
+        if (categoryOpenNonce > 0L) {
+            val target = allSubCategories.find { it.id == initialCategory }
+            if (target != null && initialCategory != "hajj_umrah") {
+                selectedSide = target.side
+                selectedCategoryId = target.id
+                searchQuery = ""
+                selectedReaderIndex = 0
+                showCardsListView = true
+                isReaderView = true
+            }
+        }
+    }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
 

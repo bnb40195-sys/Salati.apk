@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.CustomContentManager
 import com.example.data.local.IslamPillarEntry
 import com.example.data.local.PrayerDefinitionEntry
@@ -111,81 +112,122 @@ fun CreatorIslamicContentManager(
     var ruqyahBenefit by remember { mutableStateOf("") }
     var ruqyahSource by remember { mutableStateOf("") }
 
+    var pendingResetSection by remember { mutableStateOf<Int?>(null) }
+
+    val asmaulHusna by contentManager.asmaulHusna.collectAsStateWithLifecycle()
+    val battles by contentManager.battles.collectAsStateWithLifecycle()
+    val majorConquests by contentManager.majorConquests.collectAsStateWithLifecycle()
+    val majorSaraya by contentManager.majorSaraya.collectAsStateWithLifecycle()
+    val inventions by contentManager.inventions.collectAsStateWithLifecycle()
+    val hijriMonths by contentManager.hijriMonths.collectAsStateWithLifecycle()
+    val hijriGuides by contentManager.hijriGuides.collectAsStateWithLifecycle()
+    val tawheedDivisions by contentManager.tawheedDivisions.collectAsStateWithLifecycle()
+    val tawheedConditions by contentManager.tawheedConditions.collectAsStateWithLifecycle()
+    val islamNullifiers by contentManager.islamNullifiers.collectAsStateWithLifecycle()
+    val minorSigns by contentManager.minorSigns.collectAsStateWithLifecycle()
+    val majorSigns by contentManager.majorSigns.collectAsStateWithLifecycle()
+    val sunnahHadiths by contentManager.sunnahHadiths.collectAsStateWithLifecycle()
+
     val subTabs = listOf(
         "الأذكار والأدعية (${adhkarItems.size})",
         "الصلوات (${prayerDefinitions.size})",
         "أركان الإسلام (${islamPillars.size})",
         "أركان الإيمان (${imanPillars.size})",
-        "الرقية الشرعية (${ruqyahItems.size})"
+        "الرقية الشرعية (${ruqyahItems.size})",
+        "أسماء الله الحسنى (${asmaulHusna.size})",
+        "الغزوات والفتوحات (${battles.size + majorConquests.size + majorSaraya.size})",
+        "اختراعات المسلمين (${inventions.size})",
+        "الأشهر الهجرية (${hijriMonths.size + hijriGuides.size})",
+        "التوحيد والعقيدة (${tawheedDivisions.size + tawheedConditions.size + islamNullifiers.size})",
+        "علامات الساعة (${minorSigns.size + majorSigns.size})",
+        "الأحاديث النبوية (${sunnahHadiths.size})"
     )
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("creator_islamic_content_manager"),
-        contentPadding = PaddingValues(bottom = 84.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "إدارة الأذكار والمعلومات الإسلامية",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = GoldAccent
-                )
-                Text(
-                    text = "إضافة أو تعديل أو حذف أو استعادة الأذكار والأدعية وتعريف الصلوات وأركان الإسلام والإيمان والرقية الشرعية",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Text(
+            text = "إدارة الأذكار والمعلومات الإسلامية",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = GoldAccent
+        )
+        Text(
+            text = "إضافة أو تعديل أو حذف أو استعادة جميع أقسام الأذكار والمعلومات الإسلامية والأحاديث",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-                ScrollableTabRow(
-                    selectedTabIndex = selectedSection,
-                    edgePadding = 4.dp,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    contentColor = GoldAccent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                ) {
-                    subTabs.forEachIndexed { idx, label ->
-                        Tab(
-                            selected = selectedSection == idx,
-                            onClick = { selectedSection = idx; searchText = "" },
-                            text = {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selectedSection == idx) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+        ScrollableTabRow(
+            selectedTabIndex = selectedSection,
+            edgePadding = 4.dp,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            contentColor = GoldAccent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+        ) {
+            subTabs.forEachIndexed { idx, label ->
+                Tab(
+                    selected = selectedSection == idx,
+                    onClick = { selectedSection = idx; searchText = "" },
+                    modifier = Modifier.testTag("creator_islamic_tab_$idx"),
+                    text = {
+                        Text(
+                            text = label,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selectedSection == idx) FontWeight.Bold else FontWeight.Normal
                         )
                     }
-                }
-
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    placeholder = { Text("بحث سريع داخل القسم...", fontSize = 12.sp) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = GoldAccent) },
-                    trailingIcon = {
-                        if (searchText.isNotEmpty()) {
-                            IconButton(onClick = { searchText = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "مسح")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            placeholder = { Text("بحث سريع داخل القسم...", fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = GoldAccent) },
+            trailingIcon = {
+                if (searchText.isNotEmpty()) {
+                    IconButton(onClick = { searchText = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "مسح")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("creator_islamic_search_input")
+        )
+
+        if (selectedSection >= 5) {
+            CreatorExtendedIslamicManager(
+                section = selectedSection,
+                searchText = searchText,
+                contentManager = contentManager,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Button(
                         onClick = {
                             when (selectedSection) {
@@ -252,15 +294,7 @@ fun CreatorIslamicContentManager(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            when (selectedSection) {
-                                0 -> contentManager.resetAdhkar()
-                                1 -> contentManager.resetPrayerDefinitions()
-                                2 -> contentManager.resetIslamPillars()
-                                3 -> contentManager.resetImanPillars()
-                                else -> contentManager.resetRuqyah()
-                            }
-                        },
+                        onClick = { pendingResetSection = selectedSection },
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Filled.RestartAlt, contentDescription = "استعادة الافتراضي", modifier = Modifier.size(16.dp))
@@ -269,7 +303,6 @@ fun CreatorIslamicContentManager(
                     }
                 }
             }
-        }
 
         when (selectedSection) {
             0 -> {
@@ -380,6 +413,8 @@ fun CreatorIslamicContentManager(
                 }
             }
         }
+    }
+    }
     }
 
     // Add / Edit Dhikr Dialog
@@ -652,18 +687,40 @@ fun CreatorIslamicContentManager(
             dismissButton = { TextButton(onClick = { deletingRuqyah = null }) { Text("إلغاء") } }
         )
     }
+    pendingResetSection?.let { sec ->
+        CreatorConfirmDialog(
+            title = "استعادة البيانات الافتراضية",
+            message = "هل تريد استعادة المحتوى الأصلي لهذا القسم واستبدال التعديلات الحالية؟",
+            confirmLabel = "استعادة",
+            isDestructive = false,
+            onDismiss = { pendingResetSection = null },
+            onConfirm = {
+                when (sec) {
+                    0 -> contentManager.resetAdhkar()
+                    1 -> contentManager.resetPrayerDefinitions()
+                    2 -> contentManager.resetIslamPillars()
+                    3 -> contentManager.resetImanPillars()
+                    else -> contentManager.resetRuqyah()
+                }
+                pendingResetSection = null
+            }
+        )
+    }
 }
 
 @Composable
-private fun CreatorCrudCard(
+internal fun CreatorCrudCard(
     title: String,
     badge: String,
     subtitle: String,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    editTestTag: String? = null,
+    deleteTestTag: String? = null,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.25f))
@@ -674,7 +731,11 @@ private fun CreatorCrudCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent.copy(alpha = 0.14f)) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = GoldAccent.copy(alpha = 0.14f),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     Text(
                         text = badge,
                         fontSize = 10.sp,
@@ -686,10 +747,16 @@ private fun CreatorCrudCard(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = if (editTestTag != null) Modifier.testTag(editTestTag) else Modifier
+                    ) {
                         Icon(Icons.Filled.Edit, contentDescription = "تعديل", tint = EmeraldLight, modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = if (deleteTestTag != null) Modifier.testTag(deleteTestTag) else Modifier
+                    ) {
                         Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
                     }
                 }

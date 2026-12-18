@@ -309,6 +309,19 @@ class AppPreferences(private val context: Context) {
     )
     val prePrayerSoundType: StateFlow<String> = _prePrayerSoundType.asStateFlow()
 
+    val perPrayerAlertStore = PerPrayerAlertStore(
+        prefs = prefs,
+        defaultIqamaEnabled = { _iqamaReminderEnabled.value },
+        defaultIqamaMinutes = { _iqamaMinutesAfter.value },
+        defaultIqamaSound = { _iqamaSoundType.value },
+        defaultPreAdhanEnabled = { _prePrayerBigMessage.value || _preAdhanSoundEnabled.value },
+        defaultPreAdhanMinutes = { _preAdhanMinutes.value },
+        defaultPreAdhanText = { _prePrayerDuaCustomText.value },
+        defaultPreAdhanSound = { _prePrayerSoundType.value }
+    )
+    val perPrayerIqamaConfigs: StateFlow<Map<PrayerType, PrayerIqamaConfig>> = perPrayerAlertStore.iqamaConfigs
+    val perPrayerPreAdhanDuas: StateFlow<Map<PrayerType, PrayerPreAdhanDuaConfig>> = perPrayerAlertStore.preAdhanDuaConfigs
+
     private val _showWeatherHome = MutableStateFlow(prefs.getBoolean("show_weather_home", true))
     val showWeatherHome: StateFlow<Boolean> = _showWeatherHome.asStateFlow()
 
@@ -855,6 +868,7 @@ class AppPreferences(private val context: Context) {
     fun setPrePrayerDuaCustomText(text: String) {
         prefs.edit().putString("pre_prayer_dua_text", text).apply()
         _prePrayerDuaCustomText.value = text
+        perPrayerAlertStore.syncGlobalPreAdhanText(text)
     }
 
     fun setMorningAthkarCustomText(text: String) {
@@ -910,6 +924,7 @@ class AppPreferences(private val context: Context) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_adhan_fajr_afasy")
         prefs.edit().putString("pre_prayer_sound_type", cleaned).apply()
         _prePrayerSoundType.value = cleaned
+        perPrayerAlertStore.syncGlobalPreAdhanSound(cleaned)
     }
 
     fun setShowWeatherHome(show: Boolean) {
@@ -929,6 +944,7 @@ class AppPreferences(private val context: Context) {
             .apply()
         _prePrayerBigMessage.value = enabled
         _preAdhanMinutes.value = minutesBefore
+        perPrayerAlertStore.syncGlobalPreAdhanEnabledAndMinutes(enabled, minutesBefore)
     }
 
     fun incrementTasbih() {
@@ -953,6 +969,7 @@ class AppPreferences(private val context: Context) {
         _prePrayerBigMessage.value = enabled
         _preAdhanMinutes.value = minutesBefore
         _prePrayerAyahText.value = ayahText
+        perPrayerAlertStore.syncGlobalPreAdhanEnabledAndMinutes(enabled, minutesBefore)
     }
 
     fun setReminderToggles(
@@ -995,6 +1012,31 @@ class AppPreferences(private val context: Context) {
         _iqamaReminderEnabled.value = enabled
         _iqamaMinutesAfter.value = minutesAfter
         _iqamaSoundType.value = cleaned
+        perPrayerAlertStore.syncGlobalIqama(enabled, minutesAfter, cleaned)
+    }
+
+    fun setPrayerIqamaConfig(prayerType: PrayerType, config: PrayerIqamaConfig) {
+        perPrayerAlertStore.setIqamaConfig(prayerType, config)
+    }
+
+    fun applyIqamaConfigToAll(config: PrayerIqamaConfig) {
+        perPrayerAlertStore.applyIqamaToAll(config)
+    }
+
+    fun resetPerPrayerIqamaConfigs() {
+        perPrayerAlertStore.resetIqamaConfigs()
+    }
+
+    fun setPrayerPreAdhanDuaConfig(prayerType: PrayerType, config: PrayerPreAdhanDuaConfig) {
+        perPrayerAlertStore.setPreAdhanDuaConfig(prayerType, config)
+    }
+
+    fun applyPreAdhanDuaToAll(config: PrayerPreAdhanDuaConfig) {
+        perPrayerAlertStore.applyPreAdhanDuaToAll(config)
+    }
+
+    fun resetPerPrayerPreAdhanDuas() {
+        perPrayerAlertStore.resetPreAdhanDuaConfigs()
     }
 
     fun setMorningAthkarSettings(enabled: Boolean, time: String) {

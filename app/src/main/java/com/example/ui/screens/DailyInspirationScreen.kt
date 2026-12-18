@@ -32,11 +32,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.DailyInspirationDataset
 import com.example.data.local.DailyInspirationType
 import com.example.data.services.DigitFormatter
+import com.example.ui.components.DailyInspirationDetailDialog
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 
@@ -68,6 +71,10 @@ fun DailyInspirationScreen(
     onStopSpeaking: () -> Unit = {},
     onBack: () -> Unit = {},
     showHeader: Boolean = true,
+    focusedType: DailyInspirationType? = null,
+    focusedItemId: String? = null,
+    focusNonce: Long = 0L,
+    onConsumeFocus: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (showHeader) {
@@ -78,6 +85,16 @@ fun DailyInspirationScreen(
     var editingType by remember { mutableStateOf<DailyInspirationType?>(null) }
     var manualHourInput by remember { mutableStateOf("08") }
     var manualMinInput by remember { mutableStateOf("00") }
+    var activeDetailType by remember { mutableStateOf<DailyInspirationType?>(null) }
+    var activeDetailItemId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focusNonce, focusedType, focusedItemId) {
+        if (focusNonce > 0L && focusedType != null) {
+            activeDetailType = focusedType
+            activeDetailItemId = focusedItemId
+            onConsumeFocus()
+        }
+    }
 
     val timeOptions = remember { listOf("06:00", "08:00", "12:00", "16:30", "20:00") }
 
@@ -85,28 +102,28 @@ fun DailyInspirationScreen(
         listOf(
             DailyReminderCardMeta(
                 type = DailyInspirationType.AYAH,
-                titleAr = "الآيات القرآنية",
+                titleAr = "آية اليوم",
                 subtitleAr = "إشعار يومي تلقائي بآية قرآنية مختارة",
                 icon = Icons.Filled.MenuBook,
                 accentColor = EmeraldLight
             ),
             DailyReminderCardMeta(
                 type = DailyInspirationType.HADITH,
-                titleAr = "الأحاديث النبوية",
+                titleAr = "حديث اليوم",
                 subtitleAr = "إشعار يومي تلقائي بحديث نبوي شريف",
                 icon = Icons.Filled.Mosque,
                 accentColor = GoldAccent
             ),
             DailyReminderCardMeta(
                 type = DailyInspirationType.QUOTE,
-                titleAr = "المقولات الإيمانية",
+                titleAr = "مقولة اليوم",
                 subtitleAr = "إشعار يومي تلقائي بمقولة إيمانية ملهمة",
                 icon = Icons.Filled.FormatQuote,
                 accentColor = Color(0xFF38BDF8)
             ),
             DailyReminderCardMeta(
                 type = DailyInspirationType.WISDOM,
-                titleAr = "الحكم والمواعظ",
+                titleAr = "حكمة اليوم",
                 subtitleAr = "إشعار يومي تلقائي بحكمة وموعظة نافعة",
                 icon = Icons.Filled.Lightbulb,
                 accentColor = Color(0xFFF59E0B)
@@ -219,7 +236,7 @@ fun DailyInspirationScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "تعمل التذكيرات الأربعة تلقائياً كل يوم، ويمكنك ضبط وقت إرسال مختلف لكل تذكير على حدة.",
+                                text = "تعمل التذكيرات الأربعة تلقائياً كل يوم، ويمكنك ضبط وقت كل تذكير أو الضغط على أي بطاقة لعرض النص والمصدر والفائدة كاملة.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp
@@ -250,6 +267,11 @@ fun DailyInspirationScreen(
                 // 4 Independent Time Cards — one per reminder type
                 reminderMetas.forEach { meta ->
                     val currentTypeTime = getCurrentTimeForType(meta.type)
+                    val todayItem = remember(meta.type) { DailyInspirationDataset.getTodayItem(meta.type) }
+                    val openFullDetail = {
+                        activeDetailType = meta.type
+                        activeDetailItemId = todayItem.id
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -263,7 +285,12 @@ fun DailyInspirationScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = openFullDetail)
+                                    .padding(vertical = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -324,6 +351,63 @@ fun DailyInspirationScreen(
                                             color = meta.accentColor
                                         )
                                     }
+                                }
+                            }
+
+                            // Clickable preview of today's content — opens full dialog
+                            Surface(
+                                onClick = openFullDetail,
+                                shape = RoundedCornerShape(12.dp),
+                                color = meta.accentColor.copy(alpha = 0.09f),
+                                border = BorderStroke(1.dp, meta.accentColor.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("daily_open_full_${meta.type.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = DigitFormatter.format(todayItem.titleAr, digitType),
+                                            color = meta.accentColor,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "عرض كامل",
+                                            color = meta.accentColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    Text(
+                                        text = DigitFormatter.format(todayItem.textAr, digitType),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 19.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = DigitFormatter.format(todayItem.referenceAr, digitType),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
 
@@ -465,6 +549,21 @@ fun DailyInspirationScreen(
                 TextButton(onClick = { editingType = null }) {
                     Text("إلغاء")
                 }
+            }
+        )
+    }
+
+    val detailType = activeDetailType
+    if (detailType != null) {
+        DailyInspirationDetailDialog(
+            type = detailType,
+            initialItemId = activeDetailItemId,
+            digitType = digitType,
+            onSpeakText = onSpeakText,
+            onStopSpeaking = onStopSpeaking,
+            onDismiss = {
+                activeDetailType = null
+                activeDetailItemId = null
             }
         )
     }

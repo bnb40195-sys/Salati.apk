@@ -7,4 +7,18 @@
     <string name="tab_tasbih">المسبحة</string>
     <string name="tab_knowledge">المعرفة</string>
     <string name="tab_settings">الإعدادات</string>
+
+    <string name="widget_ayah_label">ويدجت آية قرآنية</string>
+    <string name="widget_ayah_desc">يعرض آية قرآنية كريمة مع زر تحديث فوري على الشاشة الرئيسية</string>
+    <string name="widget_ayah_refresh_cd">تحديث الآية</string>
+
+    <string name="widget_player_label">ويدجت مشغل القرآن</string>
+    <string name="widget_player_desc">تشغيل سور القرآن الكريم والتحكم فيها مباشرة من الشاشة الرئيسية</string>
+    <string name="widget_player_favorite_cd">إضافة السورة للمفضلة</string>
+    <string name="widget_player_prev_cd">السورة السابقة</string>
+    <string name="widget_player_play_cd">تشغيل التلاوة</string>
+    <string name="widget_player_pause_cd">إيقاف مؤقت للتلاوة</string>
+    <string name="widget_player_next_cd">السورة التالية</string>
+    <string name="widget_player_repeat_cd">تكرار السورة</string>
+    <string name="widget_player_stop_cd">إيقاف المشغل</string>
 </resources>

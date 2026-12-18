@@ -47,6 +47,11 @@
             android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
 
+        <service
+            android:name="com.example.widget.QuranWidgetPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <receiver
             android:name="com.example.data.services.BackgroundReaderActionReceiver"
             android:exported="false" />
@@ -129,6 +134,30 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_info_5" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.QuranAyahWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ayah_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quran_ayah_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.QuranPlayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_player_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quran_player_widget_info" />
         </receiver>
     </application>
 

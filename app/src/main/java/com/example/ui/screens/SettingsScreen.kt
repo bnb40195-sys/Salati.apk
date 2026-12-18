@@ -1666,7 +1666,55 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Filled.Visibility, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("فتح استوديو الويدجت الـ 5 المخصصة", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("فتح استوديو الويدجت ومعاينة الكل", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    com.example.widget.QuranAyahWidgetProvider.updateAllWidgets(context)
+                                    com.example.ui.components.requestPinWidgetCompat(
+                                        context = context,
+                                        providerClass = com.example.widget.QuranAyahWidgetProvider::class.java,
+                                        widgetLabelAr = "ويدجت آية قرآنية",
+                                        callbackAction = com.example.widget.QuranAyahWidgetProvider.ACTION_UPDATE_AYAH_WIDGET,
+                                        requestCode = 3201,
+                                        onManualInstructions = { showPinInstructionsDialog = true }
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_pin_ayah_widget_button")
+                            ) {
+                                Text("تثبيت آية قرآنية", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    com.example.widget.QuranPlayerWidgetProvider.updateAllWidgets(context)
+                                    com.example.ui.components.requestPinWidgetCompat(
+                                        context = context,
+                                        providerClass = com.example.widget.QuranPlayerWidgetProvider::class.java,
+                                        widgetLabelAr = "ويدجت مشغل القرآن",
+                                        callbackAction = com.example.widget.QuranPlayerWidgetProvider.ACTION_UPDATE_PLAYER_WIDGET,
+                                        requestCode = 3202,
+                                        onManualInstructions = { showPinInstructionsDialog = true }
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_pin_player_widget_button")
+                            ) {
+                                Text("تثبيت مشغل القرآن", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
                         }
                     }
                 }

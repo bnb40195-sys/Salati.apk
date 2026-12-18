@@ -9,6 +9,7 @@ class AdhanReminderStopReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        ReminderAlarmReceiver.stopBackgroundSound()
         if (intent?.action == PrayerNotificationManager.ACTION_STOP_ATHKAR_ALERT) {
             val targetId = intent.getIntExtra(PrayerNotificationManager.EXTRA_NOTIFICATION_ID, -1)
             if (targetId != -1) {

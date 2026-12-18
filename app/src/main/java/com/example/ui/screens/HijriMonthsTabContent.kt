@@ -54,10 +54,10 @@ fun HijriMonthsTabContent(
     isAudioPlaying: Boolean,
     onSelectGuide: (HijriGuideTopic) -> Unit,
     onSelectMonth: (HijriMonthEntry) -> Unit,
+    guides: List<HijriGuideTopic> = HijriMonthsData.guideTopics,
+    months: List<HijriMonthEntry> = HijriMonthsData.months,
     modifier: Modifier = Modifier
 ) {
-    val guides = HijriMonthsData.guideTopics
-    val months = HijriMonthsData.months
 
     val filteredGuides = remember(guides, searchQuery) {
         if (searchQuery.isBlank()) guides

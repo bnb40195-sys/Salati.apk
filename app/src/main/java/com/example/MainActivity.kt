@@ -25,8 +25,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AppPreferences
-import com.example.data.local.IslamicRepository
 import com.example.data.local.CustomContentManager
+import com.example.data.local.DailyInspirationType
+import com.example.data.local.IslamicRepository
 import com.example.data.models.*
 import com.example.data.services.*
 import com.example.ui.components.AppNavigationDrawer
@@ -72,10 +73,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var salawatReminderManager: SalawatReminderManager
     private lateinit var backgroundReaderController: BackgroundReaderController
     private lateinit var offlineAudioCacheManager: OfflineAudioCacheManager
+    private val pendingOpenTab = mutableStateOf<String?>(null)
+    private val pendingReminderDestination = mutableStateOf<ReminderDestination?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingOpenTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+        pendingReminderDestination.value = ReminderDeepLink.fromIntent(intent)
 
         appPreferences = AppPreferences(applicationContext)
         repository = IslamicRepository(applicationContext)
@@ -185,6 +190,8 @@ class MainActivity : ComponentActivity() {
             val iqamaReminderEnabled by appPreferences.iqamaReminderEnabled.collectAsStateWithLifecycle()
             val iqamaMinutesAfter by appPreferences.iqamaMinutesAfter.collectAsStateWithLifecycle()
             val iqamaSoundType by appPreferences.iqamaSoundType.collectAsStateWithLifecycle()
+            val perPrayerIqamaConfigs by appPreferences.perPrayerIqamaConfigs.collectAsStateWithLifecycle()
+            val perPrayerPreAdhanDuas by appPreferences.perPrayerPreAdhanDuas.collectAsStateWithLifecycle()
             val postPrayerAthkarEnabled by appPreferences.postPrayerAthkarEnabled.collectAsStateWithLifecycle()
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
             val postPrayerCustomText by appPreferences.postPrayerCustomText.collectAsStateWithLifecycle()
@@ -201,10 +208,56 @@ class MainActivity : ComponentActivity() {
             var isDrawerOpen by remember { mutableStateOf(false) }
             var showCityDialog by remember { mutableStateOf(false) }
             var initialAthkarCat by remember { mutableStateOf("post_prayer") }
+            var athkarOpenNonce by remember { mutableLongStateOf(0L) }
             var initialStoriesTab by remember { mutableStateOf(0) }
             var initialPillarsTab by remember { mutableStateOf(0) }
             var initialAlertsTab by remember { mutableStateOf(0) }
+            var focusedDailyType by remember { mutableStateOf<DailyInspirationType?>(null) }
+            var focusedDailyItemId by remember { mutableStateOf<String?>(null) }
+            var dailyFocusNonce by remember { mutableLongStateOf(0L) }
             var settingsInitialTab by remember { mutableStateOf(0) }
+
+            val openAthkarCategoryDirectly: (String) -> Unit = { categoryId ->
+                initialAthkarCat = categoryId
+                athkarOpenNonce = System.nanoTime()
+                currentSubScreen = SubScreen.ATHKAR_DUAS
+                isDrawerOpen = false
+            }
+
+            LaunchedEffect(pendingOpenTab.value) {
+                val target = pendingOpenTab.value
+                if (target != null) {
+                    if (target == "QURAN") {
+                        currentTab = AppTab.QURAN
+                        currentSubScreen = null
+                    }
+                    pendingOpenTab.value = null
+                }
+            }
+
+            LaunchedEffect(pendingReminderDestination.value, isAccountAuthenticated) {
+                val dest = pendingReminderDestination.value
+                if (dest != null && isAccountAuthenticated) {
+                    when (dest) {
+                        is ReminderDestination.Athkar -> {
+                            initialAthkarCat = dest.categoryId
+                            athkarOpenNonce = dest.nonce
+                            currentSubScreen = SubScreen.ATHKAR_DUAS
+                            isDrawerOpen = false
+                        }
+                        is ReminderDestination.DailyInspiration -> {
+                            initialAlertsTab = 1
+                            focusedDailyType = dest.type
+                            focusedDailyItemId = dest.itemId
+                            dailyFocusNonce = dest.nonce
+                            currentSubScreen = SubScreen.ALERTS_AND_REMINDERS
+                            isDrawerOpen = false
+                        }
+                    }
+                    pendingReminderDestination.value = null
+                    ReminderDeepLink.clearFromIntent(intent)
+                }
+            }
 
             LaunchedEffect(isAccountAuthenticated) {
                 if (!isAccountAuthenticated) {
@@ -292,7 +345,8 @@ class MainActivity : ComponentActivity() {
                 selectedCity, prayerTimes, digitType, timeFormat,
                 adhanReminderSoundEnabled, preAdhanSoundEnabled, prePrayerBigMsg, prePrayerMinsBefore, prePrayerDuaCustomText,
                 atAdhanSoundEnabled, adhanNotificationMode,
-                iqamaReminderEnabled, iqamaMinutesAfter,
+                iqamaReminderEnabled, iqamaMinutesAfter, iqamaSoundType, prePrayerSoundType,
+                perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
                 postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText,
                 morningAthkarReminder, morningAthkarTime, morningAthkarCustomText,
                 eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText,
@@ -339,7 +393,12 @@ class MainActivity : ComponentActivity() {
                     dailyQuoteEnabled = dailyQuoteReminderEnabled,
                     dailyQuoteTime = dailyQuoteTime,
                     dailyWisdomEnabled = dailyWisdomReminderEnabled,
-                    dailyWisdomTime = dailyWisdomTime
+                    dailyWisdomTime = dailyWisdomTime,
+                    perPrayerIqamaConfigs = perPrayerIqamaConfigs,
+                    perPrayerPreAdhanDuas = perPrayerPreAdhanDuas,
+                    defaultPreAdhanSoundId = if (adhanReminderSoundEnabled) adhanReminderSoundId else prePrayerSoundType,
+                    defaultIqamaSoundId = iqamaSoundType,
+                    soundUrlsById = adhanAudiosList.associate { it.id to it.audioUrl }
                 )
             }
 
@@ -358,6 +417,7 @@ class MainActivity : ComponentActivity() {
                 adhanReminderSoundEnabled, adhanReminderSoundId, preAdhanSoundEnabled, prePrayerBigMsg, prePrayerSoundType, prePrayerMinsBefore, prePrayerDuaCustomText,
                 atAdhanSoundEnabled, adhanNotificationMode, fajrAdhanSound, dhuhrAdhanSound, asrAdhanSound, maghribAdhanSound, ishaAdhanSound,
                 iqamaReminderEnabled, iqamaMinutesAfter, iqamaSoundType,
+                perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
                 postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled,
                 creatorPhoneReminders
             ) {
@@ -420,9 +480,11 @@ class MainActivity : ComponentActivity() {
                             if (!guardPrefs.getBoolean(guardKey, false)) {
                                 val item = com.example.data.local.DailyInspirationDataset.getTodayItem(type)
                                 prayerNotificationManager.showDailyInspirationNotification(
-                                    notificationId = 2000 + type.ordinal,
+                                    notificationId = ReminderDeepLink.NOTIFICATION_ID_DAILY_BASE + type.ordinal,
                                     title = "${type.titleAr}: ${item.titleAr}",
-                                    body = DigitFormatter.format("${item.textAr}\n— ${item.referenceAr}", digitType)
+                                    body = ReminderDeepLink.formatFullDailyBody(item, digitType),
+                                    type = type,
+                                    itemId = item.id
                                 )
                                 guardPrefs.edit().putBoolean(guardKey, true).apply()
                             }
@@ -452,7 +514,8 @@ class MainActivity : ComponentActivity() {
                                 notificationId = notifId,
                                 title = title,
                                 body = DigitFormatter.format(body, digitType),
-                                withAudioStopAction = soundEnabled
+                                withAudioStopAction = soundEnabled,
+                                athkarCategoryId = ReminderDeepLink.athkarCategoryForNotificationId(notifId)
                             )
                             if (soundEnabled) {
                                 playScheduledAlertSound(soundId, forAthkar = true)
@@ -508,21 +571,26 @@ class MainActivity : ComponentActivity() {
                         dailyPrayers.forEach { (pType, pMillis) ->
                             val pTimeFormatted = DigitFormatter.format(timeFmt.format(Date(pMillis)), digitType)
 
-                            // 4a. تذكير قبل الأذان
-                            if (preAdhanActive) {
-                                val reminderAtMillis = pMillis - (remMins * 60_000L)
-                                val guardKey = "sched_adhan_rem_${pType.name}_${remMins}_$todayKey"
+                            // 4a. تذكير قبل الأذان (مخصص لكل صلاة)
+                            val preCfg = perPrayerPreAdhanDuas[pType]
+                            val effectivePreActive = preCfg?.enabled ?: preAdhanActive
+                            val effectivePreMins = (preCfg?.minutesBefore ?: remMins).coerceIn(1, 60)
+                            val effectivePreText = (preCfg?.duaTextAr ?: prePrayerDuaCustomText).trim()
+                            val effectivePreSound = preCfg?.soundId
+                                ?: if (adhanReminderSoundEnabled) adhanReminderSoundId else prePrayerSoundType
+                            if (effectivePreActive) {
+                                val reminderAtMillis = pMillis - (effectivePreMins * 60_000L)
+                                val guardKey = "sched_adhan_rem_${pType.name}_${effectivePreMins}_$todayKey"
                                 if (nowMillis in reminderAtMillis..(reminderAtMillis + 90_000L) &&
                                     !guardPrefs.getBoolean(guardKey, false)
                                 ) {
-                                    val minsText = DigitFormatter.format(remMins.toString(), digitType)
-                                    val duaSuffix = prePrayerDuaCustomText.trim().takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+                                    val minsText = DigitFormatter.format(effectivePreMins.toString(), digitType)
+                                    val duaSuffix = effectivePreText.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                                     prayerNotificationManager.showAdhanReminderNotification(
                                         title = "🔔 تذكير قبل الأذان • ${pType.arName}",
                                         message = "اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}$duaSuffix"
                                     )
-                                    val chosenPreSound = if (adhanReminderSoundEnabled) adhanReminderSoundId else prePrayerSoundType
-                                    playScheduledAlertSound(chosenPreSound)
+                                    playScheduledAlertSound(effectivePreSound)
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
                                 }
                             }
@@ -552,21 +620,27 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // 4c. تذكير بعد الأذان (الإقامة)
-                            if (iqamaReminderEnabled) {
-                                val iqamaAtMillis = pMillis + (iqamaMins * 60_000L)
-                                val guardKey = "sched_iqama_${pType.name}_${iqamaMins}_$todayKey"
+                            // 4c. تذكير بعد الأذان (الإقامة - مخصصة لكل صلاة)
+                            val iqamaCfg = perPrayerIqamaConfigs[pType]
+                            val effectiveIqamaActive = iqamaCfg?.enabled ?: iqamaReminderEnabled
+                            val effectiveIqamaMins = (iqamaCfg?.minutesAfter ?: iqamaMins).coerceIn(1, 45)
+                            val effectiveIqamaSound = iqamaCfg?.soundId ?: iqamaSoundType
+                            val effectiveIqamaCustom = iqamaCfg?.customTextAr.orEmpty().trim()
+                            if (effectiveIqamaActive) {
+                                val iqamaAtMillis = pMillis + (effectiveIqamaMins * 60_000L)
+                                val guardKey = "sched_iqama_${pType.name}_${effectiveIqamaMins}_$todayKey"
                                 if (nowMillis in iqamaAtMillis..(iqamaAtMillis + 90_000L) &&
                                     !guardPrefs.getBoolean(guardKey, false)
                                 ) {
-                                    val minsText = DigitFormatter.format(iqamaMins.toString(), digitType)
+                                    val minsText = DigitFormatter.format(effectiveIqamaMins.toString(), digitType)
+                                    val customSuffix = effectiveIqamaCustom.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                                     prayerNotificationManager.showAthkarReminderNotification(
                                         notificationId = 2300 + pType.ordinal,
                                         title = "🕌 تذكير بعد الأذان • إقامة ${pType.arName}",
-                                        body = "مضى $minsText دقائق على أذان ${pType.arName} — حان وقت الإقامة والصلاة",
-                                        withAudioStopAction = iqamaSoundType != "vibrate_only"
+                                        body = "مضى $minsText دقائق على أذان ${pType.arName} — حان وقت الإقامة والصلاة$customSuffix",
+                                        withAudioStopAction = effectiveIqamaSound != "vibrate_only"
                                     )
-                                    playScheduledAlertSound(iqamaSoundType)
+                                    playScheduledAlertSound(effectiveIqamaSound)
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
                                 }
                             }
@@ -582,7 +656,8 @@ class MainActivity : ComponentActivity() {
                                         notificationId = 2200 + pType.ordinal,
                                         title = "📿 أذكار ما بعد صلاة ${pType.arName}",
                                         body = DigitFormatter.format(postPrayerCustomText, digitType),
-                                        withAudioStopAction = postPrayerAudioEnabled
+                                        withAudioStopAction = postPrayerAudioEnabled,
+                                        athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER
                                     )
                                     if (postPrayerAudioEnabled) {
                                         playScheduledAlertSound("raw_athkar_wakeup", forAthkar = true)
@@ -1084,11 +1159,31 @@ class MainActivity : ComponentActivity() {
                                 onDetectGpsLocation = onDetectGpsLocation,
                                 triggerCenterNotification = triggerCenterNotification,
                                 initialAthkarCat = initialAthkarCat,
+                                athkarOpenNonce = athkarOpenNonce,
                                 onUpdateInitialAthkarCat = { initialAthkarCat = it },
+                                onOpenAthkarCategoryDirectly = openAthkarCategoryDirectly,
                                 initialStoriesTab = initialStoriesTab,
                                 initialPillarsTab = initialPillarsTab,
                                 initialAlertsTab = initialAlertsTab,
-                                onNavigateSubScreen = { currentSubScreen = it },
+                                focusedDailyType = focusedDailyType,
+                                focusedDailyItemId = focusedDailyItemId,
+                                dailyFocusNonce = dailyFocusNonce,
+                                onConsumeDailyFocus = {
+                                    focusedDailyType = null
+                                    focusedDailyItemId = null
+                                    dailyFocusNonce = 0L
+                                },
+                                onNavigateSubScreen = { next ->
+                                    if (next != SubScreen.ATHKAR_DUAS) {
+                                        athkarOpenNonce = 0L
+                                    }
+                                    if (next == null) {
+                                        focusedDailyType = null
+                                        focusedDailyItemId = null
+                                        dailyFocusNonce = 0L
+                                    }
+                                    currentSubScreen = next
+                                },
                                 onOpenDrawer = { isDrawerOpen = true },
                                 onOpenCitySelector = { showCityDialog = true },
                                 onTestAdhanWindowMode = triggerAdhanWindowTest,
@@ -1108,6 +1203,7 @@ class MainActivity : ComponentActivity() {
                                 triggerCenterNotification = triggerCenterNotification,
                                 initialAthkarCat = initialAthkarCat,
                                 onUpdateInitialAthkarCat = { initialAthkarCat = it },
+                                onOpenAthkarCategoryDirectly = openAthkarCategoryDirectly,
                                 onUpdateInitialStoriesTab = { initialStoriesTab = it },
                                 onUpdateInitialPillarsTab = { initialPillarsTab = it },
                                 settingsInitialTab = settingsInitialTab,
@@ -1155,10 +1251,16 @@ class MainActivity : ComponentActivity() {
                                 }
                                 DrawerDestination.PRAYER_REMINDER -> {
                                     initialAlertsTab = 0
+                                    focusedDailyType = null
+                                    focusedDailyItemId = null
+                                    dailyFocusNonce = 0L
                                     currentSubScreen = SubScreen.ALERTS_AND_REMINDERS
                                 }
                                 DrawerDestination.DAILY_INSPIRATION -> {
                                     initialAlertsTab = 1
+                                    focusedDailyType = null
+                                    focusedDailyItemId = null
+                                    dailyFocusNonce = 0L
                                     currentSubScreen = SubScreen.ALERTS_AND_REMINDERS
                                 }
                                 DrawerDestination.HAJJ_UMRAH -> {
@@ -1206,6 +1308,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 DrawerDestination.ATHKAR_DUAS -> {
                                     initialAthkarCat = "post_prayer"
+                                    athkarOpenNonce = 0L
                                     currentTab = AppTab.ATHKAR_DUAS
                                     currentSubScreen = null
                                 }
@@ -1234,6 +1337,13 @@ class MainActivity : ComponentActivity() {
         compassSensorManager.stopListening()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_TAB)?.let { pendingOpenTab.value = it }
+        ReminderDeepLink.fromIntent(intent)?.let { pendingReminderDestination.value = it }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         AdhanReminderStopReceiver.onStopRequested = null
@@ -1243,5 +1353,9 @@ class MainActivity : ComponentActivity() {
         if (!backgroundReaderController.state.value.isPlaying || !appPreferences.readerBackgroundPlayEnabled.value) {
             backgroundReaderController.release()
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
     }
 }

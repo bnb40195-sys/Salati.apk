@@ -37,6 +37,7 @@ import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
 import com.example.data.models.HijriDate
 import com.example.data.models.PrayerType
+import com.example.ui.components.ExtraWidgetsPreviewSection
 import com.example.widget.PrayerAppWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.*
@@ -76,6 +77,7 @@ fun WidgetsPreviewScreen(
     var customCityInput by remember(activeSlot, slotConfigFromMap) { mutableStateOf(slotConfigFromMap.customCityLabel) }
     var newExtraItemInput by remember { mutableStateOf("") }
     var showPinInstructionsDialog by remember { mutableStateOf(false) }
+    var pinDialogWidgetLabel by remember { mutableStateOf("") }
 
     fun saveAndBroadcast(updated: WidgetCustomConfig, showToast: Boolean = false) {
         config = updated
@@ -195,6 +197,20 @@ fun WidgetsPreviewScreen(
                     )
                 }
             }
+        }
+
+        // New Quran Ayah & Quran Audio Player Widgets
+        item {
+            ExtraWidgetsPreviewSection(
+                onManualPinInstructions = { label ->
+                    pinDialogWidgetLabel = label
+                    showPinInstructionsDialog = true
+                }
+            )
+        }
+
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
         }
 
         // 5-Widget Selector Bar (ويدجت 1 .. ويدجت 5)
@@ -434,12 +450,15 @@ fun WidgetsPreviewScreen(
                                     Toast.LENGTH_LONG
                                 ).show()
                             } else {
+                                pinDialogWidgetLabel = "ويدجت ديني $activeSlot"
                                 showPinInstructionsDialog = true
                             }
                         } else {
+                            pinDialogWidgetLabel = "ويدجت ديني $activeSlot"
                             showPinInstructionsDialog = true
                         }
                     } else {
+                        pinDialogWidgetLabel = "ويدجت ديني $activeSlot"
                         showPinInstructionsDialog = true
                     }
                 },
@@ -987,7 +1006,7 @@ fun WidgetsPreviewScreen(
                     Text("1. اخرج إلى الشاشة الرئيسية لهاتفك (Home Screen).", fontSize = 13.sp)
                     Text("2. اضغط مطولاً على أي مساحة فارغة في الشاشة الرئيسية.", fontSize = 13.sp)
                     Text("3. اختر \"التطبيقات المصغرة\" أو \"Widgets\".", fontSize = 13.sp)
-                    Text("4. ابحث عن تطبيق \"ديني\" واختر (ويدجت ديني $activeSlot).", fontSize = 13.sp)
+                    Text("4. ابحث عن تطبيق \"ديني\" واختر (${pinDialogWidgetLabel.ifBlank { "ويدجت ديني $activeSlot" }}).", fontSize = 13.sp)
                     Text("5. اسحب الويدجت وضعه في المكان المناسب على شاشتك.", fontSize = 13.sp)
                 }
             },

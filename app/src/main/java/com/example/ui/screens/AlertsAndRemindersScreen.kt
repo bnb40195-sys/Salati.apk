@@ -44,6 +44,10 @@ fun AlertsAndRemindersScreen(
     onPlayTestSound: (String) -> Unit = {},
     digitType: String = "western",
     initialTab: Int = 0,
+    focusedDailyType: DailyInspirationType? = null,
+    focusedDailyItemId: String? = null,
+    dailyFocusNonce: Long = 0L,
+    onConsumeDailyFocus: () -> Unit = {},
     ayahEnabled: Boolean = true,
     quoteEnabled: Boolean = true,
     wisdomEnabled: Boolean = true,
@@ -80,7 +84,12 @@ fun AlertsAndRemindersScreen(
     )
 
     // Tabs: 0 = المناسبات والأعياد, 1 = التذكير اليومي
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 1)) }
+    var selectedTab by remember(initialTab, dailyFocusNonce) {
+        mutableStateOf(
+            if (dailyFocusNonce > 0L && focusedDailyType != null) 1
+            else initialTab.coerceIn(0, 1)
+        )
+    }
 
     var editingOccasion by remember { mutableStateOf<SpecialOccasionAlarm?>(null) }
 
@@ -206,6 +215,10 @@ fun AlertsAndRemindersScreen(
                 1 -> {
                     DailyInspirationScreen(
                         digitType = digitType,
+                        focusedType = focusedDailyType,
+                        focusedItemId = focusedDailyItemId,
+                        focusNonce = dailyFocusNonce,
+                        onConsumeFocus = onConsumeDailyFocus,
                         ayahEnabled = ayahEnabled,
                         quoteEnabled = quoteEnabled,
                         wisdomEnabled = wisdomEnabled,

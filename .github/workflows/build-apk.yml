@@ -59,7 +59,7 @@ jobs:
           set +o pipefail
 
           rm -f local.properties
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR" ]; then
             echo "Error: ANDROID_HOME / ANDROID_SDK_ROOT is not configured ($SDK_DIR)"
             exit 1
@@ -85,6 +85,8 @@ jobs:
               fi
             done
             SDK_DIR="$USER_SDK"
+            export ANDROID_HOME="$SDK_DIR"
+            export ANDROID_SDK_ROOT="$SDK_DIR"
             echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
             echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           else
@@ -116,8 +118,13 @@ jobs:
 
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
-            if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1"; then
-              echo "Note: sdkmanager did not install platforms;android-36.1 directly; Gradle SDK downloader will resolve if needed."
+            if [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+              if ! (yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1"); then
+                echo "Note: sdkmanager did not install platforms;android-36.1 directly; Gradle SDK downloader will resolve if needed."
+              fi
+            fi
+            if [ ! -d "$SDK_DIR/build-tools/36.0.0" ]; then
+              yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "build-tools;36.0.0" || true
             fi
           fi
 
@@ -129,6 +136,14 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Robolectric SDK Jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
 
       - name: Prepare Keystore and Environment
         shell: bash
@@ -151,8 +166,28 @@ jobs:
       - name: Grant Execute Permission to Gradle Wrapper
         run: chmod +x gradlew
 
-      - name: Run Unit Tests & Build Debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.awt.headless=true" --stacktrace --no-daemon
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            -Probolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
+            --stacktrace --no-daemon
+
+      - name: Upload Unit Test Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Build Debug APK
+        run: |
+          ./gradlew :app:assembleDebug \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.awt.headless=true" \
+            --stacktrace --no-daemon
 
       - name: Align, Sign (V1+V2+V3) & Prepare APK Assets for Download
         id: prepare_apk
@@ -161,6 +196,7 @@ jobs:
           set -e
           set +o pipefail
 
+          rm -rf release_assets
           mkdir -p release_assets
           APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name "*.apk" ! -name "*-unsigned.apk" | head -n 1 || true)
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then

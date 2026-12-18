@@ -64,6 +64,27 @@ class CustomContentManager(context: Context) {
     val imanPillars: StateFlow<List<IslamPillarEntry>> = islamicStore.imanPillars
     val ruqyahItems: StateFlow<List<RuqyahEntry>> = islamicStore.ruqyahItems
 
+    // 9b. Extended Islamic Information & General Q&A Stores
+    val extendedIslamicStore = CustomIslamicExtendedStore(prefs)
+    val generalQAs = extendedIslamicStore.generalQAs
+    val asmaulHusna = extendedIslamicStore.asmaulHusna
+    val battles = extendedIslamicStore.battles
+    val majorConquests = extendedIslamicStore.majorConquests
+    val majorSaraya = extendedIslamicStore.majorSaraya
+    val inventions = extendedIslamicStore.inventions
+    val hijriMonths = extendedIslamicStore.hijriMonths
+    val hijriGuides = extendedIslamicStore.hijriGuides
+    val sunnahHadiths = extendedIslamicStore.sunnahHadiths
+
+    val creedAndSignsStore = CustomCreedAndSignsStore(prefs)
+    val tawheedIntro = creedAndSignsStore.tawheedIntro
+    val tawheedDivisions = creedAndSignsStore.tawheedDivisions
+    val tawheedConditions = creedAndSignsStore.tawheedConditions
+    val islamNullifiers = creedAndSignsStore.islamNullifiers
+    val yawmAlWaeed = creedAndSignsStore.yawmAlWaeed
+    val minorSigns = creedAndSignsStore.minorSigns
+    val majorSigns = creedAndSignsStore.majorSigns
+
     // 10. Quran & Smart Recitation Qaris
     private val _qaris = MutableStateFlow<List<Qari>>(loadQaris())
     val qaris: StateFlow<List<Qari>> = _qaris.asStateFlow()
@@ -610,7 +631,7 @@ class CustomContentManager(context: Context) {
                     )
                 )
             }
-            if (list.isEmpty()) QuestionsDataset.religiousQuestions else list
+            list
         } catch (e: Exception) {
             QuestionsDataset.religiousQuestions
         }
@@ -645,13 +666,26 @@ class CustomContentManager(context: Context) {
         saveIslamicQAs(updated)
     }
 
+    fun updateQA(id: String, question: String, answer: String, category: String, evidence: String = "") {
+        val updated = _islamicQAs.value.map {
+            if (it.id == id) it.copy(
+                questionAr = question.trim(),
+                answerAr = answer.trim(),
+                categoryAr = category.trim().ifEmpty { it.categoryAr },
+                evidenceAr = evidence.trim()
+            ) else it
+        }
+        saveIslamicQAs(updated)
+    }
+
     fun deleteQA(id: String) {
         val updated = _islamicQAs.value.filter { it.id != id }
         saveIslamicQAs(updated)
     }
 
     fun resetQAs() {
-        saveIslamicQAs(QuestionsDataset.religiousQuestions)
+        prefs.edit().remove("custom_qa_v3").remove("custom_qa_v2").apply()
+        _islamicQAs.value = QuestionsDataset.religiousQuestions
     }
 
     // ==========================================

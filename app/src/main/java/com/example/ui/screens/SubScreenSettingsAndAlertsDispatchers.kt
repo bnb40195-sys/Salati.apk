@@ -15,6 +15,7 @@ import com.example.data.models.HijriDate
 import com.example.data.models.PrayerType
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PrayerNotificationManager
+import com.example.data.services.ReminderDeepLink
 import com.example.data.services.WeatherInfo
 import kotlinx.coroutines.launch
 
@@ -442,6 +443,7 @@ internal fun DispatchUnifiedAdhanReminderScreen(
     prayerTimes: DayPrayerTimes?,
     triggerCenterNotification: () -> Unit,
     onNavigateSubScreen: (SubScreen?) -> Unit,
+    onOpenAthkarCategory: (String) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onTestAdhanWindowMode: () -> Unit,
     modifier: Modifier = Modifier
@@ -480,6 +482,8 @@ internal fun DispatchUnifiedAdhanReminderScreen(
     val iqamaReminderEnabled by appPreferences.iqamaReminderEnabled.collectAsStateWithLifecycle()
     val iqamaMinutesAfter by appPreferences.iqamaMinutesAfter.collectAsStateWithLifecycle()
     val iqamaSoundType by appPreferences.iqamaSoundType.collectAsStateWithLifecycle()
+    val perPrayerIqamaConfigs by appPreferences.perPrayerIqamaConfigs.collectAsStateWithLifecycle()
+    val perPrayerPreAdhanDuas by appPreferences.perPrayerPreAdhanDuas.collectAsStateWithLifecycle()
     val morningAthkarReminder by appPreferences.morningAthkarReminder.collectAsStateWithLifecycle()
     val morningAthkarTime by appPreferences.morningAthkarTime.collectAsStateWithLifecycle()
     val eveningAthkarReminder by appPreferences.eveningAthkarReminder.collectAsStateWithLifecycle()
@@ -711,6 +715,18 @@ internal fun DispatchUnifiedAdhanReminderScreen(
             managers.prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
             managers.prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
         },
+        perPrayerIqamaConfigs = perPrayerIqamaConfigs,
+        perPrayerPreAdhanDuas = perPrayerPreAdhanDuas,
+        onUpdatePrayerIqamaConfig = { prayer, cfg -> appPreferences.setPrayerIqamaConfig(prayer, cfg) },
+        onApplyIqamaConfigToAll = { cfg -> appPreferences.applyIqamaConfigToAll(cfg) },
+        onResetPerPrayerIqamaConfigs = { appPreferences.resetPerPrayerIqamaConfigs() },
+        onUpdatePrayerPreAdhanDuaConfig = { prayer, cfg -> appPreferences.setPrayerPreAdhanDuaConfig(prayer, cfg) },
+        onApplyPreAdhanDuaToAll = { cfg -> appPreferences.applyPreAdhanDuaToAll(cfg) },
+        onResetPerPrayerPreAdhanDuas = { appPreferences.resetPerPrayerPreAdhanDuas() },
+        onImportPerPrayerSound = { name, desc, path, cat ->
+            customContentManager.addCustomSoundAndReturn(name, desc, path, cat).id
+        },
+        onOpenAthkarCategory = onOpenAthkarCategory,
         headerTitle = editableAppTexts.adhanHeaderTitle,
         onBack = { onNavigateSubScreen(null) },
         modifier = modifier
@@ -723,6 +739,10 @@ internal fun DispatchAlertsAndRemindersScreen(
     managers: AppManagers,
     triggerCenterNotification: () -> Unit,
     initialAlertsTab: Int,
+    focusedDailyType: DailyInspirationType? = null,
+    focusedDailyItemId: String? = null,
+    dailyFocusNonce: Long = 0L,
+    onConsumeDailyFocus: () -> Unit = {},
     onNavigateSubScreen: (SubScreen?) -> Unit,
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
@@ -763,6 +783,10 @@ internal fun DispatchAlertsAndRemindersScreen(
         onPlayTestSound = playAlertSound,
         digitType = digitType,
         initialTab = if (currentSubScreen == SubScreen.DAILY_INSPIRATION) 1 else initialAlertsTab,
+        focusedDailyType = focusedDailyType,
+        focusedDailyItemId = focusedDailyItemId,
+        dailyFocusNonce = dailyFocusNonce,
+        onConsumeDailyFocus = onConsumeDailyFocus,
         ayahEnabled = ayahEnabled,
         quoteEnabled = quoteEnabled,
         wisdomEnabled = wisdomEnabled,
@@ -785,9 +809,11 @@ internal fun DispatchAlertsAndRemindersScreen(
         onSendDailyTestNotification = { type ->
             val item = DailyInspirationDataset.getTodayItem(type)
             managers.prayerNotificationManager.showDailyInspirationNotification(
-                notificationId = 2000 + type.ordinal,
+                notificationId = ReminderDeepLink.NOTIFICATION_ID_DAILY_BASE + type.ordinal,
                 title = "${type.titleAr}: ${item.titleAr}",
-                body = DigitFormatter.format("${item.textAr}\n— ${item.referenceAr}", digitType)
+                body = ReminderDeepLink.formatFullDailyBody(item, digitType),
+                type = type,
+                itemId = item.id
             )
         },
         onSpeakDailyText = { smartVoiceManager.speakDhikr(it) },

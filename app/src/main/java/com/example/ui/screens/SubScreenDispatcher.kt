@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.SubScreen
+import com.example.data.local.DailyInspirationType
 import com.example.data.models.AppManagers
 import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
@@ -22,10 +23,18 @@ fun SubScreenDispatcher(
     onDetectGpsLocation: () -> Unit,
     triggerCenterNotification: () -> Unit,
     initialAthkarCat: String,
+    athkarOpenNonce: Long = 0L,
     onUpdateInitialAthkarCat: (String) -> Unit,
+    onOpenAthkarCategoryDirectly: (String) -> Unit = { cat ->
+        onUpdateInitialAthkarCat(cat)
+    },
     initialStoriesTab: Int = 0,
     initialPillarsTab: Int = 0,
     initialAlertsTab: Int = 0,
+    focusedDailyType: DailyInspirationType? = null,
+    focusedDailyItemId: String? = null,
+    dailyFocusNonce: Long = 0L,
+    onConsumeDailyFocus: () -> Unit = {},
     onNavigateSubScreen: (SubScreen?) -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenCitySelector: () -> Unit,
@@ -64,6 +73,7 @@ fun SubScreenDispatcher(
                 prayerTimes = prayerTimes,
                 triggerCenterNotification = triggerCenterNotification,
                 onNavigateSubScreen = onNavigateSubScreen,
+                onOpenAthkarCategory = onOpenAthkarCategoryDirectly,
                 onOpenDrawer = onOpenDrawer,
                 onTestAdhanWindowMode = onTestAdhanWindowMode,
                 modifier = modifier
@@ -85,6 +95,10 @@ fun SubScreenDispatcher(
                 managers = managers,
                 triggerCenterNotification = triggerCenterNotification,
                 initialAlertsTab = initialAlertsTab,
+                focusedDailyType = focusedDailyType,
+                focusedDailyItemId = focusedDailyItemId,
+                dailyFocusNonce = dailyFocusNonce,
+                onConsumeDailyFocus = onConsumeDailyFocus,
                 onNavigateSubScreen = onNavigateSubScreen,
                 onOpenDrawer = onOpenDrawer,
                 modifier = modifier
@@ -100,7 +114,9 @@ fun SubScreenDispatcher(
                 hijriDate = hijriDate,
                 weatherInfo = weatherInfo,
                 initialAthkarCat = initialAthkarCat,
+                athkarOpenNonce = athkarOpenNonce,
                 onUpdateInitialAthkarCat = onUpdateInitialAthkarCat,
+                onOpenAthkarCategoryDirectly = onOpenAthkarCategoryDirectly,
                 initialStoriesTab = initialStoriesTab,
                 initialPillarsTab = initialPillarsTab,
                 onNavigateSubScreen = onNavigateSubScreen,
