@@ -7,42 +7,35 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.example.R
 import com.example.widget.QuranAyahWidgetCatalog
 import com.example.widget.QuranAyahWidgetProvider
 import com.example.widget.QuranPlayerWidgetProvider
 import com.example.widget.QuranWidgetStateStore
+import com.example.widget.QuoteHadithWidgetCatalog
+import com.example.widget.QuoteHadithWidgetProvider
+import com.example.widget.WidgetAppearanceConfig
+import com.example.widget.WidgetStyleStore
 
 fun requestPinWidgetCompat(
     context: Context,
@@ -87,7 +80,6 @@ fun ExtraWidgetsPreviewSection(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val amiriFont = remember { FontFamily(Font(R.font.amiri)) }
     val appIconBitmap = remember(context) {
         runCatching {
             context.packageManager.getApplicationIcon(context.applicationInfo)
@@ -96,10 +88,22 @@ fun ExtraWidgetsPreviewSection(
         }.getOrNull()
     }
 
+    var ayahConfig by remember { mutableStateOf(WidgetStyleStore.readAyah(context)) }
     var ayahIndex by remember { mutableIntStateOf(QuranAyahWidgetProvider.getSavedIndex(context)) }
     val currentAyah = remember(ayahIndex) { QuranAyahWidgetCatalog.getAt(ayahIndex) }
 
+    var playerConfig by remember { mutableStateOf(WidgetStyleStore.readPlayer(context)) }
     var playerState by remember { mutableStateOf(QuranWidgetStateStore.read(context)) }
+
+    var quoteConfig by remember { mutableStateOf(WidgetStyleStore.readQuote(context)) }
+    var quoteIndex by remember(quoteConfig.quoteMode) {
+        mutableIntStateOf(QuoteHadithWidgetProvider.getSavedIndex(context, mode = quoteConfig.quoteMode))
+    }
+    val currentQuote = remember(quoteConfig.quoteMode, quoteIndex) {
+        QuoteHadithWidgetCatalog.getAt(quoteConfig.quoteMode, quoteIndex)
+    }
+
+    var editingKind by remember { mutableStateOf<ConfigurableWidgetKind?>(null) }
 
     Column(
         modifier = modifier
@@ -108,82 +112,28 @@ fun ExtraWidgetsPreviewSection(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "ويدجت آية قرآنية ومشغل القرآن:",
+            text = "ويدجت آية قرآنية، مشغل القرآن، وحديث أو مقولة:",
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
 
-        // 1. Dark Ayah Widget Preview (matches reference image 1)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("ayah_widget_preview_card"),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1C)),
-            border = BorderStroke(1.dp, Color(0xFF2E2E2E)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 148.dp)
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.Center)
-                        .padding(bottom = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = currentAyah.textAr,
-                        fontFamily = amiriFont,
-                        fontSize = 19.sp,
-                        lineHeight = 32.sp,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = currentAyah.referenceAr,
-                        fontSize = 12.5.sp,
-                        color = Color(0xFFD1D5DB),
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                Box(modifier = Modifier.matchParentSize()) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            IconButton(
-                                onClick = {
-                                    ayahIndex = QuranAyahWidgetProvider.advanceAyahIndex(context)
-                                    QuranAyahWidgetProvider.updateAllWidgets(context)
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .testTag("ayah_widget_preview_refresh")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Autorenew,
-                                    contentDescription = stringResource(R.string.widget_ayah_refresh_cd),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+        // 1. Ayah Widget
+        AyahWidgetPreviewCard(
+            entry = currentAyah,
+            config = ayahConfig,
+            onRefresh = {
+                ayahIndex = QuranAyahWidgetProvider.advanceAyahIndex(context)
+                QuranAyahWidgetProvider.updateAllWidgets(context)
             }
-        }
-
+        )
         val ayahLabel = stringResource(R.string.widget_ayah_label)
-        FilledTonalButton(
-            onClick = {
+        WidgetActionButtonsRow(
+            editTag = "edit_ayah_widget_button",
+            pinTag = "pin_ayah_widget_button",
+            pinLabel = "إضافة $ayahLabel",
+            onEdit = { editingKind = ConfigurableWidgetKind.AYAH },
+            onPin = {
                 QuranAyahWidgetProvider.updateAllWidgets(context)
                 requestPinWidgetCompat(
                     context = context,
@@ -193,196 +143,54 @@ fun ExtraWidgetsPreviewSection(
                     requestCode = 3101,
                     onManualInstructions = onManualPinInstructions
                 )
-            },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("pin_ayah_widget_button")
-        ) {
-            Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("إضافة ($ayahLabel) إلى الشاشة الرئيسية", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-        }
+            }
+        )
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // 2. Frosted Quran Player Widget Preview (matches reference image 2 with Deeni icon)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("player_widget_preview_card"),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xDFCFD2D0)),
-                border = BorderStroke(1.dp, Color(0x59FFFFFF)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 6.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = playerState.surahTitleAr,
-                            style = TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                shadow = Shadow(
-                                    color = Color(0x40000000),
-                                    offset = Offset(0f, 1f),
-                                    blurRadius = 3f
-                                )
-                            ),
-                            textAlign = TextAlign.Right,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 6.dp)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    QuranWidgetStateStore.toggleFavorite(context, playerState.surahNumber)
-                                    playerState = QuranWidgetStateStore.read(context)
-                                    QuranPlayerWidgetProvider.updateAllWidgets(context)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("player_widget_preview_fav")
-                            ) {
-                                Icon(
-                                    imageVector = if (playerState.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = stringResource(R.string.widget_player_favorite_cd),
-                                    tint = if (playerState.isFavorite) Color(0xFFFACC15) else Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val prev = if (playerState.surahNumber <= 1) 114 else playerState.surahNumber - 1
-                                    QuranWidgetStateStore.setSurah(context, prev)
-                                    playerState = QuranWidgetStateStore.read(context)
-                                    QuranPlayerWidgetProvider.updateAllWidgets(context)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("player_widget_preview_prev")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SkipPrevious,
-                                    contentDescription = stringResource(R.string.widget_player_prev_cd),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    context.sendBroadcast(
-                                        Intent(context, QuranPlayerWidgetProvider::class.java).apply {
-                                            action = QuranPlayerWidgetProvider.ACTION_PLAY_PAUSE
-                                        }
-                                    )
-                                    playerState = QuranWidgetStateStore.read(context)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("player_widget_preview_play")
-                            ) {
-                                Icon(
-                                    imageVector = if (playerState.isPlaying || playerState.isBuffering) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = stringResource(R.string.widget_player_play_cd),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val next = if (playerState.surahNumber >= 114) 1 else playerState.surahNumber + 1
-                                    QuranWidgetStateStore.setSurah(context, next)
-                                    playerState = QuranWidgetStateStore.read(context)
-                                    QuranPlayerWidgetProvider.updateAllWidgets(context)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("player_widget_preview_next")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SkipNext,
-                                    contentDescription = stringResource(R.string.widget_player_next_cd),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    QuranWidgetStateStore.toggleLooping(context)
-                                    playerState = QuranWidgetStateStore.read(context)
-                                    QuranPlayerWidgetProvider.updateAllWidgets(context)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("player_widget_preview_repeat")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Repeat,
-                                    contentDescription = stringResource(R.string.widget_player_repeat_cd),
-                                    tint = if (playerState.isLooping) Color(0xFF0F766E) else Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
+        // 2. Quran Player Widget
+        PlayerWidgetPreviewCard(
+            playerState = playerState,
+            config = playerConfig,
+            appIconBitmap = appIconBitmap,
+            onToggleFav = {
+                QuranWidgetStateStore.toggleFavorite(context, playerState.surahNumber)
+                playerState = QuranWidgetStateStore.read(context)
+                QuranPlayerWidgetProvider.updateAllWidgets(context)
+            },
+            onPrev = {
+                val prev = if (playerState.surahNumber <= 1) 114 else playerState.surahNumber - 1
+                QuranWidgetStateStore.setSurah(context, prev)
+                playerState = QuranWidgetStateStore.read(context)
+                QuranPlayerWidgetProvider.updateAllWidgets(context)
+            },
+            onPlayPause = {
+                context.sendBroadcast(
+                    Intent(context, QuranPlayerWidgetProvider::class.java).apply {
+                        action = QuranPlayerWidgetProvider.ACTION_PLAY_PAUSE
                     }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xF7FFFFFF),
-                        border = BorderStroke(1.dp, Color(0x26000000)),
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (appIconBitmap != null) {
-                                Image(
-                                    bitmap = appIconBitmap,
-                                    contentDescription = stringResource(R.string.app_name),
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(10.dp))
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.MenuBook,
-                                    contentDescription = stringResource(R.string.app_name),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                )
+                playerState = QuranWidgetStateStore.read(context)
+            },
+            onNext = {
+                val next = if (playerState.surahNumber >= 114) 1 else playerState.surahNumber + 1
+                QuranWidgetStateStore.setSurah(context, next)
+                playerState = QuranWidgetStateStore.read(context)
+                QuranPlayerWidgetProvider.updateAllWidgets(context)
+            },
+            onToggleRepeat = {
+                QuranWidgetStateStore.toggleLooping(context)
+                playerState = QuranWidgetStateStore.read(context)
+                QuranPlayerWidgetProvider.updateAllWidgets(context)
             }
-        }
-
+        )
         val playerLabel = stringResource(R.string.widget_player_label)
-        FilledTonalButton(
-            onClick = {
+        WidgetActionButtonsRow(
+            editTag = "edit_player_widget_button",
+            pinTag = "pin_player_widget_button",
+            pinLabel = "إضافة $playerLabel",
+            onEdit = { editingKind = ConfigurableWidgetKind.PLAYER },
+            onPin = {
                 QuranPlayerWidgetProvider.updateAllWidgets(context)
                 requestPinWidgetCompat(
                     context = context,
@@ -392,16 +200,188 @@ fun ExtraWidgetsPreviewSection(
                     requestCode = 3102,
                     onManualInstructions = onManualPinInstructions
                 )
-            },
-            shape = RoundedCornerShape(12.dp),
+            }
+        )
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // 3. Quote / Hadith Widget
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                WidgetAppearanceConfig.QUOTE_MODE_BOTH,
+                WidgetAppearanceConfig.QUOTE_MODE_HADITH,
+                WidgetAppearanceConfig.QUOTE_MODE_QUOTE,
+                WidgetAppearanceConfig.QUOTE_MODE_WISDOM
+            ).forEach { mode ->
+                FilterChip(
+                    selected = quoteConfig.quoteMode == mode,
+                    onClick = {
+                        val updated = quoteConfig.copy(quoteMode = mode)
+                        quoteConfig = updated
+                        WidgetStyleStore.saveQuote(context, WidgetStyleStore.DEFAULT_WIDGET_ID, updated)
+                        quoteIndex = QuoteHadithWidgetProvider.getSavedIndex(context, mode = mode)
+                        QuoteHadithWidgetProvider.updateAllWidgets(context)
+                    },
+                    label = { Text(WidgetStyleStore.quoteModeLabelAr(mode), fontSize = 12.sp) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("preview_quote_mode_$mode")
+                )
+            }
+        }
+        QuoteHadithWidgetPreviewCard(
+            item = currentQuote,
+            config = quoteConfig,
+            onRefresh = {
+                quoteIndex = QuoteHadithWidgetProvider.advanceQuoteIndex(context, mode = quoteConfig.quoteMode)
+                QuoteHadithWidgetProvider.updateAllWidgets(context)
+            }
+        )
+        val quoteLabel = stringResource(R.string.widget_quote_label)
+        WidgetActionButtonsRow(
+            editTag = "edit_quote_widget_button",
+            pinTag = "pin_quote_widget_button",
+            pinLabel = "إضافة $quoteLabel",
+            onEdit = { editingKind = ConfigurableWidgetKind.QUOTE_HADITH },
+            onPin = {
+                QuoteHadithWidgetProvider.updateAllWidgets(context)
+                requestPinWidgetCompat(
+                    context = context,
+                    providerClass = QuoteHadithWidgetProvider::class.java,
+                    widgetLabelAr = quoteLabel,
+                    callbackAction = QuoteHadithWidgetProvider.ACTION_UPDATE_QUOTE_WIDGET,
+                    requestCode = 3103,
+                    onManualInstructions = onManualPinInstructions
+                )
+            }
+        )
+    }
+
+    val activeKind = editingKind
+    if (activeKind != null) {
+        var draftAppearance by remember(activeKind) {
+            mutableStateOf(
+                when (activeKind) {
+                    ConfigurableWidgetKind.AYAH -> ayahConfig
+                    ConfigurableWidgetKind.PLAYER -> playerConfig
+                    ConfigurableWidgetKind.QUOTE_HADITH -> quoteConfig
+                    ConfigurableWidgetKind.PRAYER -> WidgetAppearanceConfig.defaultAyah()
+                }
+            )
+        }
+        var draftSurah by remember(activeKind) {
+            mutableIntStateOf(playerState.surahNumber)
+        }
+        val dialogTitle = when (activeKind) {
+            ConfigurableWidgetKind.AYAH -> "تخصيص ويدجت آية قرآنية"
+            ConfigurableWidgetKind.PLAYER -> "تخصيص ويدجت مشغل القرآن"
+            ConfigurableWidgetKind.QUOTE_HADITH -> "تخصيص ويدجت حديث أو مقولة"
+            ConfigurableWidgetKind.PRAYER -> "تخصيص ويدجت مواقيت الصلاة"
+        }
+        Dialog(
+            onDismissRequest = { editingKind = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .heightIn(max = 720.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = dialogTitle,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    WidgetStyleEditorContent(
+                        kind = activeKind,
+                        appearanceConfig = draftAppearance,
+                        onAppearanceChange = { draftAppearance = it },
+                        playerSurahNumber = draftSurah,
+                        onPlayerSurahChange = { draftSurah = it },
+                        saveLabel = "حفظ وتطبيق",
+                        onSave = {
+                            when (activeKind) {
+                                ConfigurableWidgetKind.AYAH -> {
+                                    ayahConfig = draftAppearance
+                                    WidgetStyleStore.saveAyah(context, WidgetStyleStore.DEFAULT_WIDGET_ID, draftAppearance)
+                                    QuranAyahWidgetProvider.updateAllWidgets(context)
+                                }
+                                ConfigurableWidgetKind.PLAYER -> {
+                                    playerConfig = draftAppearance
+                                    WidgetStyleStore.savePlayer(context, WidgetStyleStore.DEFAULT_WIDGET_ID, draftAppearance)
+                                    QuranWidgetStateStore.setSurah(context, draftSurah)
+                                    QuranWidgetStateStore.setCustomQariId(context, draftAppearance.customQariId)
+                                    playerState = QuranWidgetStateStore.read(context)
+                                    QuranPlayerWidgetProvider.updateAllWidgets(context)
+                                }
+                                ConfigurableWidgetKind.QUOTE_HADITH -> {
+                                    quoteConfig = draftAppearance
+                                    WidgetStyleStore.saveQuote(context, WidgetStyleStore.DEFAULT_WIDGET_ID, draftAppearance)
+                                    quoteIndex = QuoteHadithWidgetProvider.getSavedIndex(context, mode = draftAppearance.quoteMode)
+                                    QuoteHadithWidgetProvider.updateAllWidgets(context)
+                                }
+                                ConfigurableWidgetKind.PRAYER -> Unit
+                            }
+                            Toast.makeText(context, "تم حفظ تصميم الويدجت وتحديثه", Toast.LENGTH_SHORT).show()
+                            editingKind = null
+                        },
+                        onCancel = { editingKind = null }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetActionButtonsRow(
+    editTag: String,
+    pinTag: String,
+    pinLabel: String,
+    onEdit: () -> Unit,
+    onPin: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedButton(
+            onClick = onEdit,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .weight(0.95f)
                 .heightIn(min = 48.dp)
-                .testTag("pin_player_widget_button")
+                .testTag(editTag)
+        ) {
+            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("تعديل التصميم", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        FilledTonalButton(
+            onClick = onPin,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .weight(1.25f)
+                .heightIn(min = 48.dp)
+                .testTag(pinTag)
         ) {
             Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("إضافة ($playerLabel) إلى الشاشة الرئيسية", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(pinLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
         }
     }
 }

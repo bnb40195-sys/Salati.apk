@@ -21,4 +21,10 @@
     <string name="widget_player_next_cd">السورة التالية</string>
     <string name="widget_player_repeat_cd">تكرار السورة</string>
     <string name="widget_player_stop_cd">إيقاف المشغل</string>
+
+    <string name="widget_quote_label">ويدجت حديث أو مقولة</string>
+    <string name="widget_quote_desc">يعرض حديثاً نبوياً أو مقولة أو حكمة يومية مع تخصيص كامل وتحديث فوري</string>
+    <string name="widget_quote_refresh_cd">تحديث النص</string>
+
+    <string name="widget_configure_title">تخصيص الويدجت</string>
 </resources>

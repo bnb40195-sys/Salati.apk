@@ -99,6 +99,7 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
             }
             QuranAyahWidgetProvider.updateAllWidgets(context)
             QuranPlayerWidgetProvider.updateAllWidgets(context)
+            QuoteHadithWidgetProvider.updateAllWidgets(context)
         }
 
         private fun resolveBackgroundDrawables(cornerDp: Int): Pair<Int, Int> {

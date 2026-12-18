@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
@@ -78,7 +79,10 @@ class QuranAyahWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-        appWidgetIds.forEach { editor.remove(keyForWidget(it)) }
+        appWidgetIds.forEach { id ->
+            editor.remove(keyForWidget(id))
+            WidgetStyleStore.deleteAyah(context, id)
+        }
         editor.apply()
     }
 
@@ -156,22 +160,51 @@ class QuranAyahWidgetProvider : AppWidgetProvider() {
             runCatching { appWidgetManager.updateAppWidget(appWidgetId, views) }
         }
 
-        fun buildRemoteViews(context: Context, appWidgetId: Int): RemoteViews {
+        fun buildRemoteViews(context: Context, appWidgetId: Int = DEFAULT_WIDGET_KEY_ID): RemoteViews {
+            val config = WidgetStyleStore.readAyah(context, appWidgetId)
             val index = getSavedIndex(context, appWidgetId)
             val entry = QuranAyahWidgetCatalog.getAt(index)
             val digitType = runCatching { AppPreferences(context).digitType.value }.getOrDefault("western")
 
-            val textSizeSp = when {
-                entry.textAr.length > 90 -> 16.5f
-                entry.textAr.length > 65 -> 18f
-                entry.textAr.length > 40 -> 19.5f
+            val displayText = if (config.customText.isNotBlank()) config.customText.trim() else entry.textAr
+            val displayRef = if (config.customReference.isNotBlank()) config.customReference.trim() else entry.referenceAr
+
+            val baseTextSizeSp = when {
+                displayText.length > 90 -> 16.5f
+                displayText.length > 65 -> 18f
+                displayText.length > 40 -> 19.5f
                 else -> 21.5f
             }
+            val textSizeSp = (baseTextSizeSp * config.fontScale).coerceIn(12f, 28f)
+            val refSizeSp = (12.5f * config.fontScale).coerceIn(10f, 18f)
 
             val views = RemoteViews(context.packageName, R.layout.widget_quran_ayah)
-            views.setTextViewText(R.id.widget_ayah_text, entry.textAr)
+            WidgetStyleStore.applyBackgroundTint(
+                views = views,
+                bgImageId = R.id.widget_ayah_bg_image,
+                overlayImageId = R.id.widget_ayah_bg_overlay,
+                config = config
+            )
+
+            views.setTextViewText(R.id.widget_ayah_text, DigitFormatter.format(displayText, digitType))
             views.setTextViewTextSize(R.id.widget_ayah_text, TypedValue.COMPLEX_UNIT_SP, textSizeSp)
-            views.setTextViewText(R.id.widget_ayah_ref, DigitFormatter.format(entry.referenceAr, digitType))
+            views.setTextColor(R.id.widget_ayah_text, WidgetStyleStore.toOpaqueColorInt(config.textColorHex))
+
+            val showRef = config.showReference && displayRef.isNotBlank()
+            views.setViewVisibility(R.id.widget_ayah_ref, if (showRef) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_ayah_ref, DigitFormatter.format(displayRef, digitType))
+            views.setTextViewTextSize(R.id.widget_ayah_ref, TypedValue.COMPLEX_UNIT_SP, refSizeSp)
+            views.setTextColor(R.id.widget_ayah_ref, WidgetStyleStore.toOpaqueColorInt(config.secondaryTextColorHex))
+
+            views.setViewVisibility(
+                R.id.widget_ayah_refresh,
+                if (config.showRefreshButton) View.VISIBLE else View.GONE
+            )
+            views.setInt(
+                R.id.widget_ayah_refresh,
+                "setColorFilter",
+                WidgetStyleStore.toOpaqueColorInt(config.textColorHex)
+            )
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

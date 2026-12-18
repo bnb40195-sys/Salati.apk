@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
@@ -21,6 +22,7 @@ data class QuranWidgetPlayerState(
     val surahNumber: Int = 36,
     val surahTitleAr: String = "سورة يس",
     val qariNameAr: String = "",
+    val customQariId: String = "",
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isLooping: Boolean = false,
@@ -31,6 +33,7 @@ object QuranWidgetStateStore {
     private const val PREFS_NAME = "deeni_widget_player"
     private const val KEY_SURAH_NUMBER = "surah_number"
     private const val KEY_QARI_NAME = "qari_name"
+    private const val KEY_CUSTOM_QARI_ID = "custom_qari_id"
     private const val KEY_IS_PLAYING = "is_playing"
     private const val KEY_IS_BUFFERING = "is_buffering"
     private const val KEY_IS_LOOPING = "is_looping"
@@ -54,11 +57,27 @@ object QuranWidgetStateStore {
             surahNumber = surahNum,
             surahTitleAr = surahTitleFor(surahNum),
             qariNameAr = p.getString(KEY_QARI_NAME, "").orEmpty(),
+            customQariId = p.getString(KEY_CUSTOM_QARI_ID, "").orEmpty(),
             isPlaying = p.getBoolean(KEY_IS_PLAYING, false),
             isBuffering = p.getBoolean(KEY_IS_BUFFERING, false),
             isLooping = p.getBoolean(KEY_IS_LOOPING, false),
             isFavorite = favs.contains(surahNum.toString())
         )
+    }
+
+    fun setCustomQariId(context: Context, qariId: String) {
+        val clean = qariId.trim()
+        val resolvedName = if (clean.isNotEmpty()) {
+            IslamicDataset.qaris.firstOrNull { it.id == clean }?.nameAr.orEmpty()
+        } else {
+            ""
+        }
+        prefs(context).edit().apply {
+            putString(KEY_CUSTOM_QARI_ID, clean)
+            if (resolvedName.isNotEmpty()) {
+                putString(KEY_QARI_NAME, resolvedName)
+            }
+        }.apply()
     }
 
     fun setSurah(context: Context, surahNumber: Int, qariNameAr: String? = null) {
@@ -133,6 +152,11 @@ class QuranPlayerWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { id -> WidgetStyleStore.deletePlayer(context, id) }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -219,7 +243,7 @@ class QuranPlayerWidgetProvider : AppWidgetProvider() {
 
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             val views = try {
-                buildRemoteViews(context)
+                buildRemoteViews(context, appWidgetId)
             } catch (e: Exception) {
                 Log.e(TAG, "Error building Quran player widget views", e)
                 RemoteViews(context.packageName, R.layout.widget_quran_player)
@@ -227,28 +251,65 @@ class QuranPlayerWidgetProvider : AppWidgetProvider() {
             runCatching { appWidgetManager.updateAppWidget(appWidgetId, views) }
         }
 
-        fun buildRemoteViews(context: Context): RemoteViews {
+        fun buildRemoteViews(context: Context, appWidgetId: Int = WidgetStyleStore.DEFAULT_WIDGET_ID): RemoteViews {
             val state = QuranWidgetStateStore.read(context)
+            val config = WidgetStyleStore.readPlayer(context, appWidgetId)
+            val primaryColor = WidgetStyleStore.toOpaqueColorInt(config.textColorHex)
+            val secondaryColor = WidgetStyleStore.toOpaqueColorInt(config.secondaryTextColorHex)
+            val accentColor = WidgetStyleStore.toOpaqueColorInt(config.accentColorHex)
+            val titleSizeSp = (17f * config.fontScale).coerceIn(13f, 22f)
+            val subtitleSizeSp = (10.5f * config.fontScale).coerceIn(9f, 15f)
+
             val views = RemoteViews(context.packageName, R.layout.widget_quran_player)
+            WidgetStyleStore.applyBackgroundTint(
+                views = views,
+                bgImageId = R.id.widget_player_bg_image,
+                overlayImageId = R.id.widget_player_bg_overlay,
+                config = config
+            )
 
             views.setTextViewText(R.id.widget_player_surah_title, state.surahTitleAr)
+            views.setTextColor(R.id.widget_player_surah_title, primaryColor)
+            views.setTextViewTextSize(R.id.widget_player_surah_title, TypedValue.COMPLEX_UNIT_SP, titleSizeSp)
 
+            val effectiveQariId = config.customQariId.ifBlank { state.customQariId }
+            val resolvedCustomQariName = if (effectiveQariId.isNotBlank()) {
+                IslamicDataset.qaris.firstOrNull { it.id == effectiveQariId }?.nameAr.orEmpty()
+            } else {
+                ""
+            }
             val subtitleText = when {
                 state.isBuffering -> "جارٍ التحميل..."
+                resolvedCustomQariName.isNotBlank() -> resolvedCustomQariName
                 state.qariNameAr.isNotBlank() -> state.qariNameAr
                 else -> runCatching {
                     val qariId = AppPreferences(context).selectedQariId.value
                     IslamicDataset.qaris.firstOrNull { it.id == qariId }?.nameAr.orEmpty()
                 }.getOrDefault("")
             }
-            if (subtitleText.isNotBlank() && (state.isBuffering || state.isPlaying)) {
+            val showSub = config.showSubtitle &&
+                subtitleText.isNotBlank() &&
+                (state.isBuffering || state.isPlaying || effectiveQariId.isNotBlank())
+            if (showSub) {
                 views.setViewVisibility(R.id.widget_player_subtitle, View.VISIBLE)
                 views.setTextViewText(R.id.widget_player_subtitle, subtitleText)
+                views.setTextColor(R.id.widget_player_subtitle, secondaryColor)
+                views.setTextViewTextSize(R.id.widget_player_subtitle, TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp)
             } else {
                 views.setViewVisibility(R.id.widget_player_subtitle, View.GONE)
             }
 
+            // Artwork visibility
+            views.setViewVisibility(
+                R.id.widget_player_artwork_container,
+                if (config.showArtwork) View.VISIBLE else View.GONE
+            )
+
             // Favorite star
+            views.setViewVisibility(
+                R.id.widget_player_btn_fav,
+                if (config.showFavButton) View.VISIBLE else View.GONE
+            )
             views.setImageViewResource(
                 R.id.widget_player_btn_fav,
                 if (state.isFavorite) R.drawable.ic_widget_star_filled else R.drawable.ic_widget_star_outline
@@ -256,8 +317,12 @@ class QuranPlayerWidgetProvider : AppWidgetProvider() {
             views.setInt(
                 R.id.widget_player_btn_fav,
                 "setColorFilter",
-                if (state.isFavorite) Color.parseColor("#FACC15") else Color.WHITE
+                if (state.isFavorite) Color.parseColor("#FACC15") else primaryColor
             )
+
+            // Prev / Next tint
+            views.setInt(R.id.widget_player_btn_prev, "setColorFilter", primaryColor)
+            views.setInt(R.id.widget_player_btn_next, "setColorFilter", primaryColor)
 
             // Play / Pause
             val isActive = state.isPlaying || state.isBuffering
@@ -265,16 +330,21 @@ class QuranPlayerWidgetProvider : AppWidgetProvider() {
                 R.id.widget_player_btn_play_pause,
                 if (isActive) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
             )
+            views.setInt(R.id.widget_player_btn_play_pause, "setColorFilter", primaryColor)
             views.setContentDescription(
                 R.id.widget_player_btn_play_pause,
                 context.getString(if (isActive) R.string.widget_player_pause_cd else R.string.widget_player_play_cd)
             )
 
             // Repeat toggle tint
+            views.setViewVisibility(
+                R.id.widget_player_btn_repeat,
+                if (config.showRepeatButton) View.VISIBLE else View.GONE
+            )
             views.setInt(
                 R.id.widget_player_btn_repeat,
                 "setColorFilter",
-                if (state.isLooping) Color.parseColor("#0F766E") else Color.WHITE
+                if (state.isLooping) accentColor else primaryColor
             )
 
             // Click bindings

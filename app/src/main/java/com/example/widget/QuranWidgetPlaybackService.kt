@@ -168,11 +168,12 @@ class QuranWidgetPlaybackService : Service() {
 
     private fun resolveSelectedQari(): Qari {
         val prefs = AppPreferences(applicationContext)
-        val qariId = prefs.selectedQariId.value
+        val widgetCustomQari = QuranWidgetStateStore.read(applicationContext).customQariId
+        val qariId = widgetCustomQari.ifBlank { prefs.selectedQariId.value }
         val riwayahId = prefs.selectedRiwayahId.value
         val riwayahQaris = runCatching { QuranRiwayahsDataset.getRecitersForRiwayah(riwayahId) }.getOrDefault(emptyList())
-        return riwayahQaris.firstOrNull { it.id == qariId }
-            ?: IslamicDataset.qaris.firstOrNull { it.id == qariId }
+        return IslamicDataset.qaris.firstOrNull { it.id == qariId }
+            ?: riwayahQaris.firstOrNull { it.id == qariId }
             ?: riwayahQaris.firstOrNull()
             ?: IslamicDataset.qaris.first()
     }
