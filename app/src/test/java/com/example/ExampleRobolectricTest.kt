@@ -331,7 +331,7 @@ class ExampleRobolectricTest {
 
         prefs.setAdhanReminderSettings(true, "adhan_reminder_ayah")
         assertTrue(prefs.adhanReminderSoundEnabled.value)
-        assertEquals("raw_adhan_fajr_afasy", prefs.adhanReminderSoundId.value)
+        assertEquals("raw_pre_adhan_ayah_1", prefs.adhanReminderSoundId.value)
 
         prefs.setWeatherOnlineEnabled(false)
         prefs.setTemperatureOffsetC(3)
@@ -345,11 +345,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `test custom content manager keeps only 8 bundled raw offline sounds`() {
+    fun `test custom content manager keeps only 15 bundled raw offline sounds`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = com.example.data.local.CustomContentManager(context)
         val audios = manager.adhanAudios.value
-        assertEquals(8, audios.size)
+        assertEquals(15, audios.size)
         assertTrue(audios.all { it.id.startsWith("raw_") })
         assertTrue(audios.all { it.audioUrl.startsWith("android.resource://com.example/raw/") })
         assertTrue(audios.none { it.audioUrl.startsWith("https://") })

@@ -332,11 +332,11 @@ class DeeniNewFeaturesTest {
         assertTrue(fasting.size >= 10)
         assertEquals(fasting.size, fasting.map { it.id }.toSet().size)
         val builtIn = com.example.data.local.AlertSoundsCatalog.builtInAlertSounds
-        assertEquals(8, builtIn.size)
+        assertEquals(15, builtIn.size)
         assertTrue(builtIn.all { it.id.startsWith("raw_") })
         assertTrue(builtIn.none { it.id.startsWith("tts_") || it.id.startsWith("chime_") || it.id.startsWith("adhan_reminder_") })
         assertEquals("raw_adhan_complete", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("adhan_reminder_makkah"))
-        assertEquals("raw_adhan_fajr_afasy", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("adhan_reminder_ayah"))
+        assertEquals("raw_pre_adhan_ayah_1", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("adhan_reminder_ayah"))
         assertEquals("raw_salawat_muhammad", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("salawat_nabawi"))
         assertEquals("raw_athkar_wakeup", com.example.data.local.AlertSoundsCatalog.normalizeSoundId("athkar_morning_voice"))
     }
