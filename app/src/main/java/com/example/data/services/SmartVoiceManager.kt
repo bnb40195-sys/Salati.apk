@@ -283,7 +283,8 @@ class SmartVoiceManager(private val context: Context) {
 
     fun playAdhanReminderSound(
         soundId: String = "raw_adhan_fajr_afasy",
-        customAudioUrl: String? = null
+        customAudioUrl: String? = null,
+        useAlarmUsage: Boolean = false
     ) {
         stop()
         vibrateGentle()
@@ -293,7 +294,8 @@ class SmartVoiceManager(private val context: Context) {
             rawSoundId = normalized,
             customAudioUrl = customAudioUrl,
             markAdhanReminder = true,
-            markAthkarAlert = false
+            markAthkarAlert = false,
+            useAlarmUsage = useAlarmUsage
         )
     }
 
@@ -303,7 +305,8 @@ class SmartVoiceManager(private val context: Context) {
 
     fun playAthkarAlertSound(
         soundId: String = "raw_athkar_wakeup",
-        customAudioUrl: String? = null
+        customAudioUrl: String? = null,
+        useAlarmUsage: Boolean = false
     ) {
         stop()
         vibrateGentle()
@@ -313,7 +316,8 @@ class SmartVoiceManager(private val context: Context) {
             rawSoundId = normalized,
             customAudioUrl = customAudioUrl,
             markAdhanReminder = false,
-            markAthkarAlert = true
+            markAthkarAlert = true,
+            useAlarmUsage = useAlarmUsage
         )
     }
 
@@ -386,7 +390,8 @@ class SmartVoiceManager(private val context: Context) {
         rawSoundId: String,
         customAudioUrl: String?,
         markAdhanReminder: Boolean,
-        markAthkarAlert: Boolean
+        markAthkarAlert: Boolean,
+        useAlarmUsage: Boolean = false
     ) {
         releaseMediaPlayer()
         _isSpeaking.value = true
@@ -407,7 +412,10 @@ class SmartVoiceManager(private val context: Context) {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setUsage(
+                            if (useAlarmUsage) AudioAttributes.USAGE_ALARM
+                            else AudioAttributes.USAGE_MEDIA
+                        )
                         .build()
                 )
                 setOnCompletionListener {
@@ -427,6 +435,7 @@ class SmartVoiceManager(private val context: Context) {
                     mp.setOnPreparedListener { prepared ->
                         isMediaPrepared = true
                         try {
+                            prepared.seekTo(0)
                             prepared.start()
                         } catch (_: Exception) {
                             scope.launch { resetAfterMediaFinished() }
@@ -443,13 +452,14 @@ class SmartVoiceManager(private val context: Context) {
                 }
                 else -> {
                     val uri = if (sourceUrl != null && sourceUrl.startsWith("android.resource://")) {
-                        Uri.parse(sourceUrl)
+                        ReminderAlarmReceiver.resolveBundledResourceUri(context, sourceUrl)
                     } else {
                         Uri.parse("android.resource://${context.packageName}/$rawResId")
                     }
                     mp.setOnPreparedListener { prepared ->
                         isMediaPrepared = true
                         try {
+                            prepared.seekTo(0)
                             prepared.start()
                         } catch (_: Exception) {
                             scope.launch { resetAfterMediaFinished() }
@@ -465,7 +475,7 @@ class SmartVoiceManager(private val context: Context) {
         }
     }
 
-    private fun resolveRawResId(soundId: String): Int {
+    internal fun resolveRawResId(soundId: String): Int {
         val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
         return when (normalized) {
             "raw_adhan_complete" -> R.raw.adhan_complete
@@ -473,6 +483,13 @@ class SmartVoiceManager(private val context: Context) {
             "raw_adhan_fajr_mansour_zahrani" -> R.raw.adhan_fajr_mansour_zahrani
             "raw_adhan_nasser_qatami" -> R.raw.adhan_nasser_qatami
             "raw_adhan_fajr_khashi" -> R.raw.adhan_fajr_khashi
+            "raw_pre_adhan_ayah_1" -> R.raw.pre_adhan_ayah_1
+            "raw_pre_adhan_ayah_2" -> R.raw.pre_adhan_ayah_2
+            "raw_athkar_after_prayer_alafasy" -> R.raw.athkar_after_prayer_alafasy
+            "raw_athkar_morning_hisyam" -> R.raw.athkar_morning_hisyam
+            "raw_athkar_morning_badr" -> R.raw.athkar_morning_badr
+            "raw_athkar_evening_rawae" -> R.raw.athkar_evening_rawae
+            "raw_athkar_evening_badr" -> R.raw.athkar_evening_badr
             "raw_salawat_muhammad" -> R.raw.salawat_muhammad
             "raw_talbiyah_hajj" -> R.raw.talbiyah_hajj
             "raw_athkar_wakeup" -> R.raw.athkar_wakeup

@@ -318,6 +318,8 @@ internal fun DispatchContentAndToolsSubScreen(
                 onBack = { onNavigateSubScreen(null) },
                 appPreferences = appPreferences,
                 readerController = managers.backgroundReaderController,
+                smartVoiceManager = smartVoiceManager,
+                audioPlayerManager = managers.audioPlayerManager,
                 modifier = modifier
             )
         }

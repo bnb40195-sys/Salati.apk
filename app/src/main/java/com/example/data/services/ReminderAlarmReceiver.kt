@@ -6,11 +6,15 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import com.example.R
 import com.example.data.local.AlertSoundsCatalog
 import com.example.data.local.DailyInspirationType
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,6 +36,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val athkarCategoryId = intent.getStringExtra(EXTRA_ATHKAR_CATEGORY)
         val dailyTypeId = intent.getStringExtra(EXTRA_DAILY_TYPE_ID)
         val dailyItemId = intent.getStringExtra(EXTRA_DAILY_ITEM_ID)
+        val surahNumber = intent.getIntExtra(EXTRA_SURAH_NUMBER, 0)
+
+        val prayerTypeName = intent.getStringExtra(EXTRA_PRAYER_TYPE).orEmpty()
+        val muadhinName = intent.getStringExtra(EXTRA_MUADHIN_NAME).orEmpty()
 
         if (title.isBlank() && channelKind != KIND_AT_ADHAN) return
 
@@ -40,20 +48,54 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        val notifManager = PrayerNotificationManager(context)
+        val appContext = context.applicationContext
+        val replayableSoundId = soundId.takeIf { it.isNotBlank() && it != "vibrate_only" }
+        val notifManager = PrayerNotificationManager(appContext)
+        val willPlaySound = replayableSoundId != null && channelKind != KIND_DAILY_INSPIRATION
+        var startedByForegroundService = false
+
         when (channelKind) {
             KIND_PRE_ADHAN -> {
-                notifManager.showAdhanReminderNotification(title = title, message = body)
-                if (soundId.isNotBlank()) {
-                    playBackgroundSound(context.applicationContext, soundId, soundUrl)
-                }
+                notifManager.showAdhanReminderNotification(
+                    title = title,
+                    message = body,
+                    replaySoundId = replayableSoundId,
+                    replaySoundUrl = soundUrl
+                )
             }
             KIND_AT_ADHAN -> {
-                notifManager.showAdhanAlertNotification(
+                val effectiveSound = replayableSoundId ?: "raw_adhan_complete"
+                startedByForegroundService = AdhanAlertForegroundService.startAdhan(
+                    context = appContext,
                     prayerName = prayerName.ifBlank { "الصلاة" },
                     prayerTime = prayerTime,
                     cityName = cityName,
-                    isFullScreenMode = isFullScreen
+                    muadhinName = muadhinName,
+                    prayerTypeName = prayerTypeName,
+                    isFullScreenMode = isFullScreen,
+                    soundId = effectiveSound,
+                    soundUrl = soundUrl
+                )
+                if (!startedByForegroundService) {
+                    notifManager.showAdhanAlertNotification(
+                        prayerName = prayerName.ifBlank { "الصلاة" },
+                        prayerTime = prayerTime,
+                        cityName = cityName,
+                        isFullScreenMode = isFullScreen,
+                        muadhinName = muadhinName,
+                        soundId = effectiveSound,
+                        soundUrl = soundUrl,
+                        prayerTypeName = prayerTypeName,
+                        audioStartedByService = false
+                    )
+                }
+            }
+            KIND_SALAWAT -> {
+                notifManager.showSalawatNotification(
+                    title = title,
+                    message = body,
+                    replaySoundId = replayableSoundId,
+                    replaySoundUrl = soundUrl
                 )
             }
             KIND_DAILY_INSPIRATION -> {
@@ -67,22 +109,68 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     itemId = dailyItemId
                 )
             }
+            KIND_SURAH_REMINDER -> {
+                notifManager.showSurahReminderNotification(
+                    notificationId = notificationId,
+                    title = title,
+                    body = body,
+                    surahNumber = surahNumber.takeIf { it in 1..114 },
+                    replaySoundId = replayableSoundId,
+                    replaySoundUrl = soundUrl
+                )
+            }
             else -> {
                 notifManager.showAthkarReminderNotification(
                     notificationId = notificationId,
                     title = title,
                     body = body,
                     withAudioStopAction = withStopAction,
-                    athkarCategoryId = athkarCategoryId
+                    athkarCategoryId = athkarCategoryId,
+                    replaySoundId = replayableSoundId,
+                    replaySoundUrl = soundUrl
                 )
-                if (soundId.isNotBlank()) {
-                    playBackgroundSound(context.applicationContext, soundId, soundUrl)
-                }
             }
         }
 
         if (guardKey.isNotEmpty()) {
             guardPrefs.edit().putBoolean(guardKey, true).apply()
+        }
+
+        if (willPlaySound && replayableSoundId != null && !startedByForegroundService) {
+            startedByForegroundService = AdhanAlertForegroundService.startAlertSound(
+                context = appContext,
+                notificationId = notificationId,
+                title = title.ifBlank { prayerName.ifBlank { "تنبيه ديني" } },
+                body = body,
+                soundId = replayableSoundId,
+                soundUrl = soundUrl
+            )
+            if (!startedByForegroundService) {
+                val pendingResult = goAsync()
+                val finished = AtomicBoolean(false)
+                val finishOnce = {
+                    if (finished.compareAndSet(false, true)) {
+                        try {
+                            pendingResult.finish()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                // Safety release well before Android's 10s broadcast ANR window
+                Handler(Looper.getMainLooper()).postDelayed(finishOnce, 5_000L)
+                playBackgroundSound(
+                    context = appContext,
+                    soundId = replayableSoundId,
+                    customAudioUrl = soundUrl,
+                    onStartedOrFailed = finishOnce
+                )
+            }
+        }
+
+        // Automatically keep future occurrences scheduled even if the user never reopens the app
+        try {
+            ReminderAlarmScheduler.rescheduleFromPreferences(appContext)
+        } catch (_: Exception) {
         }
     }
 
@@ -95,10 +183,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_PRAYER_TIME = "extra_prayer_time"
         const val EXTRA_CITY_NAME = "extra_city_name"
+        const val EXTRA_PRAYER_TYPE = "extra_prayer_type"
+        const val EXTRA_MUADHIN_NAME = "extra_muadhin_name"
         const val EXTRA_FULLSCREEN = "extra_fullscreen"
         const val EXTRA_SOUND_ID = "extra_sound_id"
         const val EXTRA_SOUND_URL = "extra_sound_url"
         const val EXTRA_WITH_STOP_ACTION = "extra_with_stop_action"
+        const val EXTRA_SURAH_NUMBER = "extra_surah_number"
         const val EXTRA_ATHKAR_CATEGORY = ReminderDeepLink.EXTRA_ATHKAR_CATEGORY
         const val EXTRA_DAILY_TYPE_ID = ReminderDeepLink.EXTRA_DAILY_TYPE_ID
         const val EXTRA_DAILY_ITEM_ID = ReminderDeepLink.EXTRA_DAILY_ITEM_ID
@@ -108,6 +199,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val KIND_POST_ADHAN = "post_adhan"
         const val KIND_ATHKAR = "athkar"
         const val KIND_DAILY_INSPIRATION = "daily_inspiration"
+        const val KIND_SURAH_REMINDER = "surah_reminder"
+        const val KIND_SALAWAT = "salawat"
 
         @Volatile
         private var activePlayer: MediaPlayer? = null
@@ -134,12 +227,24 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        fun playBackgroundSound(context: Context, soundId: String, customAudioUrl: String?) {
+        fun playBackgroundSound(
+            context: Context,
+            soundId: String,
+            customAudioUrl: String?,
+            onStartedOrFailed: (() -> Unit)? = null
+        ) {
             val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
-            if (normalized == "vibrate_only") return
+            if (normalized == "vibrate_only") {
+                onStartedOrFailed?.invoke()
+                return
+            }
             stopBackgroundSound()
             try {
                 val mp = MediaPlayer().apply {
+                    try {
+                        setWakeMode(context.applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+                    } catch (_: Exception) {
+                    }
                     setAudioAttributes(
                         AudioAttributes.Builder()
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -149,13 +254,17 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     setOnCompletionListener { stopBackgroundSound() }
                     setOnErrorListener { _, _, _ ->
                         stopBackgroundSound()
+                        onStartedOrFailed?.invoke()
                         true
                     }
                     setOnPreparedListener { prepared ->
                         try {
+                            prepared.seekTo(0)
                             prepared.start()
                         } catch (_: Exception) {
                             stopBackgroundSound()
+                        } finally {
+                            onStartedOrFailed?.invoke()
                         }
                     }
                 }
@@ -177,7 +286,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                     else -> {
                         val uri = if (sourceUrl != null && sourceUrl.startsWith("android.resource://")) {
-                            Uri.parse(sourceUrl)
+                            resolveBundledResourceUri(context, sourceUrl)
                         } else {
                             Uri.parse("android.resource://${context.packageName}/${resolveRawResId(normalized)}")
                         }
@@ -190,15 +299,34 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 mp.prepareAsync()
             } catch (_: Exception) {
                 stopBackgroundSound()
+                onStartedOrFailed?.invoke()
             }
         }
 
-        private fun resolveRawResId(normalized: String): Int = when (normalized) {
+        internal fun resolveBundledResourceUri(context: Context, uriString: String): Uri {
+            val trimmed = uriString.trim()
+            if (!trimmed.startsWith("android.resource://")) return Uri.parse(trimmed)
+            val afterScheme = trimmed.removePrefix("android.resource://")
+            val slashIdx = afterScheme.indexOf('/')
+            if (slashIdx <= 0) return Uri.parse(trimmed)
+            val resourcePath = afterScheme.substring(slashIdx + 1)
+            val normalizedPath = resourcePath.trimStart('/')
+            return Uri.parse("android.resource://${context.packageName}/$normalizedPath")
+        }
+
+        internal fun resolveRawResId(normalized: String): Int = when (normalized) {
             "raw_adhan_complete" -> R.raw.adhan_complete
             "raw_adhan_fajr_afasy" -> R.raw.adhan_fajr_afasy
             "raw_adhan_fajr_mansour_zahrani" -> R.raw.adhan_fajr_mansour_zahrani
             "raw_adhan_nasser_qatami" -> R.raw.adhan_nasser_qatami
             "raw_adhan_fajr_khashi" -> R.raw.adhan_fajr_khashi
+            "raw_pre_adhan_ayah_1" -> R.raw.pre_adhan_ayah_1
+            "raw_pre_adhan_ayah_2" -> R.raw.pre_adhan_ayah_2
+            "raw_athkar_after_prayer_alafasy" -> R.raw.athkar_after_prayer_alafasy
+            "raw_athkar_morning_hisyam" -> R.raw.athkar_morning_hisyam
+            "raw_athkar_morning_badr" -> R.raw.athkar_morning_badr
+            "raw_athkar_evening_rawae" -> R.raw.athkar_evening_rawae
+            "raw_athkar_evening_badr" -> R.raw.athkar_evening_badr
             "raw_salawat_muhammad" -> R.raw.salawat_muhammad
             "raw_talbiyah_hajj" -> R.raw.talbiyah_hajj
             "raw_athkar_wakeup" -> R.raw.athkar_wakeup

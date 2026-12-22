@@ -155,7 +155,7 @@ internal fun AthkarSanctuaryHeader(
                 )
             }
 
-            // 3-Tab Segmented Sanctuary Bar (الأذكار / الأدعية / الحج والعمرة)
+            // 4-Tab Segmented Sanctuary Bar (الأذكار / الأدعية / حصن المسلم / الحج والعمرة)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -165,15 +165,20 @@ internal fun AthkarSanctuaryHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     AthkarMainSide.entries.forEach { side ->
                         val isSelected = selectedSide == side
                         val sideIcon: ImageVector = when (side) {
                             AthkarMainSide.ATHKAR -> Icons.Filled.AutoAwesome
                             AthkarMainSide.DUAS -> Icons.Filled.VolunteerActivism
+                            AthkarMainSide.HISN_MUSLIM -> Icons.Filled.MenuBook
                             AthkarMainSide.HAJJ_UMRAH -> Icons.Filled.Mosque
+                        }
+                        val shortLabel = when (side) {
+                            AthkarMainSide.HAJJ_UMRAH -> "الحج"
+                            else -> side.titleAr
                         }
                         Surface(
                             onClick = { onSelectSide(side) },
@@ -182,24 +187,24 @@ internal fun AthkarSanctuaryHeader(
                             border = if (isSelected) BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)) else null,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("athkar_main_side_${side.name.lowercase()}")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
                                     imageVector = sideIcon,
-                                    contentDescription = null,
+                                    contentDescription = side.titleAr,
                                     tint = if (isSelected) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = side.titleAr,
-                                    fontSize = 11.5.sp,
+                                    text = shortLabel,
+                                    fontSize = 10.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

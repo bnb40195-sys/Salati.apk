@@ -262,6 +262,8 @@ class AppPreferences(private val context: Context) {
     val alertsStore = AlertsPreferencesStore(prefs)
     val fastingAlarms: StateFlow<List<FastingAlarmPref>> = alertsStore.fastingAlarms
     val specialOccasions: StateFlow<List<SpecialOccasionAlarm>> = alertsStore.specialOccasions
+    val surahRemindersStore = SurahRemindersStore(prefs)
+    val surahReminders: StateFlow<List<SurahReminder>> = surahRemindersStore.surahReminders
 
     // Reminders
     private val _postPrayerAthkarEnabled = MutableStateFlow(prefs.getBoolean("post_prayer_athkar", true))
@@ -364,7 +366,14 @@ class AppPreferences(private val context: Context) {
     val postPrayerAthkarTime: StateFlow<String> = _postPrayerAthkarTime.asStateFlow()
 
     private val _postPrayerAthkarSound = MutableStateFlow(
-        AlertSoundsCatalog.normalizeSoundId(prefs.getString("post_prayer_athkar_sound", "raw_athkar_wakeup"), "raw_athkar_wakeup")
+        run {
+            val saved = try {
+                prefs.getString("post_prayer_athkar_sound", "raw_athkar_after_prayer_alafasy")
+            } catch (_: ClassCastException) {
+                "raw_athkar_after_prayer_alafasy"
+            }
+            AlertSoundsCatalog.normalizeSoundId(saved, "raw_athkar_after_prayer_alafasy")
+        }
     )
     val postPrayerAthkarSound: StateFlow<String> = _postPrayerAthkarSound.asStateFlow()
 
@@ -498,7 +507,7 @@ class AppPreferences(private val context: Context) {
     val ongoingPrayerNotification: StateFlow<Boolean> = _ongoingPrayerNotification.asStateFlow()
 
     // Adhan Notification Window Mode: "normal" or "fullscreen"
-    private val _adhanNotificationMode = MutableStateFlow(prefs.getString("adhan_notification_mode", "normal") ?: "normal")
+    private val _adhanNotificationMode = MutableStateFlow(prefs.getString("adhan_notification_mode", "fullscreen") ?: "fullscreen")
     val adhanNotificationMode: StateFlow<String> = _adhanNotificationMode.asStateFlow()
 
     // Adhan Window Visual Mode: "animated" (صورة متحركة), "video" (فيديو), "static" (صورة ثابتة)
@@ -984,7 +993,7 @@ class AppPreferences(private val context: Context) {
     ) {
         prefs.edit()
             .putBoolean("post_prayer_athkar", postPrayerAthkar)
-            .putBoolean("post_prayer_athkar_sound", postPrayerSound)
+            .putBoolean("post_prayer_athkar_sound_enabled", postPrayerSound)
             .putBoolean("post_prayer_athkar_full", postPrayerFull)
             .putBoolean("iqama_reminder", iqama)
             .putBoolean("suhoor_reminder", suhoor)
@@ -1121,9 +1130,14 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setPostPrayerAthkarSound(soundId: String) {
-        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_wakeup")
+        val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_after_prayer_alafasy")
         prefs.edit().putString("post_prayer_athkar_sound", cleaned).apply()
         _postPrayerAthkarSound.value = cleaned
+    }
+
+    fun setPostPrayerAudioEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("post_prayer_athkar_sound_enabled", enabled).apply()
+        _postPrayerAudioEnabled.value = enabled
     }
 
     fun setHijriSettings(type: String, adjustment: Int, monthDisplay: String) {
@@ -1818,6 +1832,66 @@ class AppPreferences(private val context: Context) {
         val normalized = if (mode == "fullscreen") "fullscreen" else "normal"
         prefs.edit().putString("adhan_notification_mode", normalized).apply()
         _adhanNotificationMode.value = normalized
+    }
+
+    /**
+     * One-tap activation for the large full-screen Adhan alert, ongoing prayer
+     * notification, all scheduled prayer/athkar/daily/salawat reminders and sounds,
+     * and immediate background AlarmManager rescheduling.
+     */
+    fun enableAllBackgroundAlerts() {
+        prefs.edit()
+            .putString("adhan_notification_mode", "fullscreen")
+            .putBoolean("ongoing_prayer_notification", true)
+            .putBoolean("at_adhan_sound", true)
+            .putBoolean("pre_adhan_sound", true)
+            .putBoolean("adhan_reminder_sound_enabled", true)
+            .putBoolean("pre_prayer_big_msg", true)
+            .putBoolean("iqama_reminder", true)
+            .putBoolean("post_prayer_athkar", true)
+            .putBoolean("post_prayer_athkar_sound_enabled", true)
+            .putBoolean("morning_athkar_rem", true)
+            .putBoolean("morning_athkar_sound_enabled", true)
+            .putBoolean("evening_athkar_rem", true)
+            .putBoolean("evening_athkar_sound_enabled", true)
+            .putBoolean("wakeup_athkar_rem", true)
+            .putBoolean("wakeup_athkar_sound_enabled", true)
+            .putBoolean("sleep_athkar_rem", true)
+            .putBoolean("sleep_athkar_sound_enabled", true)
+            .putBoolean("daily_ayah_rem", true)
+            .putBoolean("daily_hadith_rem", true)
+            .putBoolean("daily_quote_rem", true)
+            .putBoolean("daily_wisdom_rem", true)
+            .putBoolean("salawat_enabled", true)
+            .apply()
+
+        _adhanNotificationMode.value = "fullscreen"
+        _ongoingPrayerNotification.value = true
+        _atAdhanSoundEnabled.value = true
+        _preAdhanSoundEnabled.value = true
+        _adhanReminderSoundEnabled.value = true
+        _prePrayerBigMessage.value = true
+        _iqamaReminderEnabled.value = true
+        _postPrayerAthkarEnabled.value = true
+        _postPrayerAudioEnabled.value = true
+        _morningAthkarReminder.value = true
+        _morningAthkarSoundEnabled.value = true
+        _eveningAthkarReminder.value = true
+        _eveningAthkarSoundEnabled.value = true
+        _wakeupAthkarReminder.value = true
+        _wakeupAthkarSoundEnabled.value = true
+        _sleepAthkarReminder.value = true
+        _sleepAthkarSoundEnabled.value = true
+        _dailyAyahReminderEnabled.value = true
+        _dailyHadithReminderEnabled.value = true
+        _dailyQuoteReminderEnabled.value = true
+        _dailyWisdomReminderEnabled.value = true
+        _salawatReminderEnabled.value = true
+
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setAdhanWindowVisualMode(mode: String) {

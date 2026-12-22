@@ -308,15 +308,32 @@ class CustomContentManager(context: Context) {
         AdhanAudioModel("raw_adhan_fajr_mansour_zahrani", "أذان الفجر - منصور الزهراني", "أذان الفجر بصوت منصور الزهراني بدون نت", "android.resource://com.example/raw/adhan_fajr_mansour_zahrani", "adhan", isPreset = true),
         AdhanAudioModel("raw_adhan_nasser_qatami", "أذان - ناصر القطامي", "أذان خاشع بصوت ناصر القطامي بدون نت", "android.resource://com.example/raw/adhan_nasser_qatami", "friday", isPreset = true),
         AdhanAudioModel("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للفجر والتنبيه بدون نت", "android.resource://com.example/raw/adhan_fajr_khashi", "iqama", isPreset = true),
+        AdhanAudioModel("raw_pre_adhan_ayah_1", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (1)", "تذكير قبل الأذان • تلاوة خاشعة بدون نت", "android.resource://com.example/raw/pre_adhan_ayah_1", "reminder", isPreset = true),
+        AdhanAudioModel("raw_pre_adhan_ayah_2", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (2)", "تذكير قبل الأذان • تلاوة ماهر المعيقلي بدون نت", "android.resource://com.example/raw/pre_adhan_ayah_2", "reminder", isPreset = true),
+        AdhanAudioModel("raw_athkar_after_prayer_alafasy", "أذكار بعد الصلاة - مشاري العفاسي", "أذكار ما بعد الصلاة كاملة بصوت العفاسي بدون نت", "android.resource://com.example/raw/athkar_after_prayer_alafasy", "athkar", isPreset = true),
+        AdhanAudioModel("raw_athkar_morning_hisyam", "أذكار الصباح - هشام الهراز", "أذكار الصباح كاملة بصوت هشام الهراز بدون نت", "android.resource://com.example/raw/athkar_morning_hisyam", "athkar", isPreset = true),
+        AdhanAudioModel("raw_athkar_morning_badr", "أذكار الصباح - بدر النفيس", "أذكار الصباح كاملة بصوت بدر النفيس بدون نت", "android.resource://com.example/raw/athkar_morning_badr", "athkar", isPreset = true),
+        AdhanAudioModel("raw_athkar_evening_rawae", "أذكار المساء - تلاوة روائع", "أذكار المساء كاملة بصوت خاشع بدون نت", "android.resource://com.example/raw/athkar_evening_rawae", "athkar", isPreset = true),
+        AdhanAudioModel("raw_athkar_evening_badr", "أذكار المساء - بدر النفيس", "أذكار المساء كاملة بصوت بدر النفيس بدون نت", "android.resource://com.example/raw/athkar_evening_badr", "athkar", isPreset = true),
         AdhanAudioModel("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت", "android.resource://com.example/raw/salawat_muhammad", "salawat", isPreset = true),
         AdhanAudioModel("raw_talbiyah_hajj", "تلبية الحج (لبيك اللهم لبيك)", "لبيك اللهم لبيك تلبية الحج والعمرة بدون نت", "android.resource://com.example/raw/talbiyah_hajj", "reminder", isPreset = true),
         AdhanAudioModel("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور", "android.resource://com.example/raw/athkar_wakeup", "athkar", isPreset = true)
     )
 
     private fun loadAdhanAudios(): List<AdhanAudioModel> {
+        val defaults = getDefaultAdhanAudios()
         val v3Str = prefs.getString("custom_adhans_v3", null)
         if (v3Str != null) {
-            return parseAdhanAudiosJson(v3Str) ?: getDefaultAdhanAudios()
+            val saved = parseAdhanAudiosJson(v3Str) ?: return defaults
+            val existingIds = saved.map { it.id }.toSet()
+            val missingPresets = defaults.filter { it.id !in existingIds }
+            return if (missingPresets.isNotEmpty()) {
+                val merged = saved + missingPresets
+                persistAdhanAudios(merged)
+                merged
+            } else {
+                saved
+            }
         }
         // Migrate any user-added custom_snd_* entries from custom_adhans_v2 while dropping removed built-in sounds
         val v2Str = prefs.getString("custom_adhans_v2", null)
@@ -324,7 +341,7 @@ class CustomContentManager(context: Context) {
             ?.let { parseAdhanAudiosJson(it) }
             ?.filter { it.id.startsWith("custom_snd_") }
             .orEmpty()
-        val combined = getDefaultAdhanAudios() + migratedCustom
+        val combined = defaults + migratedCustom
         persistAdhanAudios(combined)
         return combined
     }

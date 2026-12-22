@@ -184,6 +184,8 @@ internal fun MainAdhanTab(
         },
         postPrayerAthkarSoundId = postPrayerAthkarSound,
         onUpdatePostPrayerAthkarSound = { appPreferences.setPostPrayerAthkarSound(it) },
+        postPrayerAudioEnabled = appPreferences.postPrayerAudioEnabled.collectAsStateWithLifecycle().value,
+        onTogglePostPrayerAudio = { appPreferences.setPostPrayerAudioEnabled(it) },
         salawatIntervalMinutes = salawatInterval,
         salawatSoundType = salawatSoundType,
         onUpdateSalawatSettings = { mins, sound ->

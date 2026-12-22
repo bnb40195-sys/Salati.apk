@@ -39,7 +39,8 @@ data class SpecialOccasionAlarm(
     val time: String = "06:00",
     val soundId: String = "raw_adhan_complete",
     val soundName: String = "الأذان الكامل",
-    val isEnabled: Boolean = true
+    val isEnabled: Boolean = true,
+    val dateMillis: Long? = null
 )
 
 object AlertSoundsCatalog {
@@ -49,6 +50,13 @@ object AlertSoundsCatalog {
         AlertSoundOption("raw_adhan_fajr_mansour_zahrani", "أذان الفجر - منصور الزهراني", "أذان الفجر بصوت منصور الزهراني بدون نت"),
         AlertSoundOption("raw_adhan_nasser_qatami", "أذان - ناصر القطامي", "أذان خاشع بصوت ناصر القطامي بدون نت"),
         AlertSoundOption("raw_adhan_fajr_khashi", "أذان فجر خاشع", "نداء هادئ وخاشع للفجر والتنبيه بدون نت"),
+        AlertSoundOption("raw_pre_adhan_ayah_1", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (1)", "تذكير قبل الأذان • تلاوة خاشعة بدون نت"),
+        AlertSoundOption("raw_pre_adhan_ayah_2", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (2)", "تذكير قبل الأذان • تلاوة ماهر المعيقلي بدون نت"),
+        AlertSoundOption("raw_athkar_after_prayer_alafasy", "أذكار بعد الصلاة - مشاري العفاسي", "أذكار ما بعد الصلاة كاملة بصوت العفاسي بدون نت"),
+        AlertSoundOption("raw_athkar_morning_hisyam", "أذكار الصباح - هشام الهراز", "أذكار الصباح كاملة بصوت هشام الهراز بدون نت"),
+        AlertSoundOption("raw_athkar_morning_badr", "أذكار الصباح - بدر النفيس", "أذكار الصباح كاملة بصوت بدر النفيس بدون نت"),
+        AlertSoundOption("raw_athkar_evening_rawae", "أذكار المساء - تلاوة روائع", "أذكار المساء كاملة بصوت خاشع بدون نت"),
+        AlertSoundOption("raw_athkar_evening_badr", "أذكار المساء - بدر النفيس", "أذكار المساء كاملة بصوت بدر النفيس بدون نت"),
         AlertSoundOption("raw_salawat_muhammad", "صلِّ على محمد ﷺ", "تنبيه الصلاة على النبي محمد ﷺ بدون نت"),
         AlertSoundOption("raw_talbiyah_hajj", "تلبية الحج (لبيك اللهم لبيك)", "تلبية الحج والعمرة بصوت جماعي بدون نت"),
         AlertSoundOption("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور")
@@ -64,14 +72,15 @@ object AlertSoundsCatalog {
         return when (id) {
             "makkah", "madinah", "quds", "alaqsa", "friday_2",
             "adhan_reminder_makkah", "adhan_reminder_voice", "iqama_makkah" -> "raw_adhan_complete"
-            "afasy", "alafasy", "adhan_reminder_takbeer", "adhan_reminder_ayah",
-            "pre_prayer_ayah", "pre_takbeer", "chime_makkah", "chime_fajr" -> "raw_adhan_fajr_afasy"
+            "afasy", "alafasy", "adhan_reminder_takbeer", "pre_takbeer", "chime_makkah", "chime_fajr" -> "raw_adhan_fajr_afasy"
+            "adhan_reminder_ayah", "pre_prayer_ayah" -> "raw_pre_adhan_ayah_1"
             "abdulbasit", "friday_1" -> "raw_adhan_nasser_qatami"
             "iqama_takbeer", "iqama_calm", "iqama_madinah",
             "athkar_evening_voice", "chime_soft" -> "raw_adhan_fajr_khashi"
             "salawat_nabawi", "chime_madinah", "chime_gentle",
             "adhan_reminder_soft" -> "raw_salawat_muhammad"
             "athkar_morning_voice", "dua_pre_athan", "dua_waseela", "dua_tasbeeh" -> "raw_athkar_wakeup"
+            "athkar_after_prayer", "post_prayer_alafasy" -> "raw_athkar_after_prayer_alafasy"
             else -> fallback
         }
     }
@@ -300,6 +309,11 @@ class AlertsPreferencesStore(private val prefs: SharedPreferences) {
                     obj.optString("soundId", "raw_adhan_complete"),
                     "raw_adhan_complete"
                 )
+                val rawDateMillis = if (obj.has("dateMillis") && !obj.isNull("dateMillis")) {
+                    obj.optLong("dateMillis", 0L).takeIf { it > 0L }
+                } else {
+                    null
+                }
                 list.add(
                     SpecialOccasionAlarm(
                         id = obj.getString("id"),
@@ -310,7 +324,8 @@ class AlertsPreferencesStore(private val prefs: SharedPreferences) {
                         time = obj.optString("time", "06:00"),
                         soundId = normalizedId,
                         soundName = AlertSoundsCatalog.resolveSoundName(normalizedId),
-                        isEnabled = obj.optBoolean("isEnabled", true)
+                        isEnabled = obj.optBoolean("isEnabled", true),
+                        dateMillis = rawDateMillis
                     )
                 )
             }
@@ -333,6 +348,9 @@ class AlertsPreferencesStore(private val prefs: SharedPreferences) {
                 put("soundId", item.soundId)
                 put("soundName", item.soundName)
                 put("isEnabled", item.isEnabled)
+                if (item.dateMillis != null && item.dateMillis > 0L) {
+                    put("dateMillis", item.dateMillis)
+                }
             })
         }
         prefs.edit().putString("alerts_special_occasions_v1", arr.toString()).apply()

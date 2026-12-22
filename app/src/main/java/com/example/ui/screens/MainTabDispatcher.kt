@@ -360,6 +360,8 @@ fun MainTabDispatcher(
                 onBack = { onNavigateTab(AppTab.HOME) },
                 appPreferences = appPreferences,
                 readerController = managers.backgroundReaderController,
+                smartVoiceManager = smartVoiceManager,
+                audioPlayerManager = managers.audioPlayerManager,
                 modifier = modifier
             )
         }

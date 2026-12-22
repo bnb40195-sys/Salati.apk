@@ -87,8 +87,10 @@ fun UnifiedAdhanReminderScreen(
     postPrayerAthkarReminder: Boolean = true,
     postPrayerAthkarTime: String = "05:00",
     onUpdatePostPrayerAthkar: (Boolean, String) -> Unit = { _, _ -> },
-    postPrayerAthkarSoundId: String = "raw_athkar_wakeup",
+    postPrayerAthkarSoundId: String = "raw_athkar_after_prayer_alafasy",
     onUpdatePostPrayerAthkarSound: (String) -> Unit = {},
+    postPrayerAudioEnabled: Boolean = true,
+    onTogglePostPrayerAudio: (Boolean) -> Unit = {},
     salawatIntervalMinutes: Int,
     salawatSoundType: String,
     onUpdateSalawatSettings: (Int, String) -> Unit,
@@ -1619,6 +1621,97 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                 }
 
+                                // Post-Prayer Athkar Sound Controls (Alafasy MP3 & custom sounds)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "تشغيل صوت أذكار بعد الصلاة",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = if (postPrayerAudioEnabled) {
+                                                        com.example.data.local.AlertSoundsCatalog.resolveSoundName(postPrayerAthkarSoundId, adhanAudiosList)
+                                                    } else {
+                                                        "متوقف (تنبيه نصي فقط)"
+                                                    },
+                                                    fontSize = 10.5.sp,
+                                                    color = EmeraldLight,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Switch(
+                                                checked = postPrayerAudioEnabled,
+                                                onCheckedChange = { enabled ->
+                                                    onTogglePostPrayerAudio(enabled)
+                                                    if (!enabled) onStopAthkarAlert()
+                                                },
+                                                modifier = Modifier.testTag("post_prayer_sound_switch")
+                                            )
+                                        }
+                                        if (postPrayerAudioEnabled) {
+                                            val isPostPlaying = isAthkarAlertPlaying && activeAthkarAlertSoundId == postPrayerAthkarSoundId
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { showPostPrayerSoundPicker = true },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("post_prayer_pick_sound_btn")
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldLight)
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("اختيار الصوت", fontSize = 11.5.sp, color = EmeraldLight, fontWeight = FontWeight.Bold)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (isPostPlaying) {
+                                                            onStopAthkarAlert()
+                                                        } else {
+                                                            onPlayAthkarAlertTest(postPrayerAthkarSoundId)
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("post_prayer_play_stop_btn")
+                                                ) {
+                                                    Icon(
+                                                        if (isPostPlaying) Icons.Filled.Stop else Icons.Filled.Replay,
+                                                        contentDescription = if (isPostPlaying) "إيقاف الصوت" else "تشغيل أو إعادة تشغيل الصوت",
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = GoldAccent
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isPostPlaying) "إيقاف" else "تشغيل / إعادة",
+                                                        fontSize = 11.5.sp,
+                                                        color = GoldAccent,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                             }
 
                             Button(
@@ -2263,6 +2356,13 @@ fun UnifiedAdhanReminderScreen(
                             }
                         }
                     }
+                }
+
+                // 7b. تشغيل الإشعارات والرسالة الكبيرة للأذان في الخلفية
+                item {
+                    val bgContext = LocalContext.current
+                    val bgPrefs = remember(bgContext) { AppPreferences(bgContext) }
+                    BackgroundAlertsControlCard(appPreferences = bgPrefs)
                 }
 
                 // 8. تذكير أذكار الاستيقاظ من النوم وأذكار النوم

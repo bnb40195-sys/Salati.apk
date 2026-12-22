@@ -28,6 +28,8 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.local.AlertSoundsCatalog
 import com.example.data.local.DailyInspirationType
 import com.example.data.local.SpecialOccasionAlarm
+import com.example.data.local.SurahReminder
+import com.example.data.local.SurahRemindersDefaults
 import com.example.data.models.AdhanAudioModel
 import com.example.data.services.DigitFormatter
 import com.example.ui.theme.EmeraldLight
@@ -68,6 +70,11 @@ fun AlertsAndRemindersScreen(
     onUpsertSpecialOccasion: (SpecialOccasionAlarm) -> Unit = {},
     onDeleteSpecialOccasion: (String) -> Unit = {},
     onResetSpecialOccasions: () -> Unit = {},
+    surahReminders: List<SurahReminder> = SurahRemindersDefaults.getDefaults(),
+    onUpsertSurahReminder: (SurahReminder) -> Unit = {},
+    onToggleSurahReminder: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteSurahReminder: (String) -> Unit = {},
+    onResetSurahReminders: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -83,15 +90,16 @@ fun AlertsAndRemindersScreen(
         )
     )
 
-    // Tabs: 0 = المناسبات والأعياد, 1 = التذكير اليومي
+    // Tabs: 0 = المناسبات والأعياد, 1 = التذكير اليومي, 2 = تنبيه السور
     var selectedTab by remember(initialTab, dailyFocusNonce) {
         mutableStateOf(
             if (dailyFocusNonce > 0L && focusedDailyType != null) 1
-            else initialTab.coerceIn(0, 1)
+            else initialTab.coerceIn(0, 2)
         )
     }
 
     var editingOccasion by remember { mutableStateOf<SpecialOccasionAlarm?>(null) }
+    var editingSurahReminder by remember { mutableStateOf<SurahReminder?>(null) }
 
     var soundPickerTitle by remember { mutableStateOf<String?>(null) }
     var soundPickerCurrentId by remember { mutableStateOf("raw_adhan_fajr_afasy") }
@@ -145,7 +153,7 @@ fun AlertsAndRemindersScreen(
                 }
             }
 
-            // Tabs Selector (2 Tabs: Occasions & Eids + Daily Reminder)
+            // Tabs Selector (3 Tabs: Occasions & Eids + Daily Reminder + Surah Reminders)
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -160,9 +168,10 @@ fun AlertsAndRemindersScreen(
                     modifier = Modifier.testTag("alerts_tab_occasions"),
                     text = {
                         Text(
-                            text = "المناسبات والأعياد",
-                            fontSize = 13.sp,
-                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal
+                            text = "المناسبات",
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
                         )
                     },
                     icon = { Icon(Icons.Filled.Festival, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -174,11 +183,26 @@ fun AlertsAndRemindersScreen(
                     text = {
                         Text(
                             text = "التذكير اليومي",
-                            fontSize = 13.sp,
-                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
                         )
                     },
                     icon = { Icon(Icons.Filled.TipsAndUpdates, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    modifier = Modifier.testTag("alerts_tab_surah_reminders"),
+                    text = {
+                        Text(
+                            text = "تنبيه السور",
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    },
+                    icon = { Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
             }
 
@@ -239,6 +263,36 @@ fun AlertsAndRemindersScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+
+                2 -> {
+                    SurahRemindersTab(
+                        reminders = surahReminders,
+                        digitType = digitType,
+                        adhanAudiosList = adhanAudiosList,
+                        onToggleReminder = { item, enabled ->
+                            onToggleSurahReminder(item.id, enabled)
+                        },
+                        onEditReminder = { item -> editingSurahReminder = item },
+                        onDeleteReminder = onDeleteSurahReminder,
+                        onAddReminder = {
+                            editingSurahReminder = SurahReminder(
+                                id = "surah_${System.currentTimeMillis()}",
+                                surahNumber = 18,
+                                surahNameAr = "الكهف",
+                                titleAr = "",
+                                noteAr = "نورٌ لك ما بين الجمعتين",
+                                repeatDays = setOf(java.util.Calendar.FRIDAY),
+                                time = "10:00",
+                                soundId = "raw_pre_adhan_ayah_1",
+                                soundName = AlertSoundsCatalog.resolveSoundName("raw_pre_adhan_ayah_1", adhanAudiosList),
+                                isEnabled = true
+                            )
+                        },
+                        onResetReminders = onResetSurahReminders,
+                        onPlaySound = onPlayTestSound,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
 
@@ -264,7 +318,29 @@ fun AlertsAndRemindersScreen(
             )
         }
 
-        // 2. DIALOG: Sound Picker for Occasions
+        // 1b. DIALOG: Surah Reminder Editor
+        if (editingSurahReminder != null) {
+            SurahReminderEditorDialog(
+                initial = editingSurahReminder!!,
+                digitType = digitType,
+                onDismiss = { editingSurahReminder = null },
+                onSave = { updated ->
+                    onUpsertSurahReminder(updated)
+                    editingSurahReminder = null
+                },
+                onOpenSoundPicker = { currentId, onPicked ->
+                    soundPickerTitle = "اختر صوت تنبيه السورة"
+                    soundPickerCurrentId = currentId
+                    soundPickerCallback = { sId, sName ->
+                        onPicked(sId, sName)
+                        soundPickerTitle = null
+                    }
+                },
+                onPreviewSound = onPlayTestSound
+            )
+        }
+
+        // 2. DIALOG: Sound Picker for Occasions & Surah Reminders
         if (soundPickerTitle != null) {
             AlertSoundPickerDialog(
                 title = soundPickerTitle!!,

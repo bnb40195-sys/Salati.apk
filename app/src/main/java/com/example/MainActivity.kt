@@ -74,12 +74,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var backgroundReaderController: BackgroundReaderController
     private lateinit var offlineAudioCacheManager: OfflineAudioCacheManager
     private val pendingOpenTab = mutableStateOf<String?>(null)
+    private val pendingOpenSurahNumber = mutableStateOf<Int?>(null)
     private val pendingReminderDestination = mutableStateOf<ReminderDestination?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingOpenTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+        pendingOpenSurahNumber.value = intent?.getIntExtra("extra_open_surah_number", 0)?.takeIf { it in 1..114 }
         pendingReminderDestination.value = ReminderDeepLink.fromIntent(intent)
 
         appPreferences = AppPreferences(applicationContext)
@@ -101,15 +103,26 @@ class MainActivity : ComponentActivity() {
             offlineAudioCacheManager = offlineAudioCacheManager
         )
         AdhanReminderStopReceiver.onStopRequested = {
+            com.example.data.services.AdhanAlertForegroundService.stop(applicationContext)
             smartVoiceManager.stopAdhanReminderSound()
             audioPlayerManager.stopAudio()
             prayerNotificationManager.cancelAdhanReminderNotification()
         }
         AdhanReminderStopReceiver.onAthkarStopRequested = {
+            com.example.data.services.AdhanAlertForegroundService.stop(applicationContext)
             smartVoiceManager.stopAthkarAlertSound()
             audioPlayerManager.stopAudio()
             prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_WAKEUP_ATHKAR)
             prayerNotificationManager.cancelAthkarNotification(PrayerNotificationManager.NOTIFICATION_ID_SLEEP_ATHKAR)
+        }
+        AdhanReminderStopReceiver.onReplayRequested = { soundId, soundUrl ->
+            if (!com.example.data.services.AdhanAlertForegroundService.replay(applicationContext, soundId, soundUrl)) {
+                smartVoiceManager.playAdhanReminderSound(
+                    soundId = soundId,
+                    customAudioUrl = soundUrl,
+                    useAlarmUsage = true
+                )
+            }
         }
 
         val managers = AppManagers(
@@ -178,6 +191,7 @@ class MainActivity : ComponentActivity() {
             val sleepAthkarSoundEnabled by appPreferences.sleepAthkarSoundEnabled.collectAsStateWithLifecycle()
             val sleepAthkarSound by appPreferences.sleepAthkarSound.collectAsStateWithLifecycle()
             val specialOccasions by appPreferences.specialOccasions.collectAsStateWithLifecycle()
+            val surahReminders by appPreferences.surahReminders.collectAsStateWithLifecycle()
             val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
             val creatorPhoneReminders by customContentManager.creatorReminders.collectAsStateWithLifecycle()
             val adhanReminderSoundEnabled by appPreferences.adhanReminderSoundEnabled.collectAsStateWithLifecycle()
@@ -196,6 +210,8 @@ class MainActivity : ComponentActivity() {
             val postPrayerDelayMinutes by appPreferences.postPrayerDelayMinutes.collectAsStateWithLifecycle()
             val postPrayerCustomText by appPreferences.postPrayerCustomText.collectAsStateWithLifecycle()
             val postPrayerAudioEnabled by appPreferences.postPrayerAudioEnabled.collectAsStateWithLifecycle()
+            val postPrayerAthkarSound by appPreferences.postPrayerAthkarSound.collectAsStateWithLifecycle()
+            val selectedMuadhin by appPreferences.selectedMuadhin.collectAsStateWithLifecycle()
             val fajrAdhanSound by appPreferences.fajrAdhanSound.collectAsStateWithLifecycle()
             val dhuhrAdhanSound by appPreferences.dhuhrAdhanSound.collectAsStateWithLifecycle()
             val asrAdhanSound by appPreferences.asrAdhanSound.collectAsStateWithLifecycle()
@@ -224,8 +240,16 @@ class MainActivity : ComponentActivity() {
                 isDrawerOpen = false
             }
 
-            LaunchedEffect(pendingOpenTab.value) {
+            LaunchedEffect(pendingOpenTab.value, pendingOpenSurahNumber.value) {
                 val target = pendingOpenTab.value
+                val surahNum = pendingOpenSurahNumber.value
+                if (surahNum != null && surahNum in 1..114) {
+                    appPreferences.setLastRead(surahNum, 1)
+                    currentTab = AppTab.QURAN
+                    currentSubScreen = null
+                    pendingOpenSurahNumber.value = null
+                    intent?.removeExtra("extra_open_surah_number")
+                }
                 if (target != null) {
                     if (target == "QURAN") {
                         currentTab = AppTab.QURAN
@@ -347,15 +371,18 @@ class MainActivity : ComponentActivity() {
                 atAdhanSoundEnabled, adhanNotificationMode,
                 iqamaReminderEnabled, iqamaMinutesAfter, iqamaSoundType, prePrayerSoundType,
                 perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
-                postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText,
-                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText,
-                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText,
-                wakeupAthkarReminder, wakeupAthkarTime, wakeupAthkarCustomText,
-                sleepAthkarReminder, sleepAthkarTime, sleepAthkarCustomText,
+                postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled, postPrayerAthkarSound,
+                morningAthkarReminder, morningAthkarTime, morningAthkarCustomText, morningAthkarSoundEnabled, morningAthkarSound,
+                eveningAthkarReminder, eveningAthkarTime, eveningAthkarCustomText, eveningAthkarSoundEnabled, eveningAthkarSound,
+                wakeupAthkarReminder, wakeupAthkarTime, wakeupAthkarCustomText, wakeupAthkarSoundEnabled, wakeupAthkarSound,
+                sleepAthkarReminder, sleepAthkarTime, sleepAthkarCustomText, sleepAthkarSoundEnabled, sleepAthkarSound,
                 dailyAyahReminderEnabled, dailyAyahTime,
                 dailyHadithReminderEnabled, dailyHadithTime,
                 dailyQuoteReminderEnabled, dailyQuoteTime,
-                dailyWisdomReminderEnabled, dailyWisdomTime
+                dailyWisdomReminderEnabled, dailyWisdomTime,
+                surahReminders,
+                selectedMuadhin, fajrAdhanSound, dhuhrAdhanSound, asrAdhanSound, maghribAdhanSound, ishaAdhanSound,
+                salawatReminderEnabled, salawatInterval, salawatSoundType
             ) {
                 if (!isAccountAuthenticated) return@LaunchedEffect
                 ReminderAlarmScheduler.scheduleAllUpcomingAlarms(
@@ -398,7 +425,29 @@ class MainActivity : ComponentActivity() {
                     perPrayerPreAdhanDuas = perPrayerPreAdhanDuas,
                     defaultPreAdhanSoundId = if (adhanReminderSoundEnabled) adhanReminderSoundId else prePrayerSoundType,
                     defaultIqamaSoundId = iqamaSoundType,
-                    soundUrlsById = adhanAudiosList.associate { it.id to it.audioUrl }
+                    soundUrlsById = adhanAudiosList.associate { it.id to it.audioUrl },
+                    postPrayerAudioEnabled = postPrayerAudioEnabled,
+                    postPrayerAthkarSoundId = postPrayerAthkarSound,
+                    morningAthkarSoundEnabled = morningAthkarSoundEnabled,
+                    morningAthkarSoundId = morningAthkarSound,
+                    eveningAthkarSoundEnabled = eveningAthkarSoundEnabled,
+                    eveningAthkarSoundId = eveningAthkarSound,
+                    wakeupAthkarSoundEnabled = wakeupAthkarSoundEnabled,
+                    wakeupAthkarSoundId = wakeupAthkarSound,
+                    sleepAthkarSoundEnabled = sleepAthkarSoundEnabled,
+                    sleepAthkarSoundId = sleepAthkarSound,
+                    surahReminders = surahReminders,
+                    perPrayerAdhanSounds = mapOf(
+                        PrayerType.FAJR to fajrAdhanSound,
+                        PrayerType.DHUHR to dhuhrAdhanSound,
+                        PrayerType.ASR to asrAdhanSound,
+                        PrayerType.MAGHRIB to maghribAdhanSound,
+                        PrayerType.ISHA to ishaAdhanSound
+                    ),
+                    defaultAdhanSoundId = selectedMuadhin,
+                    salawatEnabled = salawatReminderEnabled,
+                    salawatIntervalMinutes = salawatInterval,
+                    salawatSoundId = salawatSoundType
                 )
             }
 
@@ -418,8 +467,8 @@ class MainActivity : ComponentActivity() {
                 atAdhanSoundEnabled, adhanNotificationMode, fajrAdhanSound, dhuhrAdhanSound, asrAdhanSound, maghribAdhanSound, ishaAdhanSound,
                 iqamaReminderEnabled, iqamaMinutesAfter, iqamaSoundType,
                 perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
-                postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled,
-                creatorPhoneReminders
+                postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled, postPrayerAthkarSound,
+                creatorPhoneReminders, surahReminders
             ) {
                 if (!isAccountAuthenticated) return@LaunchedEffect
                 val guardPrefs = applicationContext.getSharedPreferences("deeni_notif_guard", android.content.Context.MODE_PRIVATE)
@@ -431,20 +480,23 @@ class MainActivity : ComponentActivity() {
                     if (h !in 0..23 || m !in 0..59) return null
                     return h * 60 + m
                 }
+                fun resolveCustomUrl(soundId: String): String? {
+                    val customAudio = adhanAudiosList.find { it.id == soundId }
+                    return customAudio?.audioUrl?.takeIf {
+                        soundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                    }
+                }
                 fun playScheduledAlertSound(soundId: String, forAthkar: Boolean = false) {
                     val normalizedId = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
                         soundId,
                         if (forAthkar) "raw_athkar_wakeup" else "raw_adhan_fajr_afasy"
                     )
                     if (normalizedId == "vibrate_only") return
-                    val customAudio = adhanAudiosList.find { it.id == normalizedId }
-                    val customUrl = customAudio?.audioUrl?.takeIf {
-                        normalizedId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
-                    }
+                    val customUrl = resolveCustomUrl(normalizedId)
                     if (forAthkar) {
-                        smartVoiceManager.playAthkarAlertSound(normalizedId, customUrl)
+                        smartVoiceManager.playAthkarAlertSound(normalizedId, customUrl, useAlarmUsage = true)
                     } else {
-                        smartVoiceManager.playAdhanReminderSound(normalizedId, customUrl)
+                        smartVoiceManager.playAdhanReminderSound(normalizedId, customUrl, useAlarmUsage = true)
                     }
                 }
                 while (true) {
@@ -515,7 +567,9 @@ class MainActivity : ComponentActivity() {
                                 title = title,
                                 body = DigitFormatter.format(body, digitType),
                                 withAudioStopAction = soundEnabled,
-                                athkarCategoryId = ReminderDeepLink.athkarCategoryForNotificationId(notifId)
+                                athkarCategoryId = ReminderDeepLink.athkarCategoryForNotificationId(notifId),
+                                replaySoundId = if (soundEnabled) soundId else null,
+                                replaySoundUrl = if (soundEnabled) resolveCustomUrl(soundId) else null
                             )
                             if (soundEnabled) {
                                 playScheduledAlertSound(soundId, forAthkar = true)
@@ -526,15 +580,23 @@ class MainActivity : ComponentActivity() {
 
                     // 3. Special Occasions & Voluntary Fasting Alerts
                     specialOccasions.forEachIndexed { idx, occ ->
-                        val isOccasionToday = when (occ.id) {
-                            "occ_white_days" -> hijriNow.day in setOf(13, 14, 15)
-                            "occ_eid_fitr" -> hijriNow.month == 10 && hijriNow.day == 1
-                            "occ_eid_adha" -> hijriNow.month == 12 && hijriNow.day == 10
-                            "occ_arafah" -> hijriNow.month == 12 && hijriNow.day == 9
-                            "occ_ashura" -> hijriNow.month == 1 && (hijriNow.day == 9 || hijriNow.day == 10)
-                            "occ_mon_thu" -> dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
-                            "occ_shawwal_six" -> hijriNow.month == 10 && hijriNow.day in 2..29
-                            else -> true
+                        val pickedDateMillis = occ.dateMillis
+                        val isOccasionToday = if (pickedDateMillis != null && pickedDateMillis > 0L) {
+                            val pickedCal = Calendar.getInstance().apply { timeInMillis = pickedDateMillis }
+                            pickedCal.get(Calendar.YEAR) == cal.get(Calendar.YEAR) &&
+                                pickedCal.get(Calendar.MONTH) == cal.get(Calendar.MONTH) &&
+                                pickedCal.get(Calendar.DAY_OF_MONTH) == cal.get(Calendar.DAY_OF_MONTH)
+                        } else {
+                            when (occ.id) {
+                                "occ_white_days" -> hijriNow.day in setOf(13, 14, 15)
+                                "occ_eid_fitr" -> hijriNow.month == 10 && hijriNow.day == 1
+                                "occ_eid_adha" -> hijriNow.month == 12 && hijriNow.day == 10
+                                "occ_arafah" -> hijriNow.month == 12 && hijriNow.day == 9
+                                "occ_ashura" -> hijriNow.month == 1 && (hijriNow.day == 9 || hijriNow.day == 10)
+                                "occ_mon_thu" -> dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
+                                "occ_shawwal_six" -> hijriNow.month == 10 && hijriNow.day in 2..29
+                                else -> true
+                            }
                         }
                         val targetMins = parseMins(occ.time)
                         val guardKey = "sched_occ_${occ.id}_${occ.time}_$todayKey"
@@ -542,7 +604,10 @@ class MainActivity : ComponentActivity() {
                             prayerNotificationManager.showAthkarReminderNotification(
                                 notificationId = 2400 + idx,
                                 title = occ.titleAr,
-                                body = DigitFormatter.format("${occ.subtitleAr} • ${occ.dateDescAr}", digitType)
+                                body = DigitFormatter.format("${occ.subtitleAr} • ${occ.dateDescAr}", digitType),
+                                withAudioStopAction = occ.soundId != "vibrate_only",
+                                replaySoundId = occ.soundId,
+                                replaySoundUrl = resolveCustomUrl(occ.soundId)
                             )
                             playScheduledAlertSound(occ.soundId)
                             guardPrefs.edit().putBoolean(guardKey, true).apply()
@@ -588,7 +653,9 @@ class MainActivity : ComponentActivity() {
                                     val duaSuffix = effectivePreText.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                                     prayerNotificationManager.showAdhanReminderNotification(
                                         title = "🔔 تذكير قبل الأذان • ${pType.arName}",
-                                        message = "اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}$duaSuffix"
+                                        message = "اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}$duaSuffix",
+                                        replaySoundId = effectivePreSound,
+                                        replaySoundUrl = resolveCustomUrl(effectivePreSound)
                                     )
                                     playScheduledAlertSound(effectivePreSound)
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
@@ -607,15 +674,35 @@ class MainActivity : ComponentActivity() {
                                         PrayerType.ASR -> asrAdhanSound
                                         PrayerType.MAGHRIB -> maghribAdhanSound
                                         PrayerType.ISHA -> ishaAdhanSound
-                                        else -> adhanReminderSoundId
-                                    }
-                                    prayerNotificationManager.showAdhanAlertNotification(
+                                        else -> selectedMuadhin
+                                    }.let { if (it.isBlank() || it == "default") selectedMuadhin else it }
+                                    val adhanUrl = resolveCustomUrl(prayerAdhanSound)
+                                    val muadhinLabel = adhanAudiosList.find { it.id == prayerAdhanSound }?.nameAr.orEmpty()
+                                    val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
+                                        context = applicationContext,
                                         prayerName = pType.arName,
                                         prayerTime = pTimeFormatted,
                                         cityName = selectedCity.nameAr,
-                                        isFullScreenMode = adhanNotificationMode == "fullscreen"
+                                        muadhinName = muadhinLabel,
+                                        prayerTypeName = pType.name,
+                                        isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                        soundId = prayerAdhanSound,
+                                        soundUrl = adhanUrl
                                     )
-                                    playScheduledAlertSound(prayerAdhanSound)
+                                    if (!startedSvc) {
+                                        prayerNotificationManager.showAdhanAlertNotification(
+                                            prayerName = pType.arName,
+                                            prayerTime = pTimeFormatted,
+                                            cityName = selectedCity.nameAr,
+                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            muadhinName = muadhinLabel,
+                                            soundId = prayerAdhanSound,
+                                            soundUrl = adhanUrl,
+                                            prayerTypeName = pType.name,
+                                            audioStartedByService = false
+                                        )
+                                        playScheduledAlertSound(prayerAdhanSound)
+                                    }
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
                                 }
                             }
@@ -638,7 +725,9 @@ class MainActivity : ComponentActivity() {
                                         notificationId = 2300 + pType.ordinal,
                                         title = "🕌 تذكير بعد الأذان • إقامة ${pType.arName}",
                                         body = "مضى $minsText دقائق على أذان ${pType.arName} — حان وقت الإقامة والصلاة$customSuffix",
-                                        withAudioStopAction = effectiveIqamaSound != "vibrate_only"
+                                        withAudioStopAction = effectiveIqamaSound != "vibrate_only",
+                                        replaySoundId = effectiveIqamaSound,
+                                        replaySoundUrl = resolveCustomUrl(effectiveIqamaSound)
                                     )
                                     playScheduledAlertSound(effectiveIqamaSound)
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
@@ -656,11 +745,13 @@ class MainActivity : ComponentActivity() {
                                         notificationId = 2200 + pType.ordinal,
                                         title = "📿 أذكار ما بعد صلاة ${pType.arName}",
                                         body = DigitFormatter.format(postPrayerCustomText, digitType),
-                                        withAudioStopAction = postPrayerAudioEnabled,
-                                        athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER
+                                        withAudioStopAction = postPrayerAudioEnabled && postPrayerAthkarSound != "vibrate_only",
+                                        athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER,
+                                        replaySoundId = if (postPrayerAudioEnabled) postPrayerAthkarSound else null,
+                                        replaySoundUrl = if (postPrayerAudioEnabled) resolveCustomUrl(postPrayerAthkarSound) else null
                                     )
                                     if (postPrayerAudioEnabled) {
-                                        playScheduledAlertSound("raw_athkar_wakeup", forAthkar = true)
+                                        playScheduledAlertSound(postPrayerAthkarSound, forAthkar = true)
                                     }
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
                                 }
@@ -691,6 +782,33 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 smartVoiceManager.playAdhanReminderSound("raw_adhan_fajr_afasy")
                             }
+                            guardPrefs.edit().putBoolean(guardKey, true).apply()
+                        }
+                    }
+
+                    // 6. Surah Reminders (سورة الكهف كل جمعة وغيرها)
+                    surahReminders.forEachIndexed { idx, surahRem ->
+                        val targetMins = parseMins(surahRem.time)
+                        val guardKey = "sched_surah_${surahRem.id}_${surahRem.time}_$todayKey"
+                        if (surahRem.isEnabled && surahRem.isDueOn(dayOfWeek) &&
+                            targetMins != null && nowMins in targetMins..(targetMins + 2) &&
+                            !guardPrefs.getBoolean(guardKey, false)
+                        ) {
+                            val bodyText = buildString {
+                                append("حان موعد ${surahRem.titleAr} (سورة ${surahRem.surahNameAr})")
+                                if (surahRem.noteAr.isNotBlank()) {
+                                    append("\n").append(surahRem.noteAr)
+                                }
+                            }
+                            prayerNotificationManager.showSurahReminderNotification(
+                                notificationId = PrayerNotificationManager.NOTIFICATION_ID_SURAH_BASE + idx,
+                                title = "📖 تنبيه السورة • سورة ${surahRem.surahNameAr}",
+                                body = DigitFormatter.format(bodyText, digitType),
+                                surahNumber = surahRem.surahNumber,
+                                replaySoundId = surahRem.soundId,
+                                replaySoundUrl = resolveCustomUrl(surahRem.soundId)
+                            )
+                            playScheduledAlertSound(surahRem.soundId, forAthkar = true)
                             guardPrefs.edit().putBoolean(guardKey, true).apply()
                         }
                     }
@@ -1056,25 +1174,65 @@ class MainActivity : ComponentActivity() {
                 ) else emptyList()
                 val nextPair = prayers.firstOrNull { it.second > now }
                     ?: if (prayerTimes != null) (PrayerType.FAJR to (prayerTimes!!.fajr + 86400000L)) else null
-                val nextPrayerName = nextPair?.first?.arName ?: "صلاة الظهر"
+                val nextPrayerType = nextPair?.first ?: PrayerType.DHUHR
+                val nextPrayerName = nextPrayerType.arName
                 val timeFmt = if (timeFormat == "24h") java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                 else java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))
                 val nextTimeFormatted = DigitFormatter.format(
                     timeFmt.format(Date(nextPair?.second ?: now)),
                     digitType
                 )
+                val resolvedSoundId = when (nextPrayerType) {
+                    PrayerType.FAJR -> fajrAdhanSound
+                    PrayerType.DHUHR -> dhuhrAdhanSound
+                    PrayerType.ASR -> asrAdhanSound
+                    PrayerType.MAGHRIB -> maghribAdhanSound
+                    PrayerType.ISHA -> ishaAdhanSound
+                    else -> selectedMuadhin
+                }.let { if (it.isBlank() || it == "default") selectedMuadhin else it }
+                val resolvedAudio = adhanAudiosList.find { it.id == resolvedSoundId }
+                val resolvedUrl = resolvedAudio?.audioUrl?.takeIf {
+                    resolvedSoundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                }
+                val resolvedMuadhin = resolvedAudio?.nameAr.orEmpty()
                 val isFull = adhanNotificationMode == "fullscreen"
-                prayerNotificationManager.showAdhanAlertNotification(
+                val startedByService = com.example.data.services.AdhanAlertForegroundService.startAdhan(
+                    context = applicationContext,
                     prayerName = nextPrayerName,
                     prayerTime = nextTimeFormatted,
                     cityName = selectedCity.nameAr,
-                    isFullScreenMode = isFull
+                    muadhinName = resolvedMuadhin,
+                    prayerTypeName = nextPrayerType.name,
+                    isFullScreenMode = isFull,
+                    soundId = resolvedSoundId,
+                    soundUrl = resolvedUrl
                 )
+                if (!startedByService) {
+                    prayerNotificationManager.showAdhanAlertNotification(
+                        prayerName = nextPrayerName,
+                        prayerTime = nextTimeFormatted,
+                        cityName = selectedCity.nameAr,
+                        isFullScreenMode = isFull,
+                        muadhinName = resolvedMuadhin,
+                        soundId = resolvedSoundId,
+                        soundUrl = resolvedUrl,
+                        prayerTypeName = nextPrayerType.name,
+                        audioStartedByService = false
+                    )
+                }
                 if (isFull) {
                     val intent = Intent(this@MainActivity, FullScreenAdhanActivity::class.java).apply {
                         putExtra("prayer_name", nextPrayerName)
                         putExtra("prayer_time", nextTimeFormatted)
                         putExtra("city_name", selectedCity.nameAr)
+                        putExtra("prayer_type", nextPrayerType.name)
+                        putExtra("sound_id", resolvedSoundId)
+                        if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
+                        if (resolvedMuadhin.isNotBlank()) putExtra("muadhin_name", resolvedMuadhin)
+                        putExtra(
+                            com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
+                            startedByService
+                        )
                     }
                     startActivity(intent)
                 }
@@ -1341,12 +1499,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_TAB)?.let { pendingOpenTab.value = it }
+        intent.getIntExtra("extra_open_surah_number", 0).takeIf { it in 1..114 }?.let {
+            pendingOpenSurahNumber.value = it
+        }
         ReminderDeepLink.fromIntent(intent)?.let { pendingReminderDestination.value = it }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         AdhanReminderStopReceiver.onStopRequested = null
+        AdhanReminderStopReceiver.onAthkarStopRequested = null
+        AdhanReminderStopReceiver.onReplayRequested = null
         audioPlayerManager.release()
         smartVoiceManager.release()
         salawatReminderManager.stopSalawatTimer()

@@ -48,6 +48,7 @@ import com.example.data.models.ProphetStory
 import com.example.data.models.Qari
 import com.example.data.models.TawbahStory
 import com.example.data.models.WallpaperModel
+import com.example.ui.components.CreatorWidgetsManagerSection
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -301,13 +302,6 @@ fun CreatorStudioScreen(
     var editSectionTitle by remember { mutableStateOf("") }
     var editSectionSubtitle by remember { mutableStateOf("") }
     var editSectionRouteKey by remember { mutableStateOf("custom") }
-
-    // Widgets Customization State
-    var widget1Active by remember { mutableStateOf(true) }
-    var widget2Active by remember { mutableStateOf(true) }
-    var widget3Active by remember { mutableStateOf(true) }
-    var widget4Active by remember { mutableStateOf(true) }
-    var widget5Active by remember { mutableStateOf(true) }
 
     androidx.activity.compose.BackHandler(onBack = onBack)
 
@@ -1395,109 +1389,10 @@ fun CreatorStudioScreen(
                     }
 
                     7 -> {
-                        // Full Widget Studio & 5 Widgets Management
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentPadding = PaddingValues(bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item {
-                                Button(
-                                    onClick = { onOpenWidgetsStudio?.invoke() },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent),
-                                    modifier = Modifier.fillMaxWidth().testTag("creator_open_widgets_studio_button")
-                                ) {
-                                    Icon(Icons.Filled.Widgets, contentDescription = null, tint = Color.Black)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "فتح محرر الويدجت الكامل (الألوان، الشفافية، الخط، العناصر)",
-                                        color = Color.Black,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-
-                            item {
-                                Text(
-                                    text = "إدارة وتخصيص قوالب الويدجات الـ 5 لشاشة الهاتف",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "ويدجات تعمل خارج التطبيق على شاشة الهاتف الرئيسية مع إمكانية التعديل والتفعيل",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-
-                            val widgetConfigs = listOf(
-                                Triple("ويدجت 1: شريط المواقيت الخمسة الكامل", "يعرض الفجر والشروق والظهر والعصر والمغرب والعشاء مع الوقت المتبقي", widget1Active) to { widget1Active = !widget1Active },
-                                Triple("ويدجت 2: الصلاة القادمة فقط بالعد التنازلي", "عرض صلاة قادمة بشكل بطاقة بارزة وساعة رقمية ودرجة الحرارة", widget2Active) to { widget2Active = !widget2Active },
-                                Triple("ويدجت 3: آية اليوم والحديث الشريف المتجدد", "آية قرآنية مختارة وحديث نبوي شريف مع التفسير والتدبر اليومي", widget3Active) to { widget3Active = !widget3Active },
-                                Triple("ويدجت 4: التقويم الهجري وطور القمر والتاريخ", "التاريخ الهجري الكامل، التقويم الميلادي، وشكل طور القمر الحالي", widget4Active) to { widget4Active = !widget4Active },
-                                Triple("ويدجت 5: المسبحة الإلكترونية والأذكار السريعة", "عداد تسبيح فوري مع زر الاستغفار وأذكار الصباح والمساء السريعة", widget5Active) to { widget5Active = !widget5Active }
-                            )
-
-                            items(widgetConfigs) { (info, toggle) ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(text = info.first, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                                Text(text = info.second, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Switch(
-                                                checked = info.third,
-                                                onCheckedChange = { toggle() }
-                                            )
-                                        }
-
-                                        // Mini preview mockup of the widget on Android launcher
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.25f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Icon(Icons.Filled.Widgets, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
-                                                    Text("معاينة الويدجت للشاشة الخارجية", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                Surface(shape = RoundedCornerShape(6.dp), color = if (info.third) EmeraldLight.copy(alpha = 0.2f) else MaterialTheme.colorScheme.error.copy(alpha = 0.2f)) {
-                                                    Text(
-                                                        text = if (info.third) "جاهز للعمل" else "معطّل",
-                                                        fontSize = 10.sp,
-                                                        color = if (info.third) EmeraldLight else MaterialTheme.colorScheme.error,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        CreatorWidgetsManagerSection(
+                            onOpenWidgetsStudio = onOpenWidgetsStudio,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     8 -> {

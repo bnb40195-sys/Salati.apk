@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -31,8 +33,56 @@ import com.example.data.local.AlertSoundsCatalog
 import com.example.data.local.SpecialOccasionAlarm
 import com.example.data.models.AdhanAudioModel
 import com.example.data.services.DigitFormatter
+import com.example.data.services.PrayerTimeCalculator
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+internal fun formatOccasionCalendarDate(utcPickerMillis: Long): Pair<Long, String> {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcPickerMillis
+    }
+    val localCal = Calendar.getInstance().apply {
+        clear()
+        set(
+            utcCal.get(Calendar.YEAR),
+            utcCal.get(Calendar.MONTH),
+            utcCal.get(Calendar.DAY_OF_MONTH),
+            12,
+            0,
+            0
+        )
+    }
+    val localMillis = localCal.timeInMillis
+    val date = Date(localMillis)
+    val dayFmt = SimpleDateFormat("EEEE", Locale("ar"))
+    val gregFmt = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
+    val hijri = PrayerTimeCalculator.getHijriDate(date)
+    val dayName = dayFmt.format(date)
+    val gregStr = DigitFormatter.format(gregFmt.format(date), "western")
+    val label = "$dayName • ${hijri.day} ${hijri.monthNameAr} ${hijri.year} هـ ($gregStr)"
+    return localMillis to label
+}
+
+internal fun localMillisToUtcPickerMillis(localMillis: Long): Long {
+    val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            localCal.get(Calendar.YEAR),
+            localCal.get(Calendar.MONTH),
+            localCal.get(Calendar.DAY_OF_MONTH),
+            0,
+            0,
+            0
+        )
+    }
+    return utcCal.timeInMillis
+}
 
 @Composable
 fun SpecialOccasionsEditableTab(
@@ -484,6 +534,7 @@ fun AlertSoundPickerDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpecialOccasionEditorDialog(
     initial: SpecialOccasionAlarm,
@@ -496,12 +547,14 @@ fun SpecialOccasionEditorDialog(
     var titleAr by remember(initial) { mutableStateOf(initial.titleAr) }
     var subtitleAr by remember(initial) { mutableStateOf(initial.subtitleAr) }
     var dateDescAr by remember(initial) { mutableStateOf(initial.dateDescAr) }
+    var selectedDateMillis by remember(initial) { mutableStateOf(initial.dateMillis) }
     var badgeAr by remember(initial) { mutableStateOf(initial.badgeAr) }
     var time by remember(initial) { mutableStateOf(initial.time) }
     var soundId by remember(initial) { mutableStateOf(initial.soundId) }
     var soundName by remember(initial) { mutableStateOf(initial.soundName) }
     var isEnabled by remember(initial) { mutableStateOf(initial.isEnabled) }
     var showTimeDialog by remember { mutableStateOf(false) }
+    var showDatePickerDialog by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -514,6 +567,7 @@ fun SpecialOccasionEditorDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -528,29 +582,95 @@ fun SpecialOccasionEditorDialog(
                     onValueChange = { titleAr = it },
                     label = { Text("عنوان المناسبة") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("occasion_title_input")
                 )
                 OutlinedTextField(
                     value = subtitleAr,
                     onValueChange = { subtitleAr = it },
                     label = { Text("الوصف والفضل") },
                     maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("occasion_subtitle_input")
                 )
+
+                // Calendar day picker button
+                Surface(
+                    onClick = { showDatePickerDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedDateMillis != null) EmeraldLight else GoldAccent.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("occasion_calendar_picker_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CalendarMonth,
+                                contentDescription = "اختيار اليوم من التقويم",
+                                tint = EmeraldLight
+                            )
+                            Column {
+                                Text(
+                                    text = if (selectedDateMillis != null) "يوم التنبيه المحدد من التقويم" else "اختيار يوم التنبيه من التقويم",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldLight
+                                )
+                                Text(
+                                    text = DigitFormatter.format(
+                                        dateDescAr.ifBlank { "اضغط لفتح التقويم واختيار التاريخ" },
+                                        digitType
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (selectedDateMillis != null) {
+                            IconButton(
+                                onClick = { selectedDateMillis = null },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("occasion_calendar_clear_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "إزالة التاريخ المحدد",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = dateDescAr,
                         onValueChange = { dateDescAr = it },
-                        label = { Text("الموعد الهجري / الأسبوعي") },
+                        label = { Text("وصف الموعد (هجري / أسبوعي)") },
                         singleLine = true,
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier.weight(1.3f).testTag("occasion_date_desc_input")
                     )
                     OutlinedTextField(
                         value = badgeAr,
                         onValueChange = { badgeAr = it },
                         label = { Text("التصنيف") },
                         singleLine = true,
-                        modifier = Modifier.weight(0.9f)
+                        modifier = Modifier.weight(0.9f).testTag("occasion_badge_input")
                     )
                 }
 
@@ -624,7 +744,8 @@ fun SpecialOccasionEditorDialog(
                                     time = time,
                                     soundId = soundId,
                                     soundName = soundName,
-                                    isEnabled = isEnabled
+                                    isEnabled = isEnabled,
+                                    dateMillis = selectedDateMillis
                                 )
                             )
                         }
@@ -633,6 +754,75 @@ fun SpecialOccasionEditorDialog(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePickerDialog) {
+        val initialUtcMillis = remember(selectedDateMillis) {
+            val base = selectedDateMillis ?: System.currentTimeMillis()
+            localMillisToUtcPickerMillis(base)
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialUtcMillis
+        )
+        val previewLabel = remember(datePickerState.selectedDateMillis, digitType) {
+            datePickerState.selectedDateMillis?.let { utcMs ->
+                DigitFormatter.format(formatOccasionCalendarDate(utcMs).second, digitType)
+            } ?: "اختر يوماً من التقويم"
+        }
+
+        DatePickerDialog(
+            onDismissRequest = { showDatePickerDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val pickedUtc = datePickerState.selectedDateMillis
+                        if (pickedUtc != null) {
+                            val (localMs, label) = formatOccasionCalendarDate(pickedUtc)
+                            selectedDateMillis = localMs
+                            dateDescAr = label
+                            if (badgeAr.isBlank() || badgeAr == "مناسبة") {
+                                badgeAr = "تاريخ محدد"
+                            }
+                        }
+                        showDatePickerDialog = false
+                    },
+                    modifier = Modifier.testTag("occasion_date_picker_confirm")
+                ) {
+                    Text("اعتماد التاريخ", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDatePickerDialog = false },
+                    modifier = Modifier.testTag("occasion_date_picker_cancel")
+                ) {
+                    Text("إلغاء")
+                }
+            },
+            modifier = Modifier.testTag("occasion_date_picker_dialog")
+        ) {
+            DatePicker(
+                state = datePickerState,
+                title = {
+                    Text(
+                        text = "اختيار يوم التنبيه",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                    )
+                },
+                headline = {
+                    Text(
+                        text = previewLabel,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EmeraldLight,
+                        modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp)
+                    )
+                },
+                showModeToggle = true
+            )
         }
     }
 

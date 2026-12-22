@@ -618,6 +618,8 @@ internal fun DispatchUnifiedAdhanReminderScreen(
         },
         postPrayerAthkarSoundId = postPrayerAthkarSound,
         onUpdatePostPrayerAthkarSound = { appPreferences.setPostPrayerAthkarSound(it) },
+        postPrayerAudioEnabled = appPreferences.postPrayerAudioEnabled.collectAsStateWithLifecycle().value,
+        onTogglePostPrayerAudio = { appPreferences.setPostPrayerAudioEnabled(it) },
         salawatIntervalMinutes = salawatInterval,
         salawatSoundType = salawatSoundType,
         onUpdateSalawatSettings = { mins, sound ->
@@ -763,6 +765,7 @@ internal fun DispatchAlertsAndRemindersScreen(
     val wisdomTime by appPreferences.dailyWisdomTime.collectAsStateWithLifecycle()
     val hadithTime by appPreferences.dailyHadithTime.collectAsStateWithLifecycle()
     val specialOccasions by appPreferences.specialOccasions.collectAsStateWithLifecycle()
+    val surahReminders by appPreferences.surahReminders.collectAsStateWithLifecycle()
     val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
 
     val playAlertSound: (String) -> Unit = { soundId ->
@@ -823,6 +826,11 @@ internal fun DispatchAlertsAndRemindersScreen(
         onUpsertSpecialOccasion = { appPreferences.alertsStore.upsertSpecialOccasion(it) },
         onDeleteSpecialOccasion = { appPreferences.alertsStore.deleteSpecialOccasion(it) },
         onResetSpecialOccasions = { appPreferences.alertsStore.resetSpecialOccasions() },
+        surahReminders = surahReminders,
+        onUpsertSurahReminder = { appPreferences.surahRemindersStore.upsertReminder(it) },
+        onToggleSurahReminder = { id, enabled -> appPreferences.surahRemindersStore.toggleReminder(id, enabled) },
+        onDeleteSurahReminder = { appPreferences.surahRemindersStore.deleteReminder(it) },
+        onResetSurahReminders = { appPreferences.surahRemindersStore.resetToDefaults() },
         modifier = modifier
     )
 }

@@ -33,7 +33,14 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
     // 1. ADHKAR & DUAS CRUD
     // ==========================================
     private fun loadAdhkar(): List<DhikrItem> {
-        val jsonStr = prefs.getString("custom_adhkar_v1", null) ?: return defaultAdhkar()
+        val defaults = defaultAdhkar()
+        val defaultIds = defaults.map { it.id }
+        val seededPrefKey = "seeded_adhkar_ids_v2"
+        val jsonStr = prefs.getString("custom_adhkar_v1", null)
+        if (jsonStr == null) {
+            prefs.edit().putString(seededPrefKey, defaultIds.joinToString(",")).apply()
+            return defaults
+        }
         return try {
             val array = JSONArray(jsonStr)
             val list = mutableListOf<DhikrItem>()
@@ -50,9 +57,43 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
                     )
                 )
             }
-            list
+            val savedIds = list.map { it.id }.toSet()
+            val previouslySeededRaw = prefs.getString(seededPrefKey, null)
+            val candidatesToMerge = if (previouslySeededRaw == null) {
+                defaults.filter { it.id in FullAthkarDataset.morningEveningPdfAdditionIds && it.id !in savedIds }
+            } else {
+                val seededSet = previouslySeededRaw.split(",").filter { it.isNotBlank() }.toSet()
+                defaults.filter { it.id !in seededSet && it.id !in savedIds }
+            }
+            val updatedSeeded = (previouslySeededRaw?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()) + defaultIds
+            if (candidatesToMerge.isNotEmpty()) {
+                val merged = list + candidatesToMerge
+                val mergedArr = JSONArray()
+                merged.forEach { item ->
+                    mergedArr.put(
+                        JSONObject().apply {
+                            put("id", item.id)
+                            put("category", item.category)
+                            put("textAr", item.textAr)
+                            put("benefitAr", item.benefitAr)
+                            put("targetCount", item.targetCount)
+                            put("sourceAr", item.sourceAr)
+                        }
+                    )
+                }
+                prefs.edit()
+                    .putString("custom_adhkar_v1", mergedArr.toString())
+                    .putString(seededPrefKey, updatedSeeded.joinToString(","))
+                    .apply()
+                merged
+            } else {
+                if (previouslySeededRaw == null || updatedSeeded.size != previouslySeededRaw.split(",").count { it.isNotBlank() }) {
+                    prefs.edit().putString(seededPrefKey, updatedSeeded.joinToString(",")).apply()
+                }
+                list
+            }
         } catch (e: Exception) {
-            defaultAdhkar()
+            defaults
         }
     }
 
@@ -106,8 +147,12 @@ class CustomIslamicContentStore(private val prefs: SharedPreferences) {
     }
 
     fun resetAdhkar() {
-        prefs.edit().remove("custom_adhkar_v1").apply()
-        _adhkarItems.value = defaultAdhkar()
+        val defaults = defaultAdhkar()
+        prefs.edit()
+            .remove("custom_adhkar_v1")
+            .putString("seeded_adhkar_ids_v2", defaults.map { it.id }.joinToString(","))
+            .apply()
+        _adhkarItems.value = defaults
     }
 
     // ==========================================

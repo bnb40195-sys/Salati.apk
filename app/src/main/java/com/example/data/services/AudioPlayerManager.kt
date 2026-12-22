@@ -347,7 +347,12 @@ class AudioPlayerManager(
                         setDataSource(fis.fd)
                     }
                 } else {
-                    setDataSource(context, Uri.parse(resolvedSource))
+                    val uri = if (resolvedSource.startsWith("android.resource://")) {
+                        ReminderAlarmReceiver.resolveBundledResourceUri(context, resolvedSource)
+                    } else {
+                        Uri.parse(resolvedSource)
+                    }
+                    setDataSource(context, uri)
                 }
                 setOnPreparedListener { preparedMp ->
                     if (requestId != playRequestCounter) {

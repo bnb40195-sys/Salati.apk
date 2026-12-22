@@ -68,6 +68,13 @@ object IslamicDataset {
         Pair("raw_adhan_fajr_mansour_zahrani", "أذان الفجر - منصور الزهراني") to "android.resource://com.example/raw/adhan_fajr_mansour_zahrani",
         Pair("raw_adhan_nasser_qatami", "أذان - ناصر القطامي") to "android.resource://com.example/raw/adhan_nasser_qatami",
         Pair("raw_adhan_fajr_khashi", "أذان فجر خاشع") to "android.resource://com.example/raw/adhan_fajr_khashi",
+        Pair("raw_pre_adhan_ayah_1", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (1)") to "android.resource://com.example/raw/pre_adhan_ayah_1",
+        Pair("raw_pre_adhan_ayah_2", "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (2)") to "android.resource://com.example/raw/pre_adhan_ayah_2",
+        Pair("raw_athkar_after_prayer_alafasy", "أذكار بعد الصلاة - مشاري العفاسي") to "android.resource://com.example/raw/athkar_after_prayer_alafasy",
+        Pair("raw_athkar_morning_hisyam", "أذكار الصباح - هشام الهراز") to "android.resource://com.example/raw/athkar_morning_hisyam",
+        Pair("raw_athkar_morning_badr", "أذكار الصباح - بدر النفيس") to "android.resource://com.example/raw/athkar_morning_badr",
+        Pair("raw_athkar_evening_rawae", "أذكار المساء - تلاوة روائع") to "android.resource://com.example/raw/athkar_evening_rawae",
+        Pair("raw_athkar_evening_badr", "أذكار المساء - بدر النفيس") to "android.resource://com.example/raw/athkar_evening_badr",
         Pair("raw_salawat_muhammad", "صلِّ على محمد ﷺ") to "android.resource://com.example/raw/salawat_muhammad",
         Pair("raw_talbiyah_hajj", "تلبية الحج (لبيك اللهم لبيك)") to "android.resource://com.example/raw/talbiyah_hajj",
         Pair("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم") to "android.resource://com.example/raw/athkar_wakeup"
