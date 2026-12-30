@@ -199,7 +199,7 @@ fun SurahRemindersTab(
 }
 
 @Composable
-private fun SurahReminderCard(
+internal fun SurahReminderCard(
     item: SurahReminder,
     digitType: String,
     soundDisplayName: String,
@@ -284,10 +284,12 @@ private fun SurahReminderCard(
                     ) {
                         Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(13.dp))
                         Text(
-                            text = item.formatRepeatDaysAr(),
+                            text = DigitFormatter.format(item.formatScheduleLabelAr(), digitType),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = GoldAccent
+                            color = GoldAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -318,26 +320,27 @@ private fun SurahReminderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isSilent = item.soundId == AlertSoundsCatalog.SILENT_SOUND_ID || item.soundId == "vibrate_only"
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable(enabled = item.soundId != "vibrate_only", onClick = onPlaySound)
+                        .clickable(enabled = !isSilent, onClick = onPlaySound)
                         .testTag("surah_replay_sound_${item.id}"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        Icons.Filled.Replay,
-                        contentDescription = "إعادة تشغيل الصوت",
-                        tint = if (item.soundId != "vibrate_only") GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        imageVector = if (isSilent) Icons.Filled.NotificationsOff else Icons.Filled.Replay,
+                        contentDescription = if (isSilent) "تنبيه صامت بدون صوت" else "إعادة تشغيل الصوت",
+                        tint = if (isSilent) MaterialTheme.colorScheme.onSurfaceVariant else GoldAccent,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = soundDisplayName,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (isSilent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -361,6 +364,7 @@ private fun SurahReminderCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SurahReminderEditorDialog(
     initial: SurahReminder,
@@ -375,6 +379,8 @@ fun SurahReminderEditorDialog(
     var titleAr by remember(initial) { mutableStateOf(initial.titleAr) }
     var noteAr by remember(initial) { mutableStateOf(initial.noteAr) }
     var repeatDays by remember(initial) { mutableStateOf(initial.repeatDays) }
+    var selectedDateMillis by remember(initial) { mutableStateOf(initial.dateMillis) }
+    var dateLabelAr by remember(initial) { mutableStateOf(initial.dateLabelAr) }
     var time by remember(initial) { mutableStateOf(initial.time) }
     var soundId by remember(initial) { mutableStateOf(initial.soundId) }
     var soundName by remember(initial) { mutableStateOf(initial.soundName) }
@@ -382,6 +388,7 @@ fun SurahReminderEditorDialog(
 
     var showSurahPicker by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
+    var showDatePickerDialog by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -485,6 +492,74 @@ fun SurahReminderEditorDialog(
                     }
                 }
 
+                // Optional Calendar day picker button
+                Surface(
+                    onClick = { showDatePickerDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedDateMillis != null) EmeraldLight else GoldAccent.copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("surah_calendar_picker_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CalendarMonth,
+                                contentDescription = "اختيار يوم التنبيه من التقويم",
+                                tint = EmeraldLight
+                            )
+                            Column {
+                                Text(
+                                    text = if (selectedDateMillis != null) "يوم التنبيه المحدد من التقويم" else "يوم محدد من التقويم (اختياري)",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldLight
+                                )
+                                Text(
+                                    text = DigitFormatter.format(
+                                        dateLabelAr.ifBlank { "اضغط لفتح التقويم أو اتركه على أيام التكرار" },
+                                        digitType
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (selectedDateMillis != null) {
+                            IconButton(
+                                onClick = {
+                                    selectedDateMillis = null
+                                    dateLabelAr = ""
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("surah_calendar_clear_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "إزالة التاريخ المحدد",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Time picker button
                 OutlinedButton(
                     onClick = { showTimeDialog = true },
@@ -503,45 +578,76 @@ fun SurahReminderEditorDialog(
                     )
                 }
 
-                // Sound selector + replay preview
+                // Sound selector (default silent) + quick mute chip
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("صوت التنبيه:", fontSize = 10.5.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = soundName,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (soundId != "vibrate_only") {
-                            IconButton(onClick = { onPreviewSound(soundId) }) {
-                                Icon(Icons.Filled.Replay, contentDescription = "إعادة تشغيل الصوت", tint = GoldAccent)
+                        val isSilent = soundId == AlertSoundsCatalog.SILENT_SOUND_ID
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("صوت التنبيه:", fontSize = 10.5.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = soundName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (!isSilent && soundId != "vibrate_only") {
+                                IconButton(onClick = { onPreviewSound(soundId) }) {
+                                    Icon(Icons.Filled.Replay, contentDescription = "إعادة تشغيل الصوت", tint = GoldAccent)
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    onOpenSoundPicker(soundId) { pickedId, pickedName ->
+                                        soundId = pickedId
+                                        soundName = pickedName
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("تغيير", fontWeight = FontWeight.Bold)
                             }
                         }
-                        TextButton(
+                        FilterChip(
+                            selected = isSilent,
                             onClick = {
-                                onOpenSoundPicker(soundId) { pickedId, pickedName ->
-                                    soundId = pickedId
-                                    soundName = pickedName
+                                if (isSilent) {
+                                    onOpenSoundPicker(soundId) { pickedId, pickedName ->
+                                        soundId = pickedId
+                                        soundName = pickedName
+                                    }
+                                } else {
+                                    soundId = AlertSoundsCatalog.SILENT_SOUND_ID
+                                    soundName = AlertSoundsCatalog.SILENT_SOUND_NAME
                                 }
                             },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("تغيير", fontWeight = FontWeight.Bold)
-                        }
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.NotificationsOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("بدون صوت (صامت)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("surah_silent_toggle_chip")
+                        )
                     }
                 }
 
@@ -568,7 +674,9 @@ fun SurahReminderEditorDialog(
                                     time = DigitFormatter.format(time, "western"),
                                     soundId = soundId,
                                     soundName = soundName,
-                                    isEnabled = isEnabled
+                                    isEnabled = isEnabled,
+                                    dateMillis = selectedDateMillis,
+                                    dateLabelAr = if (selectedDateMillis != null) dateLabelAr else ""
                                 )
                             )
                         },
@@ -583,6 +691,72 @@ fun SurahReminderEditorDialog(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePickerDialog) {
+        val initialUtcMillis = remember(selectedDateMillis) {
+            val base = selectedDateMillis ?: System.currentTimeMillis()
+            localMillisToUtcPickerMillis(base)
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialUtcMillis
+        )
+        val previewLabel = remember(datePickerState.selectedDateMillis, digitType) {
+            datePickerState.selectedDateMillis?.let { utcMs ->
+                DigitFormatter.format(formatOccasionCalendarDate(utcMs).second, digitType)
+            } ?: "اختر يوماً من التقويم"
+        }
+
+        DatePickerDialog(
+            onDismissRequest = { showDatePickerDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val pickedUtc = datePickerState.selectedDateMillis
+                        if (pickedUtc != null) {
+                            val (localMs, label) = formatOccasionCalendarDate(pickedUtc)
+                            selectedDateMillis = localMs
+                            dateLabelAr = label
+                        }
+                        showDatePickerDialog = false
+                    },
+                    modifier = Modifier.testTag("surah_date_picker_confirm")
+                ) {
+                    Text("اعتماد التاريخ", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDatePickerDialog = false },
+                    modifier = Modifier.testTag("surah_date_picker_cancel")
+                ) {
+                    Text("إلغاء")
+                }
+            },
+            modifier = Modifier.testTag("surah_date_picker_dialog")
+        ) {
+            DatePicker(
+                state = datePickerState,
+                title = {
+                    Text(
+                        text = "اختيار يوم تنبيه السورة",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                    )
+                },
+                headline = {
+                    Text(
+                        text = previewLabel,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EmeraldLight,
+                        modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp)
+                    )
+                },
+                showModeToggle = true
+            )
         }
     }
 

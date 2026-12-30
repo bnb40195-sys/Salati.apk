@@ -41,6 +41,32 @@ class AdhanAlertForegroundService : Service() {
     private var lastTitle: String = ""
     private var lastBody: String = ""
     private var lastFullScreen: Boolean = true
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private fun acquireBriefWakeLock() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (wakeLock?.isHeld == true) return
+            val wl = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "deeni:AdhanAlertWakeLock"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(15_000L)
+            }
+            wakeLock = wl
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            val wl = wakeLock
+            wakeLock = null
+            if (wl?.isHeld == true) wl.release()
+        } catch (_: Exception) {
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,6 +91,7 @@ class AdhanAlertForegroundService : Service() {
             }
 
             ACTION_PLAY_ADHAN -> {
+                acquireBriefWakeLock()
                 lastIsAdhan = true
                 lastPrayerName = safeIntent.getStringExtra(EXTRA_PRAYER_NAME).orEmpty().ifBlank { "الصلاة" }
                 lastPrayerTime = safeIntent.getStringExtra(EXTRA_PRAYER_TIME).orEmpty()
@@ -94,10 +121,11 @@ class AdhanAlertForegroundService : Service() {
                 promoteToForeground(currentNotificationId, notification)
 
                 _activePrayerName.value = lastPrayerName
-                if (lastSoundId != "vibrate_only") {
+                if (lastSoundId != "vibrate_only" && lastSoundId != "silent") {
                     startMediaPlayback(lastSoundId, lastSoundUrl)
                 } else {
                     _isPlaying.value = false
+                    releaseWakeLock()
                 }
                 return START_NOT_STICKY
             }
@@ -123,7 +151,7 @@ class AdhanAlertForegroundService : Service() {
                 promoteToForeground(FOREGROUND_ALERT_NOTIFICATION_ID, notification)
 
                 _activePrayerName.value = null
-                if (lastSoundId != "vibrate_only") {
+                if (lastSoundId != "vibrate_only" && lastSoundId != "silent") {
                     startMediaPlayback(lastSoundId, lastSoundUrl)
                 } else {
                     stopForegroundAndFinish()
@@ -269,6 +297,18 @@ class AdhanAlertForegroundService : Service() {
         _isPlaying.value = false
         _activeSoundId.value = null
         if (lastIsAdhan) {
+            // Post a helpful post-Adhan dua reminder once the call to prayer finishes
+            try {
+                val prayerLabel = lastPrayerName.removePrefix("صلاة ").trim().ifBlank { "الصلاة" }
+                PrayerNotificationManager(this).showAthkarReminderNotification(
+                    notificationId = 2390,
+                    title = "🤲 الدعاء بعد أذان $prayerLabel",
+                    body = "${AdhanTextCatalog.POST_ADHAN_DUA_AR}\nلا تنسَ الدعاء بين الأذان والإقامة فإنه لا يُردّ.",
+                    withAudioStopAction = false,
+                    athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER
+                )
+            } catch (_: Exception) {
+            }
             // Keep the big Adhan message visible as a dismissible notification after audio finishes
             try {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
@@ -309,6 +349,7 @@ class AdhanAlertForegroundService : Service() {
 
     override fun onDestroy() {
         stopAudioInternal()
+        releaseWakeLock()
         _isPlaying.value = false
         _activeSoundId.value = null
         _activePrayerName.value = null

@@ -137,7 +137,7 @@ internal fun AthkarAudioRecitationCard(
                     )
                 ) {
                     Text(
-                        text = if (isCategoryPlaying) "يعمل الآن" else "بدون نت",
+                        text = if (isCategoryPlaying) "يعمل الآن" else "جاهز للتشغيل",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isCategoryPlaying) EmeraldLight else GoldAccent,

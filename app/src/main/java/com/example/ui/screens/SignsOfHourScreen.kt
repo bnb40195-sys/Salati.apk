@@ -4,17 +4,16 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -52,20 +52,21 @@ import com.example.data.services.BackgroundReaderController
 import com.example.data.services.BackgroundReaderUiState
 import com.example.data.services.DigitFormatter
 import com.example.ui.components.*
-import com.example.ui.theme.GoldAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
-private val CelestialIndigoGlow = Color(0xFF4338CA)
-private val CelestialIndigoBright = Color(0xFF818CF8)
-private val WarmAmberHighlight = Color(0xFFFBBF24)
-private val DeepIndigoCardBg = Color(0xFF10132A)
-private val AmethystSpaceCardBg = Color(0xFF16132E)
+// Nocturnal Editorial / Obsidian & Burnished Gold Palette
+private val ObsidianCanvas = Color(0xFF090B0C)
+private val ObsidianSurface = Color(0xFF121518)
+private val ObsidianElevated = Color(0xFF181C21)
+private val BurnishedGold = Color(0xFFD4AF37)
+private val PaleGold = Color(0xFFECD283)
+private val MutedJade = Color(0xFF2FA393)
+private val WarmIvory = Color(0xFFF6F2EA)
+private val SandMuted = Color(0xFFB7AFA0)
+private val HairlineGold = Color(0xFFD4AF37).copy(alpha = 0.24f)
 
 @Composable
 fun SignsOfHourScreen(
@@ -83,7 +84,7 @@ fun SignsOfHourScreen(
     majorSigns: List<MajorSignEntry> = SignsOfHourDataset.majorSigns,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=الكل, 1=يوم الوعيد, 2=العلامات الكبرى, 3=العلامات الصغرى
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=الكل, 1=الوعيد, 2=الكبرى, 3=الصغرى
     var internalSearchQuery by remember { mutableStateOf("") }
     val searchQuery = externalSearchQuery ?: internalSearchQuery
     var selectedMajor by remember { mutableStateOf<MajorSignEntry?>(null) }
@@ -103,7 +104,7 @@ fun SignsOfHourScreen(
     val customSignsMedia = if (appPreferences != null) prefCustomMedia else localCustomMedia
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         val signId = pendingPickerSignId
         pendingPickerSignId = null
@@ -128,7 +129,9 @@ fun SignsOfHourScreen(
 
     val onPickSignMedia: (String) -> Unit = { signId ->
         pendingPickerSignId = signId
-        mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+        mediaPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+        )
     }
     val onResetSignMedia: (String) -> Unit = { signId ->
         if (appPreferences != null) {
@@ -160,21 +163,17 @@ fun SignsOfHourScreen(
         else localFontDelta = (localFontDelta - 2).coerceIn(-4, 12)
     }
 
-    val waeed = yawmAlWaeed
-    val minorList = minorSigns
-    val majorList = majorSigns
-
-    val filteredMinor = remember(minorList, searchQuery) {
-        if (searchQuery.isBlank()) minorList
-        else minorList.filter {
+    val filteredMinor = remember(minorSigns, searchQuery) {
+        if (searchQuery.isBlank()) minorSigns
+        else minorSigns.filter {
             it.titleAr.contains(searchQuery, ignoreCase = true) ||
                 it.summaryAr.contains(searchQuery, ignoreCase = true) ||
                 it.hadithTextAr.contains(searchQuery, ignoreCase = true)
         }
     }
-    val filteredMajor = remember(majorList, searchQuery) {
-        if (searchQuery.isBlank()) majorList
-        else majorList.filter {
+    val filteredMajor = remember(majorSigns, searchQuery) {
+        if (searchQuery.isBlank()) majorSigns
+        else majorSigns.filter {
             it.titleAr.contains(searchQuery, ignoreCase = true) ||
                 it.badgeAr.contains(searchQuery, ignoreCase = true) ||
                 it.summaryAr.contains(searchQuery, ignoreCase = true) ||
@@ -201,27 +200,24 @@ fun SignsOfHourScreen(
     }
 
     if (showWaeedReader) {
-        val waeedBody = "${waeed.primaryAyahAr} ${waeed.surahRefAr}"
+        val waeedBody = "${yawmAlWaeed.primaryAyahAr} ${yawmAlWaeed.surahRefAr}"
         val sections = listOf(
-            ArticleDetailSection("شواهد من القرآن الكريم", waeed.additionalVersesAr, highlightAccent = true),
-            ArticleDetailSection("الأحاديث النبوية الصحيحة في أشراط الساعة", waeed.hadithTextAr),
-            ArticleDetailSection("التفسير والاستعداد الإيماني", waeed.tafsirAndPreparationAr)
+            ArticleDetailSection("شواهد من القرآن الكريم", yawmAlWaeed.additionalVersesAr, highlightAccent = true),
+            ArticleDetailSection("الأحاديث النبوية الصحيحة في أشراط الساعة", yawmAlWaeed.hadithTextAr),
+            ArticleDetailSection("التفسير والاستعداد الإيماني", yawmAlWaeed.tafsirAndPreparationAr)
         )
-        val shareText = "${waeed.titleAr}\n$waeedBody\n\n${waeed.additionalVersesAr}\n\n${waeed.hadithTextAr}"
         FullScreenArticleModalReader(
-            titleAr = waeed.titleAr,
+            titleAr = yawmAlWaeed.titleAr,
             subtitleAr = "أشراط الساعة الكبرى والصغرى في القرآن والسنة",
             badgeAr = "تذكرة ووعيد",
             bodyAr = waeedBody,
             sections = sections,
-            sharePayload = shareText,
+            sharePayload = "${yawmAlWaeed.titleAr}\n$waeedBody\n\n${yawmAlWaeed.additionalVersesAr}\n\n${yawmAlWaeed.hadithTextAr}",
             digitType = digitType,
             fontFamily = readerFontFamily,
             fontSizeDelta = fontSizeDelta,
             isPlaying = playbackState.isPlaying && playbackState.currentItem?.id == "yawm_waeed",
-            onPlayPause = {
-                onSpeakText("$waeedBody. ${waeed.tafsirAndPreparationAr}")
-            },
+            onPlayPause = { onSpeakText("$waeedBody. ${yawmAlWaeed.tafsirAndPreparationAr}") },
             onIncreaseFont = increaseFont,
             onDecreaseFont = decreaseFont,
             onBack = { showWaeedReader = false },
@@ -232,7 +228,7 @@ fun SignsOfHourScreen(
 
     if (selectedMajor != null) {
         val current = selectedMajor!!
-        val activeList = filteredMajor.ifEmpty { majorList }
+        val activeList = filteredMajor.ifEmpty { majorSigns }
         val idx = activeList.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val queue = remember(activeList) { activeList.toMajorSignReaderItems() }
         val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "major_sign_${current.id}"
@@ -272,32 +268,38 @@ fun SignsOfHourScreen(
                 val customMedia = customSignsMedia[current.id]
                 val showVideo = current.id in videoModeIds
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    MajorSignMediaStage(
-                        sign = current,
-                        customMedia = customMedia,
-                        showBundledVideo = showVideo,
-                        isPaused = current.id in pausedMotionIds,
-                        isCopying = copyingSignId == current.id,
-                        digitType = digitType,
-                        showOrderBadge = false,
-                        onToggleModeOrPause = {
-                            if (customMedia?.isVideo == true) {
-                                pausedMotionIds = if (current.id in pausedMotionIds) {
-                                    pausedMotionIds - current.id
+                    Column {
+                        MajorSignVisualCanvas(
+                            sign = current,
+                            customMedia = customMedia,
+                            showBundledVideo = showVideo,
+                            isPaused = current.id in pausedMotionIds,
+                            digitType = digitType,
+                            showOverlayText = false,
+                            stageHeight = 220.dp
+                        )
+                        MajorSignMediaControlsBar(
+                            sign = current,
+                            customMedia = customMedia,
+                            showBundledVideo = showVideo,
+                            isPaused = current.id in pausedMotionIds,
+                            isCopying = copyingSignId == current.id,
+                            onToggleModeOrPause = {
+                                if (customMedia?.isVideo == true) {
+                                    pausedMotionIds = if (current.id in pausedMotionIds) pausedMotionIds - current.id else pausedMotionIds + current.id
                                 } else {
-                                    pausedMotionIds + current.id
+                                    videoModeIds = if (showVideo) videoModeIds - current.id else videoModeIds + current.id
                                 }
-                            } else {
-                                videoModeIds = if (showVideo) videoModeIds - current.id else videoModeIds + current.id
-                            }
-                        },
-                        onPickFromDevice = { onPickSignMedia(current.id) },
-                        onResetCustomMedia = { onResetSignMedia(current.id) }
-                    )
+                            },
+                            onPickFromDevice = { onPickSignMedia(current.id) },
+                            onResetCustomMedia = { onResetSignMedia(current.id) }
+                        )
+                    }
                 }
             },
             onBack = { selectedMajor = null },
@@ -308,7 +310,7 @@ fun SignsOfHourScreen(
 
     if (selectedMinor != null) {
         val current = selectedMinor!!
-        val activeList = filteredMinor.ifEmpty { minorList }
+        val activeList = filteredMinor.ifEmpty { minorSigns }
         val idx = activeList.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val queue = remember(activeList) { activeList.toMinorSignReaderItems() }
         val isPlayingThis = playbackState.isPlaying && playbackState.currentItem?.id == "minor_sign_${current.id}"
@@ -350,157 +352,159 @@ fun SignsOfHourScreen(
         return
     }
 
-    CosmicSignsBackdrop(
+    ObsidianChronicleBackdrop(
         modifier = modifier
             .fillMaxSize()
             .testTag("signs_of_hour_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar + Navigation Pills + Search + Font Zoom (compact chips-only bar when embedded in Islamic Info)
-            Surface(
-                color = Color(0xFF0A0D22).copy(alpha = 0.90f),
-                border = BorderStroke(0.8.dp, CelestialIndigoBright.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
+            // Minimalist Editorial Header + Stats Ribbon + Segmented Tabs
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianCanvas.copy(alpha = 0.94f))
+                    .let { if (embeddedInIslamicInfo) it else it.statusBarsPadding() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .let { if (embeddedInIslamicInfo) it else it.statusBarsPadding() }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    if (!embeddedInIslamicInfo) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                if (!embeddedInIslamicInfo) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onOpenDrawer,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(ObsidianElevated)
+                                .border(0.8.dp, HairlineGold, RoundedCornerShape(14.dp))
+                                .testTag("signs_open_drawer_button")
                         ) {
-                            IconButton(
-                                onClick = onOpenDrawer,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(GoldAccent.copy(alpha = 0.14f))
-                                    .testTag("signs_open_drawer_button")
-                            ) {
-                                Icon(Icons.Filled.Menu, contentDescription = "القائمة الجانبية", tint = GoldAccent)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(CelestialIndigoBright.copy(alpha = 0.14f))
-                                    .testTag("signs_back_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "الرجوع",
-                                    tint = Color.White
-                                )
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 10.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                Text(
-                                    text = "أشراط الساعة الكبرى والصغرى",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = WarmAmberHighlight
-                                )
-                                Text(
-                                    text = "علامات الساعة وأحاديثها الصحيحة",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    textAlign = TextAlign.End
-                                )
-                            }
+                            Icon(Icons.Filled.Menu, contentDescription = "القائمة الجانبية", tint = PaleGold)
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(ObsidianElevated)
+                                .testTag("signs_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "الرجوع",
+                                tint = WarmIvory
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 10.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = "موسوعة أشراط الساعة",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PaleGold
+                            )
+                            Text(
+                                text = "علامات الساعة",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Black,
+                                color = WarmIvory,
+                                textAlign = TextAlign.End
+                            )
+                        }
                     }
 
+                    // 3-stat minimalist chronicle ribbon
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SignsFilterChip(
-                            title = "العرض الشامل",
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            modifier = Modifier.testTag("signs_tab_all")
+                        EditorialStatPill(
+                            label = "الكبرى",
+                            value = DigitFormatter.format("${majorSigns.size}", digitType),
+                            accent = BurnishedGold,
+                            modifier = Modifier.weight(1f)
                         )
-                        SignsFilterChip(
-                            title = "يوم الوعيد",
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            modifier = Modifier.testTag("signs_tab_waeed")
+                        EditorialStatPill(
+                            label = "الصغرى",
+                            value = DigitFormatter.format("${minorSigns.size}", digitType),
+                            accent = MutedJade,
+                            modifier = Modifier.weight(1f)
                         )
-                        SignsFilterChip(
-                            title = DigitFormatter.format("العلامات الكبرى (${majorList.size})", digitType),
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            modifier = Modifier.testTag("signs_tab_major")
-                        )
-                        SignsFilterChip(
-                            title = DigitFormatter.format("العلامات الصغرى (${minorList.size})", digitType),
-                            selected = selectedTab == 3,
-                            onClick = { selectedTab = 3 },
-                            modifier = Modifier.testTag("signs_tab_minor")
-                        )
-                    }
-
-                    if (!embeddedInIslamicInfo) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = internalSearchQuery,
-                            onValueChange = { internalSearchQuery = it },
-                            placeholder = {
-                                Text("ابحث في علامات الساعة والأحاديث النبوية...", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
-                            },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = GoldAccent) },
-                            trailingIcon = {
-                                if (internalSearchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { internalSearchQuery = "" }) {
-                                        Icon(Icons.Filled.Clear, contentDescription = "مسح البحث", tint = Color.White)
-                                    }
-                                }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = GoldAccent.copy(alpha = 0.7f),
-                                unfocusedBorderColor = CelestialIndigoBright.copy(alpha = 0.25f)
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("signs_search_field")
+                        EditorialStatPill(
+                            label = "يوم الوعيد",
+                            value = "تذكرة",
+                            accent = PaleGold,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
+
+                // Sleek Segmented Tab Strip
+                SignsSegmentedTabStrip(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it }
+                )
+
+                if (!embeddedInIslamicInfo) {
+                    OutlinedTextField(
+                        value = internalSearchQuery,
+                        onValueChange = { internalSearchQuery = it },
+                        placeholder = {
+                            Text(
+                                text = "ابحث في العلامات أو الأحاديث...",
+                                fontSize = 12.5.sp,
+                                color = SandMuted.copy(alpha = 0.72f)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null, tint = BurnishedGold)
+                        },
+                        trailingIcon = {
+                            if (internalSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { internalSearchQuery = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "مسح البحث", tint = WarmIvory)
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ObsidianElevated,
+                            unfocusedContainerColor = ObsidianSurface,
+                            focusedTextColor = WarmIvory,
+                            unfocusedTextColor = WarmIvory,
+                            focusedBorderColor = BurnishedGold.copy(alpha = 0.75f),
+                            unfocusedBorderColor = HairlineGold
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("signs_search_field")
+                    )
+                }
             }
+
+            HorizontalDivider(color = HairlineGold, thickness = 0.8.dp)
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 44.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 18.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. يوم الوعيد Hero Section (matches Screenshot IMG_20261213_155632)
+                // 1. Asymmetric Editorial Hero — يوم الوعيد
                 if ((selectedTab == 0 || selectedTab == 1) && searchQuery.isBlank()) {
                     item(key = "yawm_al_waeed_section") {
-                        YawmAlWaeedCard(
-                            info = waeed,
+                        YawmAlWaeedEditorialCard(
+                            info = yawmAlWaeed,
                             fontFamily = readerFontFamily,
                             fontSizeDelta = fontSizeDelta,
                             onClick = { showWaeedReader = true }
@@ -508,39 +512,21 @@ fun SignsOfHourScreen(
                     }
                 }
 
-                // 2. العلامات الصغرى Section (matches Screenshot IMG_20261213_155715)
-                if (selectedTab == 0 || selectedTab == 3) {
-                    if (filteredMinor.isNotEmpty()) {
-                        item(key = "minor_signs_header") {
-                            SignsSectionTitleHeader(
-                                title = "العلامات الصغرى",
-                                subtitle = "اضغط على أي علامة لقراءة الحديث النبوي الصحيح والشرح الكامل"
-                            )
-                        }
-                        itemsIndexed(filteredMinor, key = { _, m -> m.id }) { _, sign ->
-                            MinorSignScreenshotCard(
-                                sign = sign,
-                                fontFamily = readerFontFamily,
-                                fontSizeDelta = fontSizeDelta,
-                                onClick = { selectedMinor = sign }
-                            )
-                        }
-                    }
-                }
-
-                // 3. العلامات الكبرى العظام Section (matches 9 Major Sign Screenshots + custom device photo/video)
+                // 2. Cinematic Widescreen Magazine Cards — العلامات الكبرى
                 if (selectedTab == 0 || selectedTab == 2) {
                     if (filteredMajor.isNotEmpty()) {
                         item(key = "major_signs_header") {
-                            SignsSectionTitleHeader(
+                            EditorialSectionHeader(
+                                indexLabel = "٠١",
                                 title = "العلامات الكبرى العظام",
-                                subtitle = "صور توضيحية وفيديوهات مع إمكانية اختيار صورة أو فيديو من جهازك"
+                                subtitle = "بطاقات سينمائية مع إمكانية إضافة صورة أو فيديو من الهاتف",
+                                accent = BurnishedGold
                             )
                         }
                         itemsIndexed(filteredMajor, key = { _, m -> m.id }) { _, sign ->
                             val customMedia = customSignsMedia[sign.id]
                             val showBundledVideo = sign.id in videoModeIds
-                            MajorSignMotionCard(
+                            MajorSignMagazineCard(
                                 sign = sign,
                                 customMedia = customMedia,
                                 showBundledVideo = showBundledVideo,
@@ -572,6 +558,31 @@ fun SignsOfHourScreen(
                     }
                 }
 
+                // 3. Vertical Golden Chronicle Timeline — العلامات الصغرى
+                if (selectedTab == 0 || selectedTab == 3) {
+                    if (filteredMinor.isNotEmpty()) {
+                        item(key = "minor_signs_header") {
+                            EditorialSectionHeader(
+                                indexLabel = "٠٢",
+                                title = "سجل العلامات الصغرى",
+                                subtitle = "خط زمني مرتّب مع الأحاديث الصحيحة والشرح الكامل",
+                                accent = MutedJade
+                            )
+                        }
+                        itemsIndexed(filteredMinor, key = { _, m -> m.id }) { index, sign ->
+                            MinorSignTimelineNode(
+                                sign = sign,
+                                isFirst = index == 0,
+                                isLast = index == filteredMinor.lastIndex,
+                                digitType = digitType,
+                                fontFamily = readerFontFamily,
+                                fontSizeDelta = fontSizeDelta,
+                                onClick = { selectedMinor = sign }
+                            )
+                        }
+                    }
+                }
+
                 val nothingToShow = when (selectedTab) {
                     0 -> searchQuery.isNotBlank() && filteredMinor.isEmpty() && filteredMajor.isEmpty()
                     2 -> filteredMajor.isEmpty()
@@ -589,7 +600,7 @@ fun SignsOfHourScreen(
                             Text(
                                 text = "لا توجد نتائج مطابقة للبحث في علامات الساعة",
                                 fontSize = 14.sp,
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = SandMuted,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -601,38 +612,197 @@ fun SignsOfHourScreen(
 }
 
 @Composable
-private fun SignsFilterChip(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun ObsidianChronicleBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    ObsidianCanvas,
+                    Color(0xFF0E1011),
+                    Color(0xFF14110C),
+                    ObsidianCanvas
+                )
+            )
+        )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Subtle architectural gold radial wash top-right
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(BurnishedGold.copy(alpha = 0.08f), Color.Transparent),
+                    center = Offset(size.width * 0.9f, size.height * 0.08f),
+                    radius = size.width * 0.72f
+                ),
+                radius = size.width * 0.72f,
+                center = Offset(size.width * 0.9f, size.height * 0.08f)
+            )
+            // Quiet jade wash bottom-left
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(MutedJade.copy(alpha = 0.06f), Color.Transparent),
+                    center = Offset(size.width * 0.1f, size.height * 0.75f),
+                    radius = size.width * 0.6f
+                ),
+                radius = size.width * 0.6f,
+                center = Offset(size.width * 0.1f, size.height * 0.75f)
+            )
+            // Geometric hairline diamond watermark
+            val cx = size.width * 0.12f
+            val cy = size.height * 0.18f
+            val r = size.width * 0.16f
+            val diamond = Path().apply {
+                moveTo(cx, cy - r)
+                lineTo(cx + r, cy)
+                lineTo(cx, cy + r)
+                lineTo(cx - r, cy)
+                close()
+            }
+            drawPath(diamond, color = BurnishedGold.copy(alpha = 0.06f), style = Stroke(width = 1.4f))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun EditorialStatPill(
+    label: String,
+    value: String,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) CelestialIndigoGlow else Color(0xFF141938).copy(alpha = 0.75f),
-        border = BorderStroke(
-            width = if (selected) 1.3.dp else 0.9.dp,
-            color = if (selected) GoldAccent else CelestialIndigoBright.copy(alpha = 0.28f)
-        ),
-        modifier = modifier.heightIn(min = 48.dp)
+        shape = RoundedCornerShape(14.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.28f)),
+        modifier = modifier
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = title,
-                color = if (selected) Color.White else Color(0xFFE0E7FF).copy(alpha = 0.85f),
-                fontSize = 12.5.sp,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                text = value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Black,
+                color = accent
+            )
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = SandMuted
             )
         }
     }
 }
 
 @Composable
-private fun YawmAlWaeedCard(
+private fun SignsSegmentedTabStrip(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    val tabs = listOf(
+        Triple(0, "الكل", "signs_tab_all"),
+        Triple(1, "الوعيد", "signs_tab_waeed"),
+        Triple(2, "الكبرى", "signs_tab_major"),
+        Triple(3, "الصغرى", "signs_tab_minor")
+    )
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(0.8.dp, HairlineGold),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                tabs.forEach { (tabIdx, title, tag) ->
+                    val isSelected = selectedTab == tabIdx
+                    Surface(
+                        onClick = { onSelectTab(tabIdx) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) BurnishedGold else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag(tag)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(
+                                text = title,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
+                                color = if (isSelected) ObsidianCanvas else SandMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialSectionHeader(
+    indexLabel: String,
+    title: String,
+    subtitle: String,
+    accent: Color
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = indexLabel,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    color = accent
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = WarmIvory,
+                    textAlign = TextAlign.Start
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 11.5.sp,
+                    color = SandMuted,
+                    textAlign = TextAlign.Start
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YawmAlWaeedEditorialCard(
     info: YawmAlWaeedInfo,
     fontFamily: FontFamily,
     fontSizeDelta: Int,
@@ -640,305 +810,123 @@ private fun YawmAlWaeedCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(28.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.75f)),
+        shape = RoundedCornerShape(22.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.50f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("yawm_al_waeed_card")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF1A1E46),
-                            Color(0xFF13112E),
-                            Color(0xFF0A0D20)
-                        )
-                    )
-                )
-                .padding(horizontal = 18.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                GoldEightPointStar(modifier = Modifier.size(22.dp))
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = WarmAmberHighlight.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, WarmAmberHighlight.copy(alpha = 0.55f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = "تذكرة يوم الوعيد",
-                            tint = WarmAmberHighlight,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "آيات وأحاديث الساعة",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = WarmAmberHighlight
-                        )
-                    }
-                }
-                GoldEightPointStar(modifier = Modifier.size(22.dp))
-            }
-
-            Text(
-                text = info.titleAr,
-                fontFamily = fontFamily,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = WarmAmberHighlight,
-                textAlign = TextAlign.Center
-            )
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF0A0E22).copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, CelestialIndigoBright.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = info.primaryAyahAr,
-                        fontFamily = fontFamily,
-                        fontSize = (20 + (fontSizeDelta / 2)).coerceIn(17, 28).sp,
-                        lineHeight = (33 + fontSizeDelta).coerceIn(26, 44).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = info.surahRefAr,
-                        fontFamily = fontFamily,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GoldAccent,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "اضغط لقراءة التفسير والأحاديث الصحيحة",
-                        fontSize = 11.sp,
-                        color = Color(0xFFC7D2FE).copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoldEightPointStar(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension * 0.44f
-        for (i in 0 until 8) {
-            val angle = i * (PI / 4.0)
-            val ex = c.x + cos(angle).toFloat() * r
-            val ey = c.y + sin(angle).toFloat() * r
-            drawLine(
-                color = GoldAccent,
-                start = c,
-                end = Offset(ex, ey),
-                strokeWidth = 3.2f,
-                cap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-@Composable
-private fun SignsSectionTitleHeader(
-    title: String,
-    subtitle: String
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .height(2.5.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, GoldAccent, CelestialIndigoBright, GoldAccent, Color.Transparent)
-                    )
-                )
-        )
-        Text(
-            text = subtitle,
-            fontSize = 11.5.sp,
-            color = Color(0xFFC7D2FE).copy(alpha = 0.78f),
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun MinorSignScreenshotCard(
-    sign: MinorSignEntry,
-    fontFamily: FontFamily,
-    fontSizeDelta: Int,
-    onClick: () -> Unit
-) {
-    val isHighlighted = sign.isHighlighted
-    val cardColor = if (isHighlighted) Color(0xFF21183D).copy(alpha = 0.94f) else AmethystSpaceCardBg.copy(alpha = 0.92f)
-    val borderColor = if (isHighlighted) GoldAccent.copy(alpha = 0.72f) else CelestialIndigoBright.copy(alpha = 0.28f)
-    val accentBadge = if (isHighlighted) WarmAmberHighlight else CelestialIndigoBright
-
-    val iconVector: ImageVector = when (sign.iconType) {
-        MinorSignIconType.SCROLL -> Icons.Filled.Description
-        MinorSignIconType.BUILDING -> Icons.Filled.Apartment
-        MinorSignIconType.WARNING_HERJ -> Icons.Filled.Warning
-        MinorSignIconType.VICES_MUSIC -> Icons.Filled.MusicOff
-        MinorSignIconType.GREENERY -> Icons.Filled.Eco
-        MinorSignIconType.CRESCENT -> Icons.Filled.NightsStay
-        MinorSignIconType.EARTHQUAKE -> Icons.Filled.Public
-        MinorSignIconType.MOSQUE -> Icons.Filled.Mosque
-        MinorSignIconType.TREASURE -> Icons.Filled.Diamond
-        MinorSignIconType.TRUST -> Icons.Filled.VerifiedUser
-        MinorSignIconType.CLOCK -> Icons.Filled.Schedule
-        MinorSignIconType.SUN -> Icons.Filled.WbSunny
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = cardColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("minor_sign_card_${sign.id}")
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .defaultMinSize(minHeight = 76.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF1E1910), ObsidianSurface, Color(0xFF101417))
+                        )
+                    )
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "عرض الحديث والشرح",
-                    tint = accentBadge,
+                // Vertical antique gold bookmark ribbon on right edge (RTL start)
+                Box(
                     modifier = Modifier
-                        .padding(start = 14.dp)
-                        .size(18.dp)
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(PaleGold, BurnishedGold, Color(0xFF7A5F1A))))
                 )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(horizontal = 18.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = info.titleAr,
+                            fontFamily = fontFamily,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = PaleGold
+                        )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = accentBadge.copy(alpha = 0.16f),
-                            border = BorderStroke(0.6.dp, accentBadge.copy(alpha = 0.45f))
+                            shape = RoundedCornerShape(999.dp),
+                            color = BurnishedGold.copy(alpha = 0.14f),
+                            border = BorderStroke(0.8.dp, BurnishedGold.copy(alpha = 0.4f))
                         ) {
                             Text(
-                                text = sign.statusBadgeAr,
-                                fontSize = 10.sp,
+                                text = "آية قرآنية جامعة",
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = accentBadge,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                color = PaleGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        Text(
-                            text = sign.titleAr,
-                            fontFamily = fontFamily,
-                            fontSize = (16 + (fontSizeDelta / 3)).coerceIn(14, 22).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            textAlign = TextAlign.End
-                        )
                     }
+
+                    HorizontalDivider(color = HairlineGold, thickness = 0.8.dp)
+
                     Text(
-                        text = sign.hadithSourceAr,
-                        fontSize = 11.sp,
-                        color = Color(0xFFC7D2FE).copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End
+                        text = info.primaryAyahAr,
+                        fontFamily = fontFamily,
+                        fontSize = (20 + (fontSizeDelta / 2)).coerceIn(17, 28).sp,
+                        lineHeight = (34 + fontSizeDelta).coerceIn(27, 46).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = WarmIvory,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                }
 
-                Box(
-                    modifier = Modifier
-                        .padding(end = 14.dp)
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accentBadge.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = iconVector,
-                        contentDescription = sign.titleAr,
-                        tint = accentBadge,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = info.surahRefAr,
+                            fontFamily = fontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BurnishedGold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "اقرأ التفسير والأحاديث",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WarmIvory.copy(alpha = 0.88f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "فتح القراءة",
+                                tint = PaleGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .fillMaxHeight()
-                        .background(Brush.verticalGradient(listOf(accentBadge, CelestialIndigoGlow)))
-                )
             }
         }
     }
 }
 
 @Composable
-private fun MajorSignMediaStage(
+private fun MajorSignVisualCanvas(
     sign: MajorSignEntry,
     customMedia: CustomSignMedia?,
     showBundledVideo: Boolean,
     isPaused: Boolean,
-    isCopying: Boolean,
     digitType: String,
-    showOrderBadge: Boolean,
-    onToggleModeOrPause: () -> Unit,
-    onPickFromDevice: () -> Unit,
-    onResetCustomMedia: () -> Unit
+    showOverlayText: Boolean,
+    stageHeight: androidx.compose.ui.unit.Dp
 ) {
     val validCustomFile = remember(customMedia) {
         customMedia?.let { File(it.path).takeIf { f -> f.exists() && f.length() > 0L } }
@@ -949,196 +937,111 @@ private fun MajorSignMediaStage(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(220.dp)
+            .height(stageHeight)
     ) {
         when {
-            isCustomVideo -> {
-                SignsOfHourVideoScene(
-                    visualType = sign.visualType,
-                    isPaused = isPaused,
-                    customVideoPath = validCustomFile!!.absolutePath,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            isCustomImage -> {
-                AsyncImage(
-                    model = validCustomFile,
-                    contentDescription = sign.titleAr,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            showBundledVideo -> {
-                SignsOfHourVideoScene(
-                    visualType = sign.visualType,
-                    isPaused = isPaused,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            else -> {
-                Image(
-                    painter = painterResource(id = majorSignDrawableRes(sign.visualType)),
-                    contentDescription = sign.titleAr,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            isCustomVideo -> SignsOfHourVideoScene(
+                visualType = sign.visualType,
+                isPaused = isPaused,
+                customVideoPath = validCustomFile!!.absolutePath,
+                modifier = Modifier.fillMaxSize()
+            )
+            isCustomImage -> AsyncImage(
+                model = validCustomFile,
+                contentDescription = sign.titleAr,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            showBundledVideo -> SignsOfHourVideoScene(
+                visualType = sign.visualType,
+                isPaused = isPaused,
+                modifier = Modifier.fillMaxSize()
+            )
+            else -> Image(
+                painter = painterResource(id = majorSignDrawableRes(sign.visualType)),
+                contentDescription = sign.titleAr,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
-        // Soft gradient transition into footer
+        // Cinematic dark gradient vignette
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(68.dp)
-                .align(Alignment.BottomCenter)
+                .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, DeepIndigoCardBg.copy(alpha = 0.90f))
+                        0f to Color.Black.copy(alpha = 0.25f),
+                        0.45f to Color.Transparent,
+                        1f to ObsidianSurface.copy(alpha = 0.96f)
                     )
                 )
         )
 
-        // Top-right badge pill + order badge
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = DeepIndigoCardBg.copy(alpha = 0.85f),
-                border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f))
-            ) {
-                Text(
-                    text = sign.badgeAr,
-                    color = WarmAmberHighlight,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
-            if (showOrderBadge) {
-                Surface(
-                    shape = CircleShape,
-                    color = CelestialIndigoGlow,
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = DigitFormatter.format("${sign.orderNumber}", digitType),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
-        }
-
-        // Bottom-left: video/photo mode toggle or custom video play/pause
-        if (!isCustomImage) {
-            Surface(
-                onClick = onToggleModeOrPause,
-                shape = RoundedCornerShape(14.dp),
-                color = DeepIndigoCardBg.copy(alpha = 0.86f),
-                border = BorderStroke(0.7.dp, CelestialIndigoBright.copy(alpha = 0.5f)),
+        // Top metadata row (order pill + category badge)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp)
-                    .testTag("major_sign_mode_toggle_${sign.id}")
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ObsidianCanvas.copy(alpha = 0.78f),
+                    border = BorderStroke(0.9.dp, BurnishedGold.copy(alpha = 0.65f))
                 ) {
-                    Icon(
-                        imageVector = when {
-                            isCustomVideo && isPaused -> Icons.Filled.PlayArrow
-                            isCustomVideo -> Icons.Filled.Pause
-                            showBundledVideo -> Icons.Filled.Image
-                            else -> Icons.Filled.PlayCircleFilled
-                        },
-                        contentDescription = "تبديل بين الصورة والفيديو",
-                        tint = GoldAccent,
-                        modifier = Modifier.size(15.dp)
-                    )
                     Text(
-                        text = when {
-                            isCustomVideo && isPaused -> "متوقف • تشغيل"
-                            isCustomVideo -> "فيديو من الجهاز"
-                            showBundledVideo -> "عرض الصورة"
-                            else -> "تشغيل الفيديو"
-                        },
-                        color = Color.White.copy(alpha = 0.94f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = DigitFormatter.format("#${sign.orderNumber.toString().padStart(2, '0')}", digitType),
+                        color = PaleGold,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ObsidianCanvas.copy(alpha = 0.76f),
+                    border = BorderStroke(0.8.dp, WarmIvory.copy(alpha = 0.22f))
+                ) {
+                    Text(
+                        text = sign.badgeAr,
+                        color = WarmIvory,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                     )
                 }
             }
         }
 
-        // Bottom-right: Pick photo or video from phone file manager (+ reset if customized)
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (validCustomFile != null) {
-                Surface(
-                    onClick = onResetCustomMedia,
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF3F1D1D).copy(alpha = 0.88f),
-                    border = BorderStroke(0.7.dp, Color(0xFFFCA5A5).copy(alpha = 0.55f)),
-                    modifier = Modifier.testTag("major_sign_reset_media_${sign.id}")
+        // Overlaid editorial title & summary directly on the lower cinema stage
+        if (showOverlayText) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Filled.Restore, contentDescription = "استعادة الأصلية", tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
-                        Text("استعادة", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            Surface(
-                onClick = onPickFromDevice,
-                shape = RoundedCornerShape(14.dp),
-                color = DeepIndigoCardBg.copy(alpha = 0.86f),
-                border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.6f)),
-                modifier = Modifier.testTag("major_sign_pick_media_${sign.id}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (isCopying) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(13.dp),
-                            strokeWidth = 2.dp,
-                            color = GoldAccent
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.PermMedia,
-                            contentDescription = "اختيار صورة أو فيديو من مدير الملفات",
-                            tint = GoldAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
                     Text(
-                        text = if (validCustomFile != null) "تغيير الملف" else "صورة / فيديو من الجهاز",
-                        color = Color.White.copy(alpha = 0.95f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
+                        text = sign.titleAr,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (sign.isCrimsonTitle) PaleGold else WarmIvory,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = sign.summaryAr,
+                        fontSize = 12.5.sp,
+                        lineHeight = 19.sp,
+                        color = WarmIvory.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1147,7 +1050,137 @@ private fun MajorSignMediaStage(
 }
 
 @Composable
-private fun MajorSignMotionCard(
+private fun MajorSignMediaControlsBar(
+    sign: MajorSignEntry,
+    customMedia: CustomSignMedia?,
+    showBundledVideo: Boolean,
+    isPaused: Boolean,
+    isCopying: Boolean,
+    onToggleModeOrPause: () -> Unit,
+    onPickFromDevice: () -> Unit,
+    onResetCustomMedia: () -> Unit
+) {
+    val validCustomFile = remember(customMedia) {
+        customMedia?.let { File(it.path).takeIf { f -> f.exists() && f.length() > 0L } }
+    }
+    val isCustomVideo = customMedia?.isVideo == true && validCustomFile != null
+    val isCustomImage = customMedia != null && !customMedia.isVideo && validCustomFile != null
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianElevated)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onPickFromDevice,
+                    shape = RoundedCornerShape(10.dp),
+                    color = BurnishedGold.copy(alpha = 0.14f),
+                    border = BorderStroke(0.8.dp, BurnishedGold.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("major_sign_pick_media_${sign.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (isCopying) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = PaleGold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.PermMedia,
+                                contentDescription = "اختيار صورة أو فيديو من الهاتف",
+                                tint = PaleGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = if (validCustomFile != null) "تغيير الملف" else "من الهاتف",
+                            color = WarmIvory,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (validCustomFile != null) {
+                    IconButton(
+                        onClick = onResetCustomMedia,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF3A1D1D).copy(alpha = 0.8f))
+                            .testTag("major_sign_reset_media_${sign.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Restore,
+                            contentDescription = "استعادة الأصلية",
+                            tint = Color(0xFFFCA5A5),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!isCustomImage) {
+                Surface(
+                    onClick = onToggleModeOrPause,
+                    shape = RoundedCornerShape(10.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(0.8.dp, HairlineGold),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("major_sign_mode_toggle_${sign.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isCustomVideo && isPaused -> Icons.Filled.PlayArrow
+                                isCustomVideo -> Icons.Filled.Pause
+                                showBundledVideo -> Icons.Filled.Image
+                                else -> Icons.Filled.PlayCircleFilled
+                            },
+                            contentDescription = "تبديل العرض",
+                            tint = PaleGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = when {
+                                isCustomVideo && isPaused -> "تشغيل"
+                                isCustomVideo -> "إيقاف"
+                                showBundledVideo -> "صورة"
+                                else -> "فيديو"
+                            },
+                            color = WarmIvory,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MajorSignMagazineCard(
     sign: MajorSignEntry,
     customMedia: CustomSignMedia?,
     showBundledVideo: Boolean,
@@ -1163,68 +1196,220 @@ private fun MajorSignMotionCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = DeepIndigoCardBg,
-        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(22.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(0.9.dp, BurnishedGold.copy(alpha = 0.36f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("major_sign_card_${sign.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            MajorSignMediaStage(
+            MajorSignVisualCanvas(
+                sign = sign,
+                customMedia = customMedia,
+                showBundledVideo = showBundledVideo,
+                isPaused = isPaused,
+                digitType = digitType,
+                showOverlayText = true,
+                stageHeight = 250.dp
+            )
+            HorizontalDivider(color = HairlineGold, thickness = 0.8.dp)
+            MajorSignMediaControlsBar(
                 sign = sign,
                 customMedia = customMedia,
                 showBundledVideo = showBundledVideo,
                 isPaused = isPaused,
                 isCopying = isCopying,
-                digitType = digitType,
-                showOrderBadge = true,
                 onToggleModeOrPause = onToggleModeOrPause,
                 onPickFromDevice = onPickFromDevice,
                 onResetCustomMedia = onResetCustomMedia
             )
-
-            HorizontalDivider(color = GoldAccent.copy(alpha = 0.65f), thickness = 1.5.dp)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(DeepIndigoCardBg, Color(0xFF0A0C1D))
-                        )
-                    )
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = sign.titleAr,
-                    fontFamily = fontFamily,
-                    fontSize = (23 + (fontSizeDelta / 2)).coerceIn(19, 31).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (sign.isCrimsonTitle) WarmAmberHighlight else Color.White,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = sign.summaryAr,
-                    fontFamily = fontFamily,
-                    fontSize = (15.5f + (fontSizeDelta / 3f)).coerceIn(13f, 22f).sp,
-                    lineHeight = (24 + fontSizeDelta).coerceIn(20, 36).sp,
-                    color = Color(0xFFE0E7FF).copy(alpha = 0.92f),
-                    textAlign = TextAlign.Center
-                )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = CelestialIndigoGlow.copy(alpha = 0.25f),
-                    border = BorderStroke(0.7.dp, GoldAccent.copy(alpha = 0.45f))
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSurface)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "اضغط لقراءة الحديث النبوي الصحيح والتفصيل",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GoldAccent,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        text = sign.hadithSourceAr,
+                        fontFamily = fontFamily,
+                        fontSize = (11.5f + (fontSizeDelta / 4f)).coerceIn(10.5f, 15f).sp,
+                        color = SandMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "التفاصيل",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PaleGold
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "عرض التفاصيل",
+                            tint = PaleGold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinorSignTimelineNode(
+    sign: MinorSignEntry,
+    isFirst: Boolean,
+    isLast: Boolean,
+    digitType: String,
+    fontFamily: FontFamily,
+    fontSizeDelta: Int,
+    onClick: () -> Unit
+) {
+    val nodeAccent = if (sign.isHighlighted) BurnishedGold else MutedJade
+    val iconVector: ImageVector = when (sign.iconType) {
+        MinorSignIconType.SCROLL -> Icons.Filled.Description
+        MinorSignIconType.BUILDING -> Icons.Filled.Apartment
+        MinorSignIconType.WARNING_HERJ -> Icons.Filled.Warning
+        MinorSignIconType.VICES_MUSIC -> Icons.Filled.MusicOff
+        MinorSignIconType.GREENERY -> Icons.Filled.Eco
+        MinorSignIconType.CRESCENT -> Icons.Filled.NightsStay
+        MinorSignIconType.EARTHQUAKE -> Icons.Filled.Public
+        MinorSignIconType.MOSQUE -> Icons.Filled.Mosque
+        MinorSignIconType.TREASURE -> Icons.Filled.Diamond
+        MinorSignIconType.TRUST -> Icons.Filled.VerifiedUser
+        MinorSignIconType.CLOCK -> Icons.Filled.Schedule
+        MinorSignIconType.SUN -> Icons.Filled.WbSunny
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Vertical Golden Chronicle Timeline Axis
+            Column(
+                modifier = Modifier
+                    .width(34.dp)
+                    .fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(1.5.dp)
+                        .weight(1f)
+                        .background(if (isFirst) Color.Transparent else BurnishedGold.copy(alpha = 0.35f))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianElevated)
+                        .border(1.4.dp, nodeAccent, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = DigitFormatter.format(sign.orderNumber.toString().padStart(2, '0'), digitType),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = nodeAccent
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.5.dp)
+                        .weight(1f)
+                        .background(if (isLast) Color.Transparent else BurnishedGold.copy(alpha = 0.35f))
+                )
+            }
+
+            // Matte Obsidian Chronicle Card
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(16.dp),
+                color = if (sign.isHighlighted) Color(0xFF191610) else ObsidianSurface,
+                border = BorderStroke(0.9.dp, nodeAccent.copy(alpha = if (sign.isHighlighted) 0.50f else 0.25f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 2.dp)
+                    .testTag("minor_sign_card_${sign.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(nodeAccent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = iconVector,
+                            contentDescription = sign.titleAr,
+                            tint = nodeAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = sign.titleAr,
+                            fontFamily = fontFamily,
+                            fontSize = (15.5f + (fontSizeDelta / 3f)).coerceIn(13.5f, 21f).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = WarmIvory
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = nodeAccent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = sign.statusBadgeAr,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = nodeAccent,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = sign.hadithSourceAr,
+                                fontSize = 10.5.sp,
+                                color = SandMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "عرض الحديث والشرح",
+                        tint = nodeAccent.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

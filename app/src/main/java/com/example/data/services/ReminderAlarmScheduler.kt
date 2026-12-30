@@ -13,6 +13,7 @@ import com.example.data.local.DailyInspirationDataset
 import com.example.data.local.DailyInspirationType
 import com.example.data.local.PrayerIqamaConfig
 import com.example.data.local.PrayerPreAdhanDuaConfig
+import com.example.data.local.SpecialOccasionAlarm
 import com.example.data.local.SurahReminder
 import com.example.data.models.CityLocation
 import com.example.data.models.DayPrayerTimes
@@ -123,17 +124,25 @@ object ReminderAlarmScheduler {
         sleepAthkarSoundEnabled: Boolean = false,
         sleepAthkarSoundId: String = "raw_adhan_fajr_khashi",
         surahReminders: List<SurahReminder> = emptyList(),
+        specialOccasions: List<SpecialOccasionAlarm> = emptyList(),
         perPrayerAdhanSounds: Map<PrayerType, String> = emptyMap(),
         defaultAdhanSoundId: String = "raw_adhan_complete",
         salawatEnabled: Boolean = false,
         salawatIntervalMinutes: Int = 60,
-        salawatSoundId: String = "raw_salawat_muhammad"
+        salawatSoundId: String = "raw_salawat_muhammad",
+        fridayFirstAdhanEnabled: Boolean = true,
+        fridayFirstAdhanMinutesBefore: Int = 20,
+        fridayFirstAdhanSoundId: String = "raw_adhan_nasser_qatami",
+        fridaySecondAdhanEnabled: Boolean = true,
+        fridaySecondAdhanMinutes: Int = 0,
+        fridaySecondAdhanSoundId: String = "raw_adhan_complete"
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val nowMillis = System.currentTimeMillis()
-        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val timeFmt = if (timeFormat == "24h") SimpleDateFormat("HH:mm", Locale.getDefault())
-        else SimpleDateFormat("hh:mm a", Locale("ar"))
+        val cityZone = java.util.TimeZone.getTimeZone(PrayerTimeCalculator.formatGmtZoneId(city.timezoneOffsetHours))
+        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = cityZone }
+        val timeFmt = (if (timeFormat == "24h") SimpleDateFormat("HH:mm", Locale.US)
+        else SimpleDateFormat("hh:mm a", Locale("ar"))).apply { timeZone = cityZone }
 
         val specs = mutableListOf<ScheduledReminderSpec>()
 
@@ -154,6 +163,7 @@ object ReminderAlarmScheduler {
                 val effectivePreEnabled = preCfg?.enabled ?: preAdhanEnabled
                 val effectivePreMins = (preCfg?.minutesBefore ?: preAdhanMins).coerceIn(1, 60)
                 val effectivePreText = (preCfg?.duaTextAr ?: prePrayerDuaCustomText).trim()
+                    .ifBlank { com.example.data.local.DEFAULT_PRE_ADHAN_DUA_TEXT }
                 val effectivePreSound = AlertSoundsCatalog.normalizeSoundId(
                     preCfg?.soundId ?: defaultPreAdhanSoundId,
                     "raw_athkar_wakeup"
@@ -167,7 +177,6 @@ object ReminderAlarmScheduler {
                     val preMillis = basePreAdhanMillis - effectivePreMins * 60_000L
                     val preDateKey = dayFmt.format(Date(basePreAdhanMillis))
                     val prePrayerTimeFormatted = DigitFormatter.format(timeFmt.format(Date(basePreAdhanMillis)), digitType)
-                    val duaSuffix = effectivePreText.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                     val minsStr = DigitFormatter.format(effectivePreMins.toString(), digitType)
                     specs.add(
                         ScheduledReminderSpec(
@@ -176,8 +185,8 @@ object ReminderAlarmScheduler {
                             guardKey = "sched_adhan_rem_${pType.name}_${effectivePreMins}_$preDateKey",
                             channelKind = ReminderAlarmReceiver.KIND_PRE_ADHAN,
                             notificationId = PrayerNotificationManager.NOTIFICATION_ID_ADHAN_REMINDER,
-                            title = "🔔 تذكير قبل الأذان • ${pType.arName}",
-                            body = "اقترب موعد أذان ${pType.arName} بعد $minsStr دقائق ($prePrayerTimeFormatted) في ${city.nameAr}$duaSuffix",
+                            title = "🔔 تذكير دعاء قبل الأذان • ${pType.arName}",
+                            body = "اللهُ أَكْبَرُ • اقترب موعد أذان ${pType.arName} بعد $minsStr دقائق ($prePrayerTimeFormatted) في ${city.nameAr}\n$effectivePreText",
                             soundId = effectivePreSound,
                             soundUrl = soundUrlsById[effectivePreSound],
                             withStopAction = effectivePreSound != "vibrate_only"
@@ -187,7 +196,9 @@ object ReminderAlarmScheduler {
                     cancelAlarm(context, alarmManager, 5100 + idx)
                 }
 
-                if (atAdhanEnabled && pMillis > nowMillis) {
+                val pCalCheck = Calendar.getInstance(cityZone).apply { timeInMillis = pMillis }
+                val isFridayDhuhr = pType == PrayerType.DHUHR && pCalCheck.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+                if (atAdhanEnabled && pMillis > nowMillis && !(isFridayDhuhr && fridaySecondAdhanEnabled)) {
                     val rawPrayerSound = perPrayerAdhanSounds[pType]?.takeIf { it.isNotBlank() && it != "default" }
                         ?: defaultAdhanSoundId
                     val effectiveAdhanSound = AlertSoundsCatalog.normalizeSoundId(rawPrayerSound, "raw_adhan_complete")
@@ -259,30 +270,59 @@ object ReminderAlarmScheduler {
                     } else {
                         rawMillis + 86_400_000L
                     }
-                    val postMillis = basePostMillis + delayMins * 60_000L
                     val postDateKey = dayFmt.format(Date(basePostMillis))
                     val effectivePostSound = if (postPrayerAudioEnabled) {
                         AlertSoundsCatalog.normalizeSoundId(postPrayerAthkarSoundId, "raw_athkar_after_prayer_alafasy")
                     } else {
-                        ""
+                        AlertSoundsCatalog.SILENT_SOUND_ID
                     }
-                    specs.add(
-                        ScheduledReminderSpec(
-                            requestCode = 5400 + idx,
-                            triggerAtMillis = postMillis,
-                            guardKey = "sched_post_prayer_athkar_${pType.name}_${delayMins}_$postDateKey",
-                            channelKind = ReminderAlarmReceiver.KIND_POST_ADHAN,
-                            notificationId = 2200 + pType.ordinal,
-                            title = "📿 أذكار ما بعد صلاة ${pType.arName}",
-                            body = DigitFormatter.format(postPrayerCustomText, digitType),
-                            soundId = effectivePostSound,
-                            soundUrl = if (effectivePostSound.isNotBlank()) soundUrlsById[effectivePostSound] else null,
-                            withStopAction = effectivePostSound.isNotBlank() && effectivePostSound != "vibrate_only",
-                            athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER
+                    val gradualSteps = listOf(
+                        Triple(
+                            0,
+                            "📿 أذكار الأذان وما بعد صلاة ${pType.arName} (1/4)",
+                            postPrayerCustomText.ifBlank { "اللهُ أَكْبَرُ، اللهُ أَكْبَرُ • أَسْتَغْفِرُ اللهَ (ثلاثاً) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ" }
+                        ),
+                        Triple(
+                            2,
+                            "📿 أذكار الصلاة تدريجياً (2/4) • ${pType.arName}",
+                            "اقرأ آية الكرسي ثم المعوذات: {قُلْ هُوَ اللَّهُ أَحَدٌ}، {قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ}، {قُلْ أَعُوذُ بِرَبِّ النَّاسِ}"
+                        ),
+                        Triple(
+                            4,
+                            "📿 أذكار الصلاة تدريجياً (3/4) • ${pType.arName}",
+                            "سُبْحَانَ اللهِ (33) • الْحَمْدُ لِلَّهِ (33) • اللهُ أَكْبَرُ (33) • ثم تمام المائة: لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ"
+                        ),
+                        Triple(
+                            6,
+                            "📿 أذكار الصلاة تدريجياً (4/4) • ${pType.arName}",
+                            "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ • رَبِّ قِنِي عَذَابَكَ يَوْمَ تَبْعُثُ عِبَادَكَ"
                         )
                     )
+                    gradualSteps.forEachIndexed { stepIdx, (offsetMin, stepTitle, stepBody) ->
+                        val stepTrigger = basePostMillis + (delayMins + offsetMin) * 60_000L
+                        val stepSound = if (stepIdx == 0) effectivePostSound else AlertSoundsCatalog.SILENT_SOUND_ID
+                        val reqCode = 5400 + (stepIdx * 20) + idx
+                        val notifId = 2200 + (stepIdx * 10) + pType.ordinal
+                        specs.add(
+                            ScheduledReminderSpec(
+                                requestCode = reqCode,
+                                triggerAtMillis = stepTrigger,
+                                guardKey = "sched_post_prayer_athkar_${pType.name}_${delayMins}_${stepIdx}_$postDateKey",
+                                channelKind = ReminderAlarmReceiver.KIND_POST_ADHAN,
+                                notificationId = notifId,
+                                title = stepTitle,
+                                body = DigitFormatter.format(stepBody, digitType),
+                                soundId = stepSound,
+                                soundUrl = if (stepSound.isNotBlank() && stepSound != AlertSoundsCatalog.SILENT_SOUND_ID) soundUrlsById[stepSound] else null,
+                                withStopAction = stepSound.isNotBlank() && stepSound != "vibrate_only" && stepSound != AlertSoundsCatalog.SILENT_SOUND_ID,
+                                athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER
+                            )
+                        )
+                    }
                 } else {
-                    cancelAlarm(context, alarmManager, 5400 + idx)
+                    for (stepIdx in 0..3) {
+                        cancelAlarm(context, alarmManager, 5400 + (stepIdx * 20) + idx)
+                    }
                 }
             }
         }
@@ -368,7 +408,7 @@ object ReminderAlarmScheduler {
             }
         }
 
-        // Surah Reminders (e.g. Al-Kahf every Friday, Al-Mulk nightly, etc.)
+        // Surah Reminders (e.g. Al-Kahf every Friday, Al-Mulk nightly, etc.) — default silent
         val maxSurahSlots = 20
         surahReminders.take(maxSurahSlots).forEachIndexed { idx, surahRem ->
             val reqCode = 5700 + idx
@@ -376,13 +416,17 @@ object ReminderAlarmScheduler {
                 val trig = surahRem.nextTriggerMillis(nowMillis)
                 if (trig != null) {
                     val dKey = dayFmt.format(Date(trig))
-                    val effectiveSound = AlertSoundsCatalog.normalizeSoundId(surahRem.soundId, "raw_salawat_muhammad")
+                    val effectiveSound = AlertSoundsCatalog.normalizeSoundId(
+                        surahRem.soundId,
+                        AlertSoundsCatalog.SILENT_SOUND_ID
+                    )
                     val bodyText = buildString {
                         append("حان موعد ${surahRem.titleAr} (سورة ${surahRem.surahNameAr})")
                         if (surahRem.noteAr.isNotBlank()) {
                             append("\n").append(surahRem.noteAr)
                         }
                     }
+                    val hasAudio = effectiveSound != "vibrate_only" && effectiveSound != AlertSoundsCatalog.SILENT_SOUND_ID
                     specs.add(
                         ScheduledReminderSpec(
                             requestCode = reqCode,
@@ -393,8 +437,8 @@ object ReminderAlarmScheduler {
                             title = "📖 تنبيه السورة • سورة ${surahRem.surahNameAr}",
                             body = DigitFormatter.format(bodyText, digitType),
                             soundId = effectiveSound,
-                            soundUrl = soundUrlsById[effectiveSound],
-                            withStopAction = effectiveSound != "vibrate_only",
+                            soundUrl = if (hasAudio) soundUrlsById[effectiveSound] else null,
+                            withStopAction = hasAudio,
                             surahNumber = surahRem.surahNumber
                         )
                     )
@@ -405,6 +449,49 @@ object ReminderAlarmScheduler {
         }
         for (idx in surahReminders.size.coerceAtMost(maxSurahSlots) until maxSurahSlots) {
             cancelAlarm(context, alarmManager, 5700 + idx)
+        }
+
+        // Special Occasions Alarms (honors optional calendar dateMillis)
+        val maxOccasionSlots = 20
+        specialOccasions.take(maxOccasionSlots).forEachIndexed { idx, occ ->
+            val reqCode = 5900 + idx
+            if (occ.isEnabled) {
+                val trig = nextTriggerMillisForOccasion(occ, nowMillis)
+                if (trig != null) {
+                    val dKey = dayFmt.format(Date(trig))
+                    val effectiveSound = AlertSoundsCatalog.normalizeSoundId(
+                        occ.soundId,
+                        AlertSoundsCatalog.SILENT_SOUND_ID
+                    )
+                    val hasAudio = effectiveSound != "vibrate_only" && effectiveSound != AlertSoundsCatalog.SILENT_SOUND_ID
+                    val bodyText = buildString {
+                        if (occ.subtitleAr.isNotBlank()) append(occ.subtitleAr)
+                        if (occ.dateDescAr.isNotBlank()) {
+                            if (isNotEmpty()) append(" • ")
+                            append(occ.dateDescAr)
+                        }
+                    }.ifBlank { occ.titleAr }
+                    specs.add(
+                        ScheduledReminderSpec(
+                            requestCode = reqCode,
+                            triggerAtMillis = trig,
+                            guardKey = "sched_occ_${occ.id}_${occ.time}_$dKey",
+                            channelKind = ReminderAlarmReceiver.KIND_SPECIAL_OCCASION,
+                            notificationId = 2400 + idx,
+                            title = occ.titleAr,
+                            body = DigitFormatter.format(bodyText, digitType),
+                            soundId = effectiveSound,
+                            soundUrl = if (hasAudio) soundUrlsById[effectiveSound] else null,
+                            withStopAction = hasAudio
+                        )
+                    )
+                }
+            } else {
+                cancelAlarm(context, alarmManager, reqCode)
+            }
+        }
+        for (idx in specialOccasions.size.coerceAtMost(maxOccasionSlots) until maxOccasionSlots) {
+            cancelAlarm(context, alarmManager, 5900 + idx)
         }
 
         // Background Salawat reminder alarm (fires even when app is closed)
@@ -432,6 +519,113 @@ object ReminderAlarmScheduler {
             cancelAlarm(context, alarmManager, salawatReqCode)
         }
 
+        // Background Friday Reminders: First Adhan (5210), Salawat reminder (5211), Second Adhan (5212)
+        if (prayerTimes != null) {
+            val friDhuhrCal = Calendar.getInstance(cityZone).apply { timeInMillis = prayerTimes.dhuhr }
+            val friDhuhrHour = friDhuhrCal.get(Calendar.HOUR_OF_DAY)
+            val friDhuhrMin = friDhuhrCal.get(Calendar.MINUTE)
+            val nextFridayDhuhr: (Long) -> Long = { offsetMs ->
+                val cal = Calendar.getInstance(cityZone).apply {
+                    timeInMillis = nowMillis
+                    set(Calendar.HOUR_OF_DAY, friDhuhrHour)
+                    set(Calendar.MINUTE, friDhuhrMin)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val daysUntilFriday = (Calendar.FRIDAY - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                if (daysUntilFriday > 0) cal.add(Calendar.DAY_OF_YEAR, daysUntilFriday)
+                var candidate = cal.timeInMillis + offsetMs
+                if (candidate <= nowMillis + 5_000L) {
+                    cal.add(Calendar.DAY_OF_YEAR, 7)
+                    candidate = cal.timeInMillis + offsetMs
+                }
+                candidate
+            }
+
+            if (fridayFirstAdhanEnabled) {
+                val firstOffsetMs = -fridayFirstAdhanMinutesBefore.coerceIn(5, 120) * 60_000L
+                val firstMillis = nextFridayDhuhr(firstOffsetMs)
+                val firstDateKey = dayFmt.format(Date(firstMillis))
+                val firstTimeFormatted = DigitFormatter.format(timeFmt.format(Date(firstMillis)), digitType)
+                val firstSound = AlertSoundsCatalog.normalizeSoundId(fridayFirstAdhanSoundId, "raw_adhan_nasser_qatami")
+                val firstMuadhin = AlertSoundsCatalog.resolveSoundName(firstSound)
+                specs.add(
+                    ScheduledReminderSpec(
+                        requestCode = 5210,
+                        triggerAtMillis = firstMillis,
+                        guardKey = "sched_friday_first_$firstDateKey",
+                        channelKind = ReminderAlarmReceiver.KIND_AT_ADHAN,
+                        notificationId = PrayerNotificationManager.NOTIFICATION_ID_ADHAN_FULLSCREEN,
+                        title = "🕌 الأذان الأول ليوم الجمعة • تذكير بالصلاة على النبي ﷺ",
+                        body = "حان وقت الأذان الأول ليوم الجمعة ($firstTimeFormatted) في ${city.nameAr} • أكثروا من الصلاة على النبي ﷺ",
+                        prayerName = "الجمعة الأول",
+                        prayerTime = firstTimeFormatted,
+                        cityName = city.nameAr,
+                        prayerTypeName = AdhanTextCatalog.TYPE_FRIDAY_FIRST,
+                        muadhinName = firstMuadhin,
+                        isFullScreen = adhanFullScreenMode,
+                        soundId = firstSound,
+                        soundUrl = soundUrlsById[firstSound],
+                        withStopAction = firstSound != "vibrate_only"
+                    )
+                )
+
+                // Dedicated audible Salawat reminder 10 minutes before second Adhan (or 5 min after first Adhan)
+                val salawatOffsetMs = (firstOffsetMs + (fridayFirstAdhanMinutesBefore.coerceIn(5, 120) / 2).coerceAtLeast(3) * 60_000L)
+                val friSalawatMillis = nextFridayDhuhr(salawatOffsetMs)
+                val friSalawatKey = dayFmt.format(Date(friSalawatMillis))
+                val effectiveFriSalawatSound = AlertSoundsCatalog.normalizeSoundId(salawatSoundId, "raw_salawat_muhammad")
+                specs.add(
+                    ScheduledReminderSpec(
+                        requestCode = 5211,
+                        triggerAtMillis = friSalawatMillis,
+                        guardKey = "sched_friday_salawat_$friSalawatKey",
+                        channelKind = ReminderAlarmReceiver.KIND_SALAWAT,
+                        notificationId = PrayerNotificationManager.NOTIFICATION_ID_SALAWAT,
+                        title = "💚 تذكير يوم الجمعة • الصلاة على النبي ﷺ",
+                        body = AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
+                        soundId = effectiveFriSalawatSound,
+                        soundUrl = soundUrlsById[effectiveFriSalawatSound],
+                        withStopAction = effectiveFriSalawatSound != "vibrate_only"
+                    )
+                )
+            } else {
+                cancelAlarm(context, alarmManager, 5210)
+                cancelAlarm(context, alarmManager, 5211)
+            }
+
+            if (fridaySecondAdhanEnabled) {
+                val secondOffsetMs = fridaySecondAdhanMinutes.coerceIn(-30, 60) * 60_000L
+                val secondMillis = nextFridayDhuhr(secondOffsetMs)
+                val secondDateKey = dayFmt.format(Date(secondMillis))
+                val secondTimeFormatted = DigitFormatter.format(timeFmt.format(Date(secondMillis)), digitType)
+                val secondSound = AlertSoundsCatalog.normalizeSoundId(fridaySecondAdhanSoundId, "raw_adhan_complete")
+                val secondMuadhin = AlertSoundsCatalog.resolveSoundName(secondSound)
+                specs.add(
+                    ScheduledReminderSpec(
+                        requestCode = 5212,
+                        triggerAtMillis = secondMillis,
+                        guardKey = "sched_friday_second_$secondDateKey",
+                        channelKind = ReminderAlarmReceiver.KIND_AT_ADHAN,
+                        notificationId = PrayerNotificationManager.NOTIFICATION_ID_ADHAN_FULLSCREEN,
+                        title = "🕌 الله أكبر • الأذان الثاني لصلاة الجمعة",
+                        body = "حان وقت الأذان الثاني لصلاة الجمعة ($secondTimeFormatted) في ${city.nameAr} • بصوت $secondMuadhin",
+                        prayerName = "الجمعة الثاني",
+                        prayerTime = secondTimeFormatted,
+                        cityName = city.nameAr,
+                        prayerTypeName = AdhanTextCatalog.TYPE_FRIDAY_SECOND,
+                        muadhinName = secondMuadhin,
+                        isFullScreen = adhanFullScreenMode,
+                        soundId = secondSound,
+                        soundUrl = soundUrlsById[secondSound],
+                        withStopAction = secondSound != "vibrate_only"
+                    )
+                )
+            } else {
+                cancelAlarm(context, alarmManager, 5212)
+            }
+        }
+
         specs.forEach { spec ->
             scheduleSingleAlarm(context, alarmManager, spec)
         }
@@ -449,7 +643,8 @@ object ReminderAlarmScheduler {
             juristic = prefs.juristicMethod.value,
             offsets = prefs.prayerOffsets.value,
             cityName = city.nameAr,
-            countryName = city.countryAr
+            countryName = city.countryAr,
+            timeZoneId = PrayerTimeCalculator.formatGmtZoneId(city.timezoneOffsetHours)
         )
         val perPrayerAdhanSounds = mapOf(
             PrayerType.FAJR to prefs.fajrAdhanSound.value,
@@ -471,7 +666,7 @@ object ReminderAlarmScheduler {
             adhanFullScreenMode = prefs.adhanNotificationMode.value == "fullscreen",
             iqamaEnabled = prefs.iqamaReminderEnabled.value,
             iqamaMinsAfter = prefs.iqamaMinutesAfter.value,
-            postPrayerAthkarEnabled = prefs.postPrayerAthkarEnabled.value,
+            postPrayerAthkarEnabled = prefs.postPrayerAthkarEnabled.value && prefs.postPrayerAthkarReminder.value,
             postPrayerDelayMins = prefs.postPrayerDelayMinutes.value,
             postPrayerCustomText = prefs.postPrayerCustomText.value,
             morningAthkarEnabled = prefs.morningAthkarReminder.value,
@@ -510,12 +705,38 @@ object ReminderAlarmScheduler {
             sleepAthkarSoundEnabled = prefs.sleepAthkarSoundEnabled.value,
             sleepAthkarSoundId = prefs.sleepAthkarSound.value,
             surahReminders = prefs.surahReminders.value,
+            specialOccasions = prefs.specialOccasions.value,
             perPrayerAdhanSounds = perPrayerAdhanSounds,
             defaultAdhanSoundId = prefs.selectedMuadhin.value,
             salawatEnabled = prefs.salawatReminderEnabled.value,
             salawatIntervalMinutes = prefs.salawatIntervalMinutes.value,
-            salawatSoundId = prefs.salawatSoundType.value
+            salawatSoundId = prefs.salawatSoundType.value,
+            fridayFirstAdhanEnabled = prefs.fridayFirstAdhan.value,
+            fridayFirstAdhanMinutesBefore = prefs.fridayFirstAdhanMinutesBefore.value,
+            fridayFirstAdhanSoundId = prefs.fridayFirstAdhanSound.value,
+            fridaySecondAdhanEnabled = prefs.fridaySecondAdhan.value,
+            fridaySecondAdhanMinutes = prefs.fridaySecondAdhanMinutes.value,
+            fridaySecondAdhanSoundId = prefs.fridaySecondAdhanSound.value
         )
+    }
+
+    fun nextTriggerMillisForOccasion(
+        occasion: SpecialOccasionAlarm,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long? {
+        val mins = parseTimeMinutes(occasion.time) ?: return null
+        val pickedDate = occasion.dateMillis
+        if (pickedDate != null && pickedDate > 0L) {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = pickedDate
+                set(Calendar.HOUR_OF_DAY, mins / 60)
+                set(Calendar.MINUTE, mins % 60)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            return if (cal.timeInMillis > nowMillis + 5_000L) cal.timeInMillis else null
+        }
+        return nextTriggerMillisForDailyTime(occasion.time, nowMillis)
     }
 
     private fun scheduleSingleAlarm(

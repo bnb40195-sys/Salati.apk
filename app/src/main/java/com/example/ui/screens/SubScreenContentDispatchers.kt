@@ -136,6 +136,9 @@ internal fun DispatchUnifiedQuranSunnahScreen(
         onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
         hadiths = managedHadiths,
         onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
+        onSpeakWithDone = { text, done ->
+            smartVoiceManager.speakWithVoice(text, appPreferences.readerVoiceId.value, onDone = done)
+        },
         onStopSpeaking = { smartVoiceManager.stop() },
         isSpeaking = isSmartSpeaking,
         allQaris = managedQaris,

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.AlertSoundsCatalog
 import com.example.data.local.SpecialOccasionAlarm
+import com.example.data.local.SurahReminder
 import com.example.data.models.AdhanAudioModel
 import com.example.data.services.DigitFormatter
 import com.example.data.services.PrayerTimeCalculator
@@ -94,16 +95,28 @@ fun SpecialOccasionsEditableTab(
     onAddOccasion: () -> Unit,
     onResetOccasions: () -> Unit,
     onPlaySound: (String) -> Unit,
+    surahReminders: List<SurahReminder> = emptyList(),
+    adhanAudiosList: List<AdhanAudioModel> = emptyList(),
+    onToggleSurahReminder: (SurahReminder, Boolean) -> Unit = { _, _ -> },
+    onEditSurahReminder: (SurahReminder) -> Unit = {},
+    onDeleteSurahReminder: (String) -> Unit = {},
+    onAddSurahReminder: () -> Unit = {},
+    onResetSurahReminders: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // 0 = الكل, 1 = المناسبات والأعياد, 2 = تنبيه السور
+    var filterMode by remember { mutableIntStateOf(0) }
     val activeOccasionsCount = remember(occasions) { occasions.count { it.isEnabled } }
+    val activeSurahCount = remember(surahReminders) { surahReminders.count { it.isEnabled } }
+    val showOccasions = filterMode == 0 || filterMode == 1
+    val showSurahs = filterMode == 0 || filterMode == 2
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 14.dp)
             .testTag("special_occasions_editable_tab"),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 84.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -140,26 +153,44 @@ fun SpecialOccasionsEditableTab(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Filled.Festival,
-                                        contentDescription = "المناسبات والأعياد",
+                                        contentDescription = "المناسبات والسور",
                                         tint = GoldAccent
                                     )
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "المناسبات والأعياد",
+                                    text = "المناسبات وتذكير السور",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = DigitFormatter.format(
-                                        "مفعل $activeOccasionsCount من أصل ${occasions.size} مناسبة • يمكنك التعديل والإضافة والحذف",
+                                        "المناسبات المفعلة: $activeOccasionsCount/${occasions.size} • السور المفعلة: $activeSurahCount/${surahReminders.size}",
                                         digitType
                                     ),
                                     fontSize = 11.5.sp,
                                     color = EmeraldLight,
                                     fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (filterMode == 2) onResetSurahReminders()
+                                    else {
+                                        onResetOccasions()
+                                        onResetSurahReminders()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("reset_special_occasions_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.RestartAlt,
+                                    contentDescription = "استعادة الافتراضي",
+                                    tint = GoldAccent
                                 )
                             }
                         }
@@ -177,20 +208,22 @@ fun SpecialOccasionsEditableTab(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color.Black)
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("إضافة مناسبة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = onResetOccasions,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("reset_special_occasions_btn"),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Filled.RestartAlt, contentDescription = "استعادة الافتراضي", modifier = Modifier.size(18.dp), tint = GoldAccent)
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("افتراضي", fontSize = 12.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
+                                Text("إضافة مناسبة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Button(
+                                onClick = onAddSurahReminder,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_surah_reminder_btn"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldLight, contentColor = Color.Black)
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("تنبيه سورة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }
@@ -198,36 +231,165 @@ fun SpecialOccasionsEditableTab(
             }
         }
 
-        if (occasions.isEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                ) {
-                    Column(
+        // Filter chips (All / Occasions / Surah reminders)
+        item {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    FilterChip(
+                        selected = filterMode == 0,
+                        onClick = { filterMode = 0 },
+                        label = {
+                            Text(
+                                DigitFormatter.format("الكل (${occasions.size + surahReminders.size})", digitType),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Filled.EventBusy, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(34.dp))
-                        Text("لا توجد مناسبات مضافة حالياً", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("اضغط على «إضافة مناسبة» لإضافة منبه جديد", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                            .heightIn(min = 48.dp)
+                            .testTag("occasions_filter_all")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filterMode == 1,
+                        onClick = { filterMode = 1 },
+                        label = {
+                            Text(
+                                DigitFormatter.format("المناسبات والأعياد (${occasions.size})", digitType),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("occasions_filter_occasions")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filterMode == 2,
+                        onClick = { filterMode = 2 },
+                        label = {
+                            Text(
+                                DigitFormatter.format("تنبيه السور (${surahReminders.size})", digitType),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("occasions_filter_surahs")
+                    )
                 }
             }
-        } else {
-            items(occasions, key = { "occ_${it.id}" }) { item ->
-                OccasionAlarmCard(
-                    item = item,
-                    digitType = digitType,
-                    onToggle = { enabled -> onToggleOccasion(item, enabled) },
-                    onEdit = { onEditOccasion(item) },
-                    onDelete = { onDeleteOccasion(item.id) },
-                    onPlaySound = { onPlaySound(item.soundId) }
-                )
+        }
+
+        if (showSurahs) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "تذكير السور القرآنية (بدون صوت افتراضياً)",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldLight
+                    )
+                }
+            }
+            if (surahReminders.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = EmeraldLight, modifier = Modifier.size(30.dp))
+                            Text("لا توجد تنبيهات سور مضافة حالياً", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            } else {
+                items(surahReminders, key = { "surah_${it.id}" }) { item ->
+                    SurahReminderCard(
+                        item = item,
+                        digitType = digitType,
+                        soundDisplayName = if (item.soundId.startsWith("custom_snd_") && item.soundName.isNotBlank()) {
+                            item.soundName
+                        } else {
+                            AlertSoundsCatalog.resolveSoundName(item.soundId, adhanAudiosList)
+                        },
+                        onToggle = { enabled -> onToggleSurahReminder(item, enabled) },
+                        onEdit = { onEditSurahReminder(item) },
+                        onDelete = { onDeleteSurahReminder(item.id) },
+                        onPlaySound = { onPlaySound(item.soundId) }
+                    )
+                }
+            }
+        }
+
+        if (showOccasions) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (showSurahs) 6.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Filled.Festival, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "المناسبات والأعياد الإسلامية",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GoldAccent
+                    )
+                }
+            }
+            if (occasions.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.EventBusy, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(30.dp))
+                            Text("لا توجد مناسبات مضافة حالياً", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            } else {
+                items(occasions, key = { "occ_${it.id}" }) { item ->
+                    OccasionAlarmCard(
+                        item = item,
+                        digitType = digitType,
+                        onToggle = { enabled -> onToggleOccasion(item, enabled) },
+                        onEdit = { onEditOccasion(item) },
+                        onDelete = { onDeleteOccasion(item.id) },
+                        onPlaySound = { onPlaySound(item.soundId) }
+                    )
+                }
             }
         }
     }
@@ -325,20 +487,25 @@ private fun OccasionAlarmCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isSilent = item.soundId == AlertSoundsCatalog.SILENT_SOUND_ID || item.soundId == "vibrate_only"
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable(enabled = !isSilent, onClick = onPlaySound)
                 ) {
-                    IconButton(
-                        onClick = onPlaySound,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Filled.VolumeUp, contentDescription = "تجربة الصوت", tint = GoldAccent)
-                    }
+                    Icon(
+                        imageVector = if (isSilent) Icons.Filled.NotificationsOff else Icons.Filled.VolumeUp,
+                        contentDescription = if (isSilent) "بدون صوت" else "تجربة الصوت",
+                        tint = if (isSilent) MaterialTheme.colorScheme.onSurfaceVariant else GoldAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "الصوت: ${item.soundName}",
+                        text = if (isSilent) item.soundName else "الصوت: ${item.soundName}",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (isSilent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -448,6 +615,52 @@ fun AlertSoundPickerDialog(
                     .heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                item {
+                    val silentSelected = currentSoundId == AlertSoundsCatalog.SILENT_SOUND_ID
+                    Surface(
+                        onClick = {
+                            onSelectSound(
+                                AlertSoundsCatalog.SILENT_SOUND_ID,
+                                AlertSoundsCatalog.SILENT_SOUND_NAME
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (silentSelected) EmeraldLight.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (silentSelected) EmeraldLight else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sound_picker_silent_option")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = silentSelected,
+                                onClick = {
+                                    onSelectSound(
+                                        AlertSoundsCatalog.SILENT_SOUND_ID,
+                                        AlertSoundsCatalog.SILENT_SOUND_NAME
+                                    )
+                                }
+                            )
+                            Icon(
+                                Icons.Filled.NotificationsOff,
+                                contentDescription = null,
+                                tint = EmeraldLight,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(AlertSoundsCatalog.SILENT_SOUND_NAME, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("إشعار نصي هادئ بدون صوت أو اهتزاز", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 items(AlertSoundsCatalog.builtInAlertSounds, key = { it.id }) { preset ->
                     val selected = currentSoundId == preset.id
                     Surface(
@@ -721,8 +934,17 @@ fun SpecialOccasionEditorDialog(
                             Text("صوت التنبيه:", fontSize = 11.sp, color = GoldAccent)
                             Text(soundName, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-                        IconButton(onClick = { onPreviewSound(soundId) }) {
-                            Icon(Icons.Filled.VolumeUp, contentDescription = "تجربة الصوت", tint = GoldAccent)
+                        if (soundId != AlertSoundsCatalog.SILENT_SOUND_ID && soundId != "vibrate_only") {
+                            IconButton(onClick = { onPreviewSound(soundId) }) {
+                                Icon(Icons.Filled.VolumeUp, contentDescription = "تجربة الصوت", tint = GoldAccent)
+                            }
+                        } else {
+                            Icon(
+                                Icons.Filled.NotificationsOff,
+                                contentDescription = "صامت",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                     }
                 }

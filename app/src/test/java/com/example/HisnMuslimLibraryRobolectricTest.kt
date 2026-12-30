@@ -2,8 +2,10 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.CustomContentManager
 import com.example.data.local.HisnMuslimBuiltInItems
 import com.example.data.local.HisnMuslimCatalog
+import com.example.data.local.HisnMuslimOfflineMerger
 import com.example.data.local.HisnMuslimRepository
 import com.example.data.models.HisnChapterGroup
 import org.junit.Assert.assertEquals
@@ -88,5 +90,23 @@ class HisnMuslimLibraryRobolectricTest {
 
         val searchResults = repo.searchEntries("الْكَرِيمِ")
         assertTrue("Expected offline search to match authentic Hisn Al-Muslim entries", searchResults.isNotEmpty())
+    }
+
+    @Test
+    fun offlineBuiltInItems_coverAll132ChaptersAndMergeIntoCategoriesWithoutDuplicates() {
+        val missing = (1..132).filter { HisnMuslimBuiltInItems.byChapter[it].isNullOrEmpty() }
+        assertTrue("Expected zero missing Hisn Al-Muslim chapters offline, missing: $missing", missing.isEmpty())
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val base = CustomContentManager(context).adhkarItems.value
+        val merged = HisnMuslimOfflineMerger.buildAllMergedItems(base)
+        assertTrue("Expected merged list to be larger than base list", merged.size > base.size)
+
+        val uniqueIds = merged.map { it.id }.toSet()
+        assertEquals("Merged items should have unique IDs", merged.size, uniqueIds.size)
+        assertTrue(
+            "Expected all merged items to have non-blank Arabic text",
+            merged.all { it.textAr.isNotBlank() && it.category.isNotBlank() }
+        )
     }
 }

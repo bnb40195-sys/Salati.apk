@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import com.example.data.local.CreatorPhoneReminder
 import com.example.data.local.CustomContentManager
@@ -1286,14 +1287,39 @@ fun CreatorStudioScreen(
                     }
 
                     6 -> {
-                        // Wallpapers Management with Deletion support
+                        // Wallpapers Management + Custom Phone Media for Big Adhan Message (Image / GIF / Video)
+                        val creatorPrefs = remember(context) { com.example.data.local.AppPreferences(context) }
+                        val creatorAdhanMediaPath by creatorPrefs.adhanCustomMediaPath.collectAsStateWithLifecycle()
+                        val creatorAdhanMediaType by creatorPrefs.adhanCustomMediaType.collectAsStateWithLifecycle()
+                        val creatorAppCustomBgPath by creatorPrefs.appCustomBgPath.collectAsStateWithLifecycle()
+                        val creatorWuduVideoPath by creatorPrefs.wuduCustomVideoPath.collectAsStateWithLifecycle()
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(16.dp),
                             contentPadding = PaddingValues(bottom = 80.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            item(key = "creator_custom_phone_media_section") {
+                                com.example.ui.components.CreatorCustomMediaSettingsCard(
+                                    adhanMediaPath = creatorAdhanMediaPath,
+                                    adhanMediaType = creatorAdhanMediaType,
+                                    appCustomBgPath = creatorAppCustomBgPath,
+                                    onSaveAdhanMedia = { path, type -> creatorPrefs.setAdhanCustomMedia(path, type) },
+                                    onClearAdhanMedia = { creatorPrefs.clearAdhanCustomMedia() },
+                                    onSaveAppCustomBg = { path -> creatorPrefs.setAppCustomBgPath(path) },
+                                    onClearAppCustomBg = { creatorPrefs.clearAppCustomBgPath() }
+                                )
+                            }
+
+                            item(key = "creator_wudu_video_section") {
+                                com.example.ui.components.CreatorWuduVideoSettingsCard(
+                                    wuduVideoPath = creatorWuduVideoPath,
+                                    onSaveWuduVideo = { path -> creatorPrefs.setWuduCustomVideoPath(path) },
+                                    onClearWuduVideo = { creatorPrefs.clearWuduCustomVideoPath() }
+                                )
+                            }
+
                             item {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

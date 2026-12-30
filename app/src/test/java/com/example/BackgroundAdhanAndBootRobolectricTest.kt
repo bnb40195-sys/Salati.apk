@@ -2,9 +2,11 @@ package com.example
 
 import android.app.AlarmManager
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AlertSoundsCatalog
 import com.example.data.local.AppPreferences
 import com.example.data.services.PrayerNotificationManager
 import com.example.data.services.ReminderAlarmReceiver
@@ -41,7 +43,12 @@ class BackgroundAdhanAndBootRobolectricTest {
         assertTrue(prefs.adhanReminderSoundEnabled.value)
         assertTrue(prefs.iqamaReminderEnabled.value)
         assertTrue(prefs.postPrayerAthkarEnabled.value)
+        assertTrue(prefs.postPrayerAthkarReminder.value)
         assertTrue(prefs.postPrayerAudioEnabled.value)
+        prefs.setPostPrayerAthkarSettings(false, "05:00")
+        assertTrue(!prefs.postPrayerAthkarEnabled.value && !prefs.postPrayerAthkarReminder.value)
+        prefs.setPostPrayerAthkarSettings(true, "05:00")
+        assertTrue(prefs.postPrayerAthkarEnabled.value && prefs.postPrayerAthkarReminder.value)
         assertTrue(prefs.morningAthkarReminder.value)
         assertTrue(prefs.eveningAthkarReminder.value)
         assertTrue(prefs.wakeupAthkarReminder.value)
@@ -74,11 +81,12 @@ class BackgroundAdhanAndBootRobolectricTest {
         assertNotNull("Expected fullScreenIntent in fullscreen mode", notification.fullScreenIntent)
 
         val bigText = notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        assertTrue("Big text should include Takbeer", bigText.contains("الله أكبر"))
-        assertTrue("Big text should include prayer name", bigText.contains("المغرب"))
-        assertTrue("Big text should include city name", bigText.contains("مكة المكرمة"))
-        assertTrue("Big text should include muadhin name", bigText.contains("مشاري"))
-        assertTrue("Big text should include post-Adhan dua", bigText.contains("الدعوة التامة"))
+        val plainBigText = bigText.replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+        assertTrue("Big text should include Takbeer", plainBigText.contains("الله أكبر"))
+        assertTrue("Big text should include prayer name", plainBigText.contains("المغرب"))
+        assertTrue("Big text should include city name", plainBigText.contains("مكة المكرمة"))
+        assertTrue("Big text should include muadhin name", plainBigText.contains("مشاري"))
+        assertTrue("Big text should include post-Adhan dua", plainBigText.contains("الدعوة التامة"))
 
         val actionTitles = notification.actions?.map { it.title?.toString().orEmpty() }.orEmpty()
         assertEquals(3, actionTitles.size)
@@ -94,10 +102,21 @@ class BackgroundAdhanAndBootRobolectricTest {
         val shadowAlarmManager = Shadows.shadowOf(alarmManager)
         val receiver = ReminderBootReceiver()
 
+        PrayerNotificationManager(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val fullScreenChannel = nm.getNotificationChannel(PrayerNotificationManager.CHANNEL_ADHAN_FULLSCREEN)
+        val silentChannel = nm.getNotificationChannel(PrayerNotificationManager.CHANNEL_SILENT_REMINDERS)
+        assertNotNull("Expected dedicated full-screen Adhan channel", fullScreenChannel)
+        assertNotNull("Expected dedicated silent reminders channel", silentChannel)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, fullScreenChannel.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, silentChannel.importance)
+
         listOf(
             Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIMEZONE_CHANGED
+            Intent.ACTION_TIMEZONE_CHANGED,
+            ReminderBootReceiver.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         ).forEach { action ->
             shadowAlarmManager.scheduledAlarms.clear()
             receiver.onReceive(context, Intent(action))
@@ -120,8 +139,8 @@ class BackgroundAdhanAndBootRobolectricTest {
         ReminderAlarmScheduler.rescheduleFromPreferences(context)
 
         assertTrue(
-            "Expected multiple background alarms scheduled from preferences",
-            shadowAlarmManager.scheduledAlarms.size >= 5
+            "Expected prayers, gradual post-prayer Athkar steps, occasions, Surah, and Salawat alarms scheduled",
+            shadowAlarmManager.scheduledAlarms.size >= 25
         )
     }
 
@@ -150,6 +169,12 @@ class BackgroundAdhanAndBootRobolectricTest {
             }
         )
         assertTrue(guardPrefs.getBoolean(adhanGuardKey, false))
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowNm = Shadows.shadowOf(nm)
+        assertNotNull(
+            "Expected big Adhan notification to be posted immediately",
+            shadowNm.getNotification(PrayerNotificationManager.NOTIFICATION_ID_ADHAN_FULLSCREEN)
+        )
 
         receiver.onReceive(
             context,
@@ -164,5 +189,38 @@ class BackgroundAdhanAndBootRobolectricTest {
             }
         )
         assertTrue(guardPrefs.getBoolean(salawatGuardKey, false))
+
+        val silentSurahGuardKey = "test_silent_surah_guard"
+        receiver.onReceive(
+            context,
+            Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_CHANNEL_KIND, ReminderAlarmReceiver.KIND_SURAH_REMINDER)
+                putExtra(ReminderAlarmReceiver.EXTRA_GUARD_KEY, silentSurahGuardKey)
+                putExtra(ReminderAlarmReceiver.EXTRA_NOTIFICATION_ID, PrayerNotificationManager.NOTIFICATION_ID_SURAH_BASE)
+                putExtra(ReminderAlarmReceiver.EXTRA_TITLE, "سورة الكهف")
+                putExtra(ReminderAlarmReceiver.EXTRA_BODY, "نورٌ لك ما بين الجمعتين")
+                putExtra(ReminderAlarmReceiver.EXTRA_SOUND_ID, AlertSoundsCatalog.SILENT_SOUND_ID)
+                putExtra(ReminderAlarmReceiver.EXTRA_SURAH_NUMBER, 18)
+            }
+        )
+        assertTrue(guardPrefs.getBoolean(silentSurahGuardKey, false))
+        val silentSurahNotif = shadowNm.getNotification(PrayerNotificationManager.NOTIFICATION_ID_SURAH_BASE)
+        assertNotNull("Expected silent Surah notification to be posted", silentSurahNotif)
+        assertTrue("Silent Surah notification should not have play/stop actions", silentSurahNotif.actions.isNullOrEmpty())
+
+        val occasionGuardKey = "test_occasion_guard"
+        receiver.onReceive(
+            context,
+            Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_CHANNEL_KIND, ReminderAlarmReceiver.KIND_SPECIAL_OCCASION)
+                putExtra(ReminderAlarmReceiver.EXTRA_GUARD_KEY, occasionGuardKey)
+                putExtra(ReminderAlarmReceiver.EXTRA_NOTIFICATION_ID, 2401)
+                putExtra(ReminderAlarmReceiver.EXTRA_TITLE, "صيام يوم عرفة")
+                putExtra(ReminderAlarmReceiver.EXTRA_BODY, "9 ذو الحجة")
+                putExtra(ReminderAlarmReceiver.EXTRA_SOUND_ID, AlertSoundsCatalog.SILENT_SOUND_ID)
+            }
+        )
+        assertTrue(guardPrefs.getBoolean(occasionGuardKey, false))
+        assertNotNull(shadowNm.getNotification(2401))
     }
 }

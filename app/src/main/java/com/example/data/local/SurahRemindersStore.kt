@@ -22,13 +22,26 @@ data class SurahReminder(
      */
     val repeatDays: Set<Int> = setOf(Calendar.FRIDAY),
     val time: String = "10:00",
-    val soundId: String = "raw_pre_adhan_ayah_1",
-    val soundName: String = "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (1)",
-    val isEnabled: Boolean = true
+    val soundId: String = AlertSoundsCatalog.SILENT_SOUND_ID,
+    val soundName: String = AlertSoundsCatalog.SILENT_SOUND_NAME,
+    val isEnabled: Boolean = true,
+    val dateMillis: Long? = null,
+    val dateLabelAr: String = ""
 ) {
     fun isDaily(): Boolean = repeatDays.isEmpty() || repeatDays.size >= 7
 
     fun isDueOn(dayOfWeek: Int): Boolean = isDaily() || dayOfWeek in repeatDays
+
+    fun isDueOnDate(year: Int, month: Int, dayOfMonth: Int, dayOfWeek: Int): Boolean {
+        val picked = dateMillis
+        if (picked != null && picked > 0L) {
+            val pickedCal = Calendar.getInstance().apply { timeInMillis = picked }
+            return pickedCal.get(Calendar.YEAR) == year &&
+                pickedCal.get(Calendar.MONTH) == month &&
+                pickedCal.get(Calendar.DAY_OF_MONTH) == dayOfMonth
+        }
+        return isDueOn(dayOfWeek)
+    }
 
     fun formatRepeatDaysAr(): String {
         if (isDaily()) return "يومياً"
@@ -45,12 +58,33 @@ data class SurahReminder(
         return ordered.filter { it.first in repeatDays }.joinToString("، ") { it.second }.ifBlank { "يومياً" }
     }
 
+    fun formatScheduleLabelAr(): String {
+        if (dateMillis != null && dateMillis > 0L && dateLabelAr.isNotBlank()) {
+            return dateLabelAr
+        }
+        return formatRepeatDaysAr()
+    }
+
     fun nextTriggerMillis(nowMillis: Long = System.currentTimeMillis()): Long? {
         val western = DigitFormatter.format(time, "western")
         val parts = western.split(":")
         val hour = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val minute = parts.getOrNull(1)?.toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null
+
+        val picked = dateMillis
+        if (picked != null && picked > 0L) {
+            val pickedCal = Calendar.getInstance().apply {
+                timeInMillis = picked
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (pickedCal.timeInMillis > nowMillis + 5_000L) {
+                return pickedCal.timeInMillis
+            }
+        }
 
         val cal = Calendar.getInstance().apply {
             timeInMillis = nowMillis
@@ -89,8 +123,8 @@ object SurahRemindersDefaults {
             noteAr = "نورٌ لك ما بين الجمعتين • الصلاة على النبي ﷺ",
             repeatDays = setOf(Calendar.FRIDAY),
             time = "10:00",
-            soundId = "raw_salawat_muhammad",
-            soundName = AlertSoundsCatalog.resolveSoundName("raw_salawat_muhammad"),
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
             isEnabled = true
         ),
         SurahReminder(
@@ -101,8 +135,8 @@ object SurahRemindersDefaults {
             noteAr = "المنجية من عذاب القبر • سنة قبل النوم",
             repeatDays = emptySet(),
             time = "22:00",
-            soundId = "raw_adhan_fajr_khashi",
-            soundName = AlertSoundsCatalog.resolveSoundName("raw_adhan_fajr_khashi"),
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
             isEnabled = true
         ),
         SurahReminder(
@@ -113,8 +147,8 @@ object SurahRemindersDefaults {
             noteAr = "كان النبي ﷺ لا ينام حتى يقرأ الم تنزيل وتبارك",
             repeatDays = emptySet(),
             time = "21:30",
-            soundId = "raw_pre_adhan_ayah_1",
-            soundName = AlertSoundsCatalog.resolveSoundName("raw_pre_adhan_ayah_1"),
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
             isEnabled = false
         ),
         SurahReminder(
@@ -125,8 +159,8 @@ object SurahRemindersDefaults {
             noteAr = "ورد المساء لتلاوة سورة الواقعة",
             repeatDays = emptySet(),
             time = "20:30",
-            soundId = "raw_pre_adhan_ayah_2",
-            soundName = AlertSoundsCatalog.resolveSoundName("raw_pre_adhan_ayah_2"),
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
             isEnabled = false
         ),
         SurahReminder(
@@ -137,8 +171,8 @@ object SurahRemindersDefaults {
             noteAr = "تلاوة صباحية مباركة",
             repeatDays = emptySet(),
             time = "07:00",
-            soundId = "raw_adhan_fajr_afasy",
-            soundName = AlertSoundsCatalog.resolveSoundName("raw_adhan_fajr_afasy"),
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
             isEnabled = false
         )
     )
@@ -165,8 +199,8 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
                     }
                 }
                 val normalizedSound = AlertSoundsCatalog.normalizeSoundId(
-                    obj.optString("soundId", "raw_salawat_muhammad"),
-                    "raw_salawat_muhammad"
+                    obj.optString("soundId", AlertSoundsCatalog.SILENT_SOUND_ID),
+                    AlertSoundsCatalog.SILENT_SOUND_ID
                 )
                 val surahNum = obj.optInt("surahNumber", 18).coerceIn(1, 114)
                 val surahName = obj.optString("surahNameAr", "").ifBlank {
@@ -177,6 +211,11 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
                     rawSoundName
                 } else {
                     AlertSoundsCatalog.resolveSoundName(normalizedSound)
+                }
+                val rawDateMillis = if (obj.has("dateMillis") && !obj.isNull("dateMillis")) {
+                    obj.optLong("dateMillis", 0L).takeIf { it > 0L }
+                } else {
+                    null
                 }
                 list.add(
                     SurahReminder(
@@ -189,7 +228,9 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
                         time = DigitFormatter.format(obj.optString("time", "10:00"), "western"),
                         soundId = normalizedSound,
                         soundName = resolvedName,
-                        isEnabled = obj.optBoolean("isEnabled", true)
+                        isEnabled = obj.optBoolean("isEnabled", true),
+                        dateMillis = rawDateMillis,
+                        dateLabelAr = obj.optString("dateLabelAr", "")
                     )
                 )
             }
@@ -214,6 +255,12 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
                     put("soundId", item.soundId)
                     put("soundName", item.soundName)
                     put("isEnabled", item.isEnabled)
+                    if (item.dateMillis != null && item.dateMillis > 0L) {
+                        put("dateMillis", item.dateMillis)
+                    }
+                    if (item.dateLabelAr.isNotBlank()) {
+                        put("dateLabelAr", item.dateLabelAr)
+                    }
                 }
             )
         }
@@ -223,7 +270,10 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
 
     fun upsertReminder(reminder: SurahReminder) {
         val current = _surahReminders.value.toMutableList()
-        val normalizedSound = AlertSoundsCatalog.normalizeSoundId(reminder.soundId, "raw_salawat_muhammad")
+        val normalizedSound = AlertSoundsCatalog.normalizeSoundId(
+            reminder.soundId,
+            AlertSoundsCatalog.SILENT_SOUND_ID
+        )
         val surahNum = reminder.surahNumber.coerceIn(1, 114)
         val surahName = reminder.surahNameAr.trim().ifBlank {
             IslamicDataset.surahs.find { it.number == surahNum }?.nameAr ?: "الكهف"
@@ -240,7 +290,9 @@ class SurahRemindersStore(private val prefs: SharedPreferences) {
                 reminder.soundName
             } else {
                 AlertSoundsCatalog.resolveSoundName(normalizedSound)
-            }
+            },
+            dateMillis = reminder.dateMillis?.takeIf { it > 0L },
+            dateLabelAr = if (reminder.dateMillis != null && reminder.dateMillis > 0L) reminder.dateLabelAr.trim() else ""
         )
         val idx = current.indexOfFirst { it.id == normalized.id }
         if (idx >= 0) current[idx] = normalized else current.add(0, normalized)

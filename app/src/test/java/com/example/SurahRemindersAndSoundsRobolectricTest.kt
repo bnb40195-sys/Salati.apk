@@ -113,15 +113,28 @@ class SurahRemindersAndSoundsRobolectricTest {
 
         val kahf = defaults.find { it.surahNumber == 18 }
         assertNotNull(kahf)
-        assertTrue(kahf!!.isDueOn(Calendar.FRIDAY))
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_ID, kahf!!.soundId)
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_NAME, kahf.soundName)
+        assertTrue(kahf.isDueOn(Calendar.FRIDAY))
         assertFalse(kahf.isDueOn(Calendar.MONDAY))
         assertEquals("كل يوم جمعة", kahf.formatRepeatDaysAr())
 
         val mulk = defaults.find { it.surahNumber == 67 }
         assertNotNull(mulk)
-        assertTrue(mulk!!.isDaily())
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_ID, mulk!!.soundId)
+        assertTrue(mulk.isDaily())
         assertTrue(mulk.isDueOn(Calendar.TUESDAY))
 
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_ID, AlertSoundsCatalog.normalizeSoundId("silent"))
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_NAME, AlertSoundsCatalog.resolveSoundName("silent"))
+
+        val futureCal = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 5)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
         val custom = SurahReminder(
             id = "custom_baqarah",
             surahNumber = 2,
@@ -130,9 +143,11 @@ class SurahRemindersAndSoundsRobolectricTest {
             noteAr = "أخذها بركة",
             repeatDays = setOf(Calendar.MONDAY, Calendar.THURSDAY),
             time = "05:30",
-            soundId = "raw_pre_adhan_ayah_2",
-            soundName = "إن الصلاة كانت على المؤمنين كتاباً موقوتاً (2)",
-            isEnabled = true
+            soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+            soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
+            isEnabled = true,
+            dateMillis = futureCal.timeInMillis,
+            dateLabelAr = "تاريخ محدد من التقويم"
         )
         store.upsertReminder(custom)
 
@@ -140,13 +155,21 @@ class SurahRemindersAndSoundsRobolectricTest {
         val savedCustom = reloaded.find { it.id == "custom_baqarah" }
         assertNotNull(savedCustom)
         assertEquals("05:30", savedCustom!!.time)
-        assertTrue(savedCustom.isDueOn(Calendar.MONDAY))
-        assertTrue(savedCustom.isDueOn(Calendar.THURSDAY))
-        assertFalse(savedCustom.isDueOn(Calendar.FRIDAY))
+        assertEquals(AlertSoundsCatalog.SILENT_SOUND_ID, savedCustom.soundId)
+        assertEquals(futureCal.timeInMillis, savedCustom.dateMillis)
+        assertEquals("تاريخ محدد من التقويم", savedCustom.formatScheduleLabelAr())
+        assertTrue(
+            savedCustom.isDueOnDate(
+                futureCal.get(Calendar.YEAR),
+                futureCal.get(Calendar.MONTH),
+                futureCal.get(Calendar.DAY_OF_MONTH),
+                futureCal.get(Calendar.DAY_OF_WEEK)
+            )
+        )
 
-        val nextTrigger = savedCustom.nextTriggerMillis(1_700_000_000_000L)
+        val nextTrigger = savedCustom.nextTriggerMillis(System.currentTimeMillis())
         assertNotNull(nextTrigger)
-        assertTrue(nextTrigger!! > 1_700_000_000_000L)
+        assertTrue(nextTrigger!! > System.currentTimeMillis())
 
         store.toggleReminder("custom_baqarah", false)
         assertFalse(store.surahReminders.value.first { it.id == "custom_baqarah" }.isEnabled)
@@ -156,6 +179,7 @@ class SurahRemindersAndSoundsRobolectricTest {
 
         store.resetToDefaults()
         assertEquals(SurahRemindersDefaults.getDefaults().size, store.surahReminders.value.size)
+        assertTrue(store.surahReminders.value.all { it.soundId == AlertSoundsCatalog.SILENT_SOUND_ID })
     }
 
     @Test

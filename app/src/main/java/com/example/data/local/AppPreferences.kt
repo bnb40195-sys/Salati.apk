@@ -316,7 +316,7 @@ class AppPreferences(private val context: Context) {
         defaultIqamaEnabled = { _iqamaReminderEnabled.value },
         defaultIqamaMinutes = { _iqamaMinutesAfter.value },
         defaultIqamaSound = { _iqamaSoundType.value },
-        defaultPreAdhanEnabled = { _prePrayerBigMessage.value || _preAdhanSoundEnabled.value },
+        defaultPreAdhanEnabled = { _prePrayerBigMessage.value || _preAdhanSoundEnabled.value || _adhanReminderSoundEnabled.value },
         defaultPreAdhanMinutes = { _preAdhanMinutes.value },
         defaultPreAdhanText = { _prePrayerDuaCustomText.value },
         defaultPreAdhanSound = { _prePrayerSoundType.value }
@@ -514,9 +514,37 @@ class AppPreferences(private val context: Context) {
     private val _adhanWindowVisualMode = MutableStateFlow(prefs.getString("adhan_window_visual_mode", "animated") ?: "animated")
     val adhanWindowVisualMode: StateFlow<String> = _adhanWindowVisualMode.asStateFlow()
 
-    // Adhan Window Scene: "minarets_sunset", "twilight_mosque", "kaaba_night", "emerald_lantern"
-    private val _adhanWindowScene = MutableStateFlow(prefs.getString("adhan_window_scene", "minarets_sunset") ?: "minarets_sunset")
+    // Adhan Window Scene: "auto", "minarets_sunset", "twilight_mosque", "kaaba_night", "emerald_lantern"
+    private val _adhanWindowScene = MutableStateFlow(prefs.getString("adhan_window_scene", "auto") ?: "auto")
     val adhanWindowScene: StateFlow<String> = _adhanWindowScene.asStateFlow()
+
+    // Adhan Big Message Calligraphy Customization (configured in Settings only; hidden during live alert)
+    private val _adhanTextScale = MutableStateFlow(prefs.getFloat("adhan_text_scale", 1.0f).coerceIn(0.6f, 1.6f))
+    val adhanTextScale: StateFlow<Float> = _adhanTextScale.asStateFlow()
+
+    private val _adhanTextColorHex = MutableStateFlow(prefs.getLong("adhan_text_color_hex", 0xFFFFFFFFL))
+    val adhanTextColorHex: StateFlow<Long> = _adhanTextColorHex.asStateFlow()
+
+    private val _adhanTextOffsetX = MutableStateFlow(prefs.getFloat("adhan_text_offset_x", 0f).coerceIn(-160f, 160f))
+    val adhanTextOffsetX: StateFlow<Float> = _adhanTextOffsetX.asStateFlow()
+
+    private val _adhanTextOffsetY = MutableStateFlow(prefs.getFloat("adhan_text_offset_y", 0f).coerceIn(-220f, 220f))
+    val adhanTextOffsetY: StateFlow<Float> = _adhanTextOffsetY.asStateFlow()
+
+    // Custom phone media for Big Adhan Message (set from Creator Studio: "image", "gif", or "video")
+    private val _adhanCustomMediaPath = MutableStateFlow(prefs.getString("adhan_custom_media_path", "") ?: "")
+    val adhanCustomMediaPath: StateFlow<String> = _adhanCustomMediaPath.asStateFlow()
+
+    private val _adhanCustomMediaType = MutableStateFlow(prefs.getString("adhan_custom_media_type", "") ?: "")
+    val adhanCustomMediaType: StateFlow<String> = _adhanCustomMediaType.asStateFlow()
+
+    // Custom phone wallpaper path for App Background
+    private val _appCustomBgPath = MutableStateFlow(prefs.getString("app_custom_bg_path", "") ?: "")
+    val appCustomBgPath: StateFlow<String> = _appCustomBgPath.asStateFlow()
+
+    // Custom phone video path for Wudu method guide (set from Creator Studio)
+    private val _wuduCustomVideoPath = MutableStateFlow(prefs.getString("wudu_custom_video_path", "") ?: "")
+    val wuduCustomVideoPath: StateFlow<String> = _wuduCustomVideoPath.asStateFlow()
 
     // Quran Reader View Option: "cards" (Option 1) or "mushaf" (Option 2)
     private val _quranReaderMode = MutableStateFlow(prefs.getString("quran_reader_mode", "cards") ?: "cards")
@@ -800,6 +828,11 @@ class AppPreferences(private val context: Context) {
             .apply()
         _adhanReminderSoundEnabled.value = enabled
         _adhanReminderSoundId.value = cleaned
+        perPrayerAlertStore.syncGlobalPreAdhanEnabledAndMinutes(
+            enabled || _preAdhanSoundEnabled.value || _prePrayerBigMessage.value,
+            _preAdhanMinutes.value
+        )
+        perPrayerAlertStore.syncGlobalPreAdhanSound(cleaned)
     }
 
     fun setDarkMode(isDark: Boolean) {
@@ -826,47 +859,82 @@ class AppPreferences(private val context: Context) {
         _preAdhanMinutes.value = preMinutes
         _atAdhanSoundEnabled.value = atSound
         _prePrayerBigMessage.value = bigMessage
+        perPrayerAlertStore.syncGlobalPreAdhanEnabledAndMinutes(
+            preSound || bigMessage || _adhanReminderSoundEnabled.value,
+            preMinutes
+        )
     }
 
-    fun setFridaySettings(first: Boolean, second: Boolean, soundOnly: Boolean, firstMinBefore: Int = 20, secondMin: Int = 0) {
+    fun setFridaySettings(
+        first: Boolean,
+        second: Boolean,
+        soundOnly: Boolean,
+        firstMinBefore: Int = _fridayFirstAdhanMinutesBefore.value,
+        secondMin: Int = _fridaySecondAdhanMinutes.value
+    ) {
+        val safeFirstMin = firstMinBefore.coerceIn(5, 120)
+        val safeSecondMin = secondMin.coerceIn(-30, 60)
         prefs.edit()
             .putBoolean("friday_first_adhan", first)
             .putBoolean("friday_second_adhan", second)
             .putBoolean("friday_sound_only", soundOnly)
-            .putInt("friday_first_min_before", firstMinBefore)
-            .putInt("friday_second_min", secondMin)
+            .putInt("friday_first_min_before", safeFirstMin)
+            .putInt("friday_second_min", safeSecondMin)
             .apply()
         _fridayFirstAdhan.value = first
         _fridaySecondAdhan.value = second
         _fridaySoundOnly.value = soundOnly
-        _fridayFirstAdhanMinutesBefore.value = firstMinBefore
-        _fridaySecondAdhanMinutes.value = secondMin
+        _fridayFirstAdhanMinutesBefore.value = safeFirstMin
+        _fridaySecondAdhanMinutes.value = safeSecondMin
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setFridayFirstAdhanSound(soundId: String) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_nasser_qatami")
         prefs.edit().putString("friday_first_sound", cleaned).apply()
         _fridayFirstAdhanSound.value = cleaned
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setFridaySecondAdhanSound(soundId: String) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_complete")
         prefs.edit().putString("friday_second_sound", cleaned).apply()
         _fridaySecondAdhanSound.value = cleaned
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setFridaySecondAdhanMinutes(mins: Int) {
-        prefs.edit().putInt("friday_second_min", mins).apply()
-        _fridaySecondAdhanMinutes.value = mins
+        val safeMins = mins.coerceIn(-30, 60)
+        prefs.edit().putInt("friday_second_min", safeMins).apply()
+        _fridaySecondAdhanMinutes.value = safeMins
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setFridayMinutes(firstMinBefore: Int, secondMin: Int) {
+        val safeFirstMin = firstMinBefore.coerceIn(5, 120)
+        val safeSecondMin = secondMin.coerceIn(-30, 60)
         prefs.edit()
-            .putInt("friday_first_min_before", firstMinBefore)
-            .putInt("friday_second_min", secondMin)
+            .putInt("friday_first_min_before", safeFirstMin)
+            .putInt("friday_second_min", safeSecondMin)
             .apply()
-        _fridayFirstAdhanMinutesBefore.value = firstMinBefore
-        _fridaySecondAdhanMinutes.value = secondMin
+        _fridayFirstAdhanMinutesBefore.value = safeFirstMin
+        _fridaySecondAdhanMinutes.value = safeSecondMin
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setSalawatCustomText(text: String) {
@@ -878,6 +946,10 @@ class AppPreferences(private val context: Context) {
         prefs.edit().putString("pre_prayer_dua_text", text).apply()
         _prePrayerDuaCustomText.value = text
         perPrayerAlertStore.syncGlobalPreAdhanText(text)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setMorningAthkarCustomText(text: String) {
@@ -993,6 +1065,7 @@ class AppPreferences(private val context: Context) {
     ) {
         prefs.edit()
             .putBoolean("post_prayer_athkar", postPrayerAthkar)
+            .putBoolean("post_prayer_athkar_rem", postPrayerAthkar)
             .putBoolean("post_prayer_athkar_sound_enabled", postPrayerSound)
             .putBoolean("post_prayer_athkar_full", postPrayerFull)
             .putBoolean("iqama_reminder", iqama)
@@ -1002,6 +1075,7 @@ class AppPreferences(private val context: Context) {
             .putBoolean("evening_athkar_rem", evening)
             .apply()
         _postPrayerAthkarEnabled.value = postPrayerAthkar
+        _postPrayerAthkarReminder.value = postPrayerAthkar
         _postPrayerAudioEnabled.value = postPrayerSound
         _postPrayerAthkarFullList.value = postPrayerFull
         _iqamaReminderEnabled.value = iqama
@@ -1009,6 +1083,11 @@ class AppPreferences(private val context: Context) {
         _iftarReminderEnabled.value = iftar
         _morningAthkarReminder.value = morning
         _eveningAthkarReminder.value = evening
+        perPrayerAlertStore.syncGlobalIqama(iqama, _iqamaMinutesAfter.value, _iqamaSoundType.value)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setIqamaReminder(enabled: Boolean, minutesAfter: Int = 15, soundType: String = "raw_adhan_fajr_khashi") {
@@ -1022,30 +1101,58 @@ class AppPreferences(private val context: Context) {
         _iqamaMinutesAfter.value = minutesAfter
         _iqamaSoundType.value = cleaned
         perPrayerAlertStore.syncGlobalIqama(enabled, minutesAfter, cleaned)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setPrayerIqamaConfig(prayerType: PrayerType, config: PrayerIqamaConfig) {
         perPrayerAlertStore.setIqamaConfig(prayerType, config)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun applyIqamaConfigToAll(config: PrayerIqamaConfig) {
         perPrayerAlertStore.applyIqamaToAll(config)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun resetPerPrayerIqamaConfigs() {
         perPrayerAlertStore.resetIqamaConfigs()
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setPrayerPreAdhanDuaConfig(prayerType: PrayerType, config: PrayerPreAdhanDuaConfig) {
         perPrayerAlertStore.setPreAdhanDuaConfig(prayerType, config)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun applyPreAdhanDuaToAll(config: PrayerPreAdhanDuaConfig) {
         perPrayerAlertStore.applyPreAdhanDuaToAll(config)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun resetPerPrayerPreAdhanDuas() {
         perPrayerAlertStore.resetPreAdhanDuaConfigs()
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setMorningAthkarSettings(enabled: Boolean, time: String) {
@@ -1122,11 +1229,17 @@ class AppPreferences(private val context: Context) {
 
     fun setPostPrayerAthkarSettings(enabled: Boolean, time: String) {
         prefs.edit()
+            .putBoolean("post_prayer_athkar", enabled)
             .putBoolean("post_prayer_athkar_rem", enabled)
             .putString("post_prayer_athkar_time", time)
             .apply()
+        _postPrayerAthkarEnabled.value = enabled
         _postPrayerAthkarReminder.value = enabled
         _postPrayerAthkarTime.value = time
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setPostPrayerAthkarSound(soundId: String) {
@@ -1294,6 +1407,10 @@ class AppPreferences(private val context: Context) {
     fun setPostPrayerDelayMinutes(mins: Int) {
         prefs.edit().putInt("post_prayer_delay_mins", mins).apply()
         _postPrayerDelayMinutes.value = mins
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun lockDeveloper() {
@@ -1832,6 +1949,10 @@ class AppPreferences(private val context: Context) {
         val normalized = if (mode == "fullscreen") "fullscreen" else "normal"
         prefs.edit().putString("adhan_notification_mode", normalized).apply()
         _adhanNotificationMode.value = normalized
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     /**
@@ -1849,6 +1970,7 @@ class AppPreferences(private val context: Context) {
             .putBoolean("pre_prayer_big_msg", true)
             .putBoolean("iqama_reminder", true)
             .putBoolean("post_prayer_athkar", true)
+            .putBoolean("post_prayer_athkar_rem", true)
             .putBoolean("post_prayer_athkar_sound_enabled", true)
             .putBoolean("morning_athkar_rem", true)
             .putBoolean("morning_athkar_sound_enabled", true)
@@ -1873,6 +1995,7 @@ class AppPreferences(private val context: Context) {
         _prePrayerBigMessage.value = true
         _iqamaReminderEnabled.value = true
         _postPrayerAthkarEnabled.value = true
+        _postPrayerAthkarReminder.value = true
         _postPrayerAudioEnabled.value = true
         _morningAthkarReminder.value = true
         _morningAthkarSoundEnabled.value = true
@@ -1887,6 +2010,8 @@ class AppPreferences(private val context: Context) {
         _dailyQuoteReminderEnabled.value = true
         _dailyWisdomReminderEnabled.value = true
         _salawatReminderEnabled.value = true
+        perPrayerAlertStore.syncGlobalPreAdhanEnabledAndMinutes(true, _preAdhanMinutes.value)
+        perPrayerAlertStore.syncGlobalIqama(true, _iqamaMinutesAfter.value, _iqamaSoundType.value)
 
         try {
             com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
@@ -1905,11 +2030,107 @@ class AppPreferences(private val context: Context) {
 
     fun setAdhanWindowScene(scene: String) {
         val normalized = when (scene) {
-            "twilight_mosque", "kaaba_night", "emerald_lantern", "minarets_sunset" -> scene
-            else -> "minarets_sunset"
+            "auto", "twilight_mosque", "kaaba_night", "emerald_lantern", "minarets_sunset" -> scene
+            else -> "auto"
         }
         prefs.edit().putString("adhan_window_scene", normalized).apply()
         _adhanWindowScene.value = normalized
+    }
+
+    fun setAdhanTextScale(scale: Float) {
+        val clamped = scale.coerceIn(0.6f, 1.6f)
+        prefs.edit().putFloat("adhan_text_scale", clamped).apply()
+        _adhanTextScale.value = clamped
+    }
+
+    fun setAdhanTextColorHex(colorHex: Long) {
+        prefs.edit().putLong("adhan_text_color_hex", colorHex).apply()
+        _adhanTextColorHex.value = colorHex
+    }
+
+    fun setAdhanTextOffset(offsetX: Float, offsetY: Float) {
+        val clampedX = offsetX.coerceIn(-160f, 160f)
+        val clampedY = offsetY.coerceIn(-220f, 220f)
+        prefs.edit()
+            .putFloat("adhan_text_offset_x", clampedX)
+            .putFloat("adhan_text_offset_y", clampedY)
+            .apply()
+        _adhanTextOffsetX.value = clampedX
+        _adhanTextOffsetY.value = clampedY
+    }
+
+    fun resetAdhanTextStyle() {
+        prefs.edit()
+            .putFloat("adhan_text_scale", 1.0f)
+            .putLong("adhan_text_color_hex", 0xFFFFFFFFL)
+            .putFloat("adhan_text_offset_x", 0f)
+            .putFloat("adhan_text_offset_y", 0f)
+            .apply()
+        _adhanTextScale.value = 1.0f
+        _adhanTextColorHex.value = 0xFFFFFFFFL
+        _adhanTextOffsetX.value = 0f
+        _adhanTextOffsetY.value = 0f
+    }
+
+    fun setAdhanCustomMedia(path: String, mediaType: String) {
+        val normalizedType = when (mediaType.lowercase()) {
+            "video", "gif", "image" -> mediaType.lowercase()
+            else -> "image"
+        }
+        prefs.edit()
+            .putString("adhan_custom_media_path", path)
+            .putString("adhan_custom_media_type", normalizedType)
+            .apply()
+        _adhanCustomMediaPath.value = path
+        _adhanCustomMediaType.value = normalizedType
+    }
+
+    fun clearAdhanCustomMedia() {
+        val oldPath = _adhanCustomMediaPath.value
+        if (oldPath.isNotBlank()) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        prefs.edit()
+            .remove("adhan_custom_media_path")
+            .remove("adhan_custom_media_type")
+            .apply()
+        _adhanCustomMediaPath.value = ""
+        _adhanCustomMediaType.value = ""
+    }
+
+    fun setAppCustomBgPath(path: String) {
+        prefs.edit()
+            .putString("app_custom_bg_path", path)
+            .putString("bg_theme", "custom_phone")
+            .apply()
+        _appCustomBgPath.value = path
+        _appBackgroundTheme.value = "custom_phone"
+    }
+
+    fun clearAppCustomBgPath() {
+        val oldPath = _appCustomBgPath.value
+        if (oldPath.isNotBlank()) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        prefs.edit().remove("app_custom_bg_path").apply()
+        _appCustomBgPath.value = ""
+        if (_appBackgroundTheme.value == "custom_phone") {
+            setAppBackgroundTheme("emerald")
+        }
+    }
+
+    fun setWuduCustomVideoPath(path: String) {
+        prefs.edit().putString("wudu_custom_video_path", path).apply()
+        _wuduCustomVideoPath.value = path
+    }
+
+    fun clearWuduCustomVideoPath() {
+        val oldPath = _wuduCustomVideoPath.value
+        if (oldPath.isNotBlank()) {
+            runCatching { java.io.File(oldPath).delete() }
+        }
+        prefs.edit().remove("wudu_custom_video_path").apply()
+        _wuduCustomVideoPath.value = ""
     }
 
     fun setQuranReaderMode(mode: String) {

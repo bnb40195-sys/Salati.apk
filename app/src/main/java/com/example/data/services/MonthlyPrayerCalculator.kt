@@ -16,11 +16,17 @@ object MonthlyPrayerCalculator {
         juristic: JuristicMethod,
         offsets: Map<PrayerType, Int>
     ): List<DayPrayerTimes> {
+        val zoneId = PrayerTimeCalculator.formatGmtZoneId(city.timezoneOffsetHours)
+        val tz = java.util.TimeZone.getTimeZone(zoneId)
         val list = mutableListOf<DayPrayerTimes>()
-        val cal = Calendar.getInstance().apply {
+        val cal = Calendar.getInstance(tz).apply {
             set(Calendar.YEAR, year)
             set(Calendar.MONTH, month - 1)
             set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
         val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
 
@@ -34,7 +40,8 @@ object MonthlyPrayerCalculator {
                 juristic = juristic,
                 offsets = offsets,
                 cityName = city.nameAr,
-                countryName = city.countryAr
+                countryName = city.countryAr,
+                timeZoneId = zoneId
             )
             list.add(dayTimes)
         }

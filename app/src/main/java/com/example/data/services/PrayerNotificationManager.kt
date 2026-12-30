@@ -19,6 +19,8 @@ class PrayerNotificationManager(private val context: Context) {
         const val CHANNEL_SALAWAT = "deeni_salawat_channel"
         const val CHANNEL_ONGOING = "deeni_ongoing_prayer_channel"
         const val CHANNEL_ADHAN = "deeni_adhan_channel"
+        const val CHANNEL_ADHAN_FULLSCREEN = "deeni_adhan_fullscreen_v2"
+        const val CHANNEL_SILENT_REMINDERS = "deeni_silent_reminders_v1"
         const val CHANNEL_CENTER = "deeni_center_alerts"
         const val CHANNEL_DAILY_INSPIRATION = "deeni_daily_inspiration"
 
@@ -73,6 +75,33 @@ class PrayerNotificationManager(private val context: Context) {
             ).apply {
                 description = "تنبيهات دخول وقت الصلاة والإقامة"
                 enableVibration(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+
+            // Dedicated Full-Screen Adhan Channel (no system chime so MediaPlayer Adhan plays cleanly)
+            val adhanFullScreenChannel = NotificationChannel(
+                CHANNEL_ADHAN_FULLSCREEN,
+                "رسالة الأذان الكبيرة وشاشة القفل",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعار الأذان الكبير على شاشة القفل مع صوت الأذان المخصص"
+                enableVibration(true)
+                setSound(null, null)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+                setShowBadge(true)
+            }
+
+            // Dedicated Silent Reminders Channel (for silent Surah reminders, occasions, and gradual Athkar steps)
+            val silentRemindersChannel = NotificationChannel(
+                CHANNEL_SILENT_REMINDERS,
+                "التذكيرات الصامتة (السور والمناسبات والأذكار التدريجية)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات نصية هادئة بدون صوت أو اهتزاز"
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
 
             // Center Alerts Channel
@@ -98,6 +127,8 @@ class PrayerNotificationManager(private val context: Context) {
             notificationManager.createNotificationChannel(salawatChannel)
             notificationManager.createNotificationChannel(ongoingChannel)
             notificationManager.createNotificationChannel(adhanChannel)
+            notificationManager.createNotificationChannel(adhanFullScreenChannel)
+            notificationManager.createNotificationChannel(silentRemindersChannel)
             notificationManager.createNotificationChannel(centerChannel)
             notificationManager.createNotificationChannel(dailyInspirationChannel)
         }
@@ -129,7 +160,7 @@ class PrayerNotificationManager(private val context: Context) {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
 
-            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only") {
+            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only" && replaySoundId != "silent") {
                 val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                     action = ACTION_REPLAY_REMINDER_SOUND
                     putExtra(EXTRA_NOTIFICATION_ID, NOTIFICATION_ID_SALAWAT)
@@ -307,7 +338,7 @@ class PrayerNotificationManager(private val context: Context) {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
 
-            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only") {
+            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only" && replaySoundId != "silent") {
                 val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                     action = ACTION_REPLAY_REMINDER_SOUND
                     putExtra(EXTRA_NOTIFICATION_ID, NOTIFICATION_ID_ADHAN_REMINDER)
@@ -387,20 +418,24 @@ class PrayerNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val isFajr = prayerTypeName == com.example.data.models.PrayerType.FAJR.name || prayerName.contains("الفجر")
+        val adhanLines = AdhanTextCatalog.getWrittenAdhanLines(isFajr)
         val displayMuadhin = muadhinName.takeIf { it.isNotBlank() }?.let { " • بصوت $it" }.orEmpty()
         val displayTime = prayerTime.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
         val title = "🕌 الله أكبر • حان الآن أذان $prayerName$displayTime"
-        val shortMessage = "دخل وقت $prayerName في $cityName$displayMuadhin • حي على الصلاة"
+        val shortMessage = "الله أكبر، الله أكبر • دخل وقت $prayerName في $cityName$displayMuadhin"
         val bigMessage = buildString {
-            append("الله أكبر، الله أكبر\n")
             append("حان الآن موعد أذان ").append(prayerName)
             if (prayerTime.isNotBlank()) append(" الساعة ").append(prayerTime)
             if (cityName.isNotBlank()) append(" في ").append(cityName)
             if (muadhinName.isNotBlank()) append("\nبصوت: ").append(muadhinName)
-            append("\n\n«اللهم رب هذه الدعوة التامة، والصلاة القائمة، آت محمداً الوسيلة والفضيلة، وابعثه مقاماً محموداً الذي وعدته»")
+            append("\n\n【 نص الأذان مكتوباً 】\n")
+            append(adhanLines.joinToString("\n"))
+            append("\n\n【 الدعاء بعد الأذان 】\n")
+            append(AdhanTextCatalog.POST_ADHAN_DUA_AR)
         }
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN_FULLSCREEN)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(shortMessage)
@@ -417,7 +452,7 @@ class PrayerNotificationManager(private val context: Context) {
             .setContentIntent(if (isFullScreenMode) fullScreenPendingIntent else mainPendingIntent)
             .addAction(android.R.drawable.ic_menu_view, "شاشة الأذان", fullScreenPendingIntent)
 
-        if (soundId.isNotBlank() && soundId != "vibrate_only") {
+        if (soundId.isNotBlank() && soundId != "vibrate_only" && soundId != "silent") {
             val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                 action = ACTION_REPLAY_REMINDER_SOUND
                 putExtra(EXTRA_NOTIFICATION_ID, NOTIFICATION_ID_ADHAN_FULLSCREEN)
@@ -480,7 +515,7 @@ class PrayerNotificationManager(private val context: Context) {
             replayIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(context, CHANNEL_ADHAN)
+        return NotificationCompat.Builder(context, CHANNEL_ADHAN_FULLSCREEN)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body.ifBlank { "تشغيل صوت التذكير في الخلفية" })
@@ -591,16 +626,22 @@ class PrayerNotificationManager(private val context: Context) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+            val isSilent = replaySoundId.isNullOrBlank() || replaySoundId == "silent"
+            val hasAudibleSound = !isSilent && replaySoundId != "vibrate_only"
+            val channelId = if (isSilent) CHANNEL_SILENT_REMINDERS else CHANNEL_ADHAN
+
+            val builder = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                .setSilent(isSilent)
                 .setContentIntent(pendingIntent)
 
-            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only") {
+            if (hasAudibleSound) {
                 val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                     action = ACTION_REPLAY_REMINDER_SOUND
                     putExtra(EXTRA_NOTIFICATION_ID, notificationId)
@@ -618,7 +659,7 @@ class PrayerNotificationManager(private val context: Context) {
                 builder.addAction(android.R.drawable.ic_media_play, "إعادة تشغيل", replayPendingIntent)
             }
 
-            if (withAudioStopAction) {
+            if (withAudioStopAction && hasAudibleSound) {
                 val stopIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                     action = ACTION_STOP_ATHKAR_ALERT
                     putExtra(EXTRA_NOTIFICATION_ID, notificationId)
@@ -661,16 +702,90 @@ class PrayerNotificationManager(private val context: Context) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val builder = NotificationCompat.Builder(context, CHANNEL_ADHAN)
+            val isSilent = replaySoundId.isNullOrBlank() || replaySoundId == "silent"
+            val hasAudibleSound = !isSilent && replaySoundId != "vibrate_only"
+            val channelId = if (isSilent) CHANNEL_SILENT_REMINDERS else CHANNEL_ADHAN
+
+            val builder = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                .setSilent(isSilent)
                 .setContentIntent(pendingIntent)
 
-            if (!replaySoundId.isNullOrBlank() && replaySoundId != "vibrate_only") {
+            if (hasAudibleSound) {
+                val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
+                    action = ACTION_REPLAY_REMINDER_SOUND
+                    putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                    putExtra(EXTRA_REPLAY_SOUND_ID, replaySoundId)
+                    if (!replaySoundUrl.isNullOrBlank()) {
+                        putExtra(EXTRA_REPLAY_SOUND_URL, replaySoundUrl)
+                    }
+                }
+                val replayPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    notificationId + 900,
+                    replayIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_play, "إعادة تشغيل", replayPendingIntent)
+
+                val stopIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
+                    action = ACTION_STOP_ATHKAR_ALERT
+                    putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                }
+                val stopPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    notificationId + 500,
+                    stopIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_media_pause, "إيقاف الصوت", stopPendingIntent)
+            }
+
+            notificationManager.notify(notificationId, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showSpecialOccasionNotification(
+        notificationId: Int,
+        title: String,
+        body: String,
+        replaySoundId: String? = null,
+        replaySoundUrl: String? = null
+    ) {
+        try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = "com.example.OPEN_OCCASION_$notificationId"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val isSilent = replaySoundId.isNullOrBlank() || replaySoundId == "silent"
+            val hasAudibleSound = !isSilent && replaySoundId != "vibrate_only"
+            val channelId = if (isSilent) CHANNEL_SILENT_REMINDERS else CHANNEL_ADHAN
+
+            val builder = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setSilent(isSilent)
+                .setContentIntent(pendingIntent)
+
+            if (hasAudibleSound) {
                 val replayIntent = Intent(context, AdhanReminderStopReceiver::class.java).apply {
                     action = ACTION_REPLAY_REMINDER_SOUND
                     putExtra(EXTRA_NOTIFICATION_ID, notificationId)

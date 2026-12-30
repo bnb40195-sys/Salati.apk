@@ -31,7 +31,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val soundUrl = intent.getStringExtra(EXTRA_SOUND_URL)
         val withStopAction = intent.getBooleanExtra(
             EXTRA_WITH_STOP_ACTION,
-            soundId.isNotBlank() && soundId != "vibrate_only"
+            soundId.isNotBlank() && soundId != "vibrate_only" && soundId != "silent"
         )
         val athkarCategoryId = intent.getStringExtra(EXTRA_ATHKAR_CATEGORY)
         val dailyTypeId = intent.getStringExtra(EXTRA_DAILY_TYPE_ID)
@@ -49,7 +49,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         }
 
         val appContext = context.applicationContext
-        val replayableSoundId = soundId.takeIf { it.isNotBlank() && it != "vibrate_only" }
+        val replayableSoundId = soundId.takeIf { it.isNotBlank() && it != "vibrate_only" && it != "silent" }
         val notifManager = PrayerNotificationManager(appContext)
         val willPlaySound = replayableSoundId != null && channelKind != KIND_DAILY_INSPIRATION
         var startedByForegroundService = false
@@ -65,9 +65,22 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             }
             KIND_AT_ADHAN -> {
                 val effectiveSound = replayableSoundId ?: "raw_adhan_complete"
+                val resolvedPrayerName = prayerName.ifBlank { "الصلاة" }
+                // Post the big full-screen Adhan notification immediately so strict OEM devices never drop it
+                notifManager.showAdhanAlertNotification(
+                    prayerName = resolvedPrayerName,
+                    prayerTime = prayerTime,
+                    cityName = cityName,
+                    isFullScreenMode = isFullScreen,
+                    muadhinName = muadhinName,
+                    soundId = effectiveSound,
+                    soundUrl = soundUrl,
+                    prayerTypeName = prayerTypeName,
+                    audioStartedByService = true
+                )
                 startedByForegroundService = AdhanAlertForegroundService.startAdhan(
                     context = appContext,
-                    prayerName = prayerName.ifBlank { "الصلاة" },
+                    prayerName = resolvedPrayerName,
                     prayerTime = prayerTime,
                     cityName = cityName,
                     muadhinName = muadhinName,
@@ -77,16 +90,19 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     soundUrl = soundUrl
                 )
                 if (!startedByForegroundService) {
-                    notifManager.showAdhanAlertNotification(
-                        prayerName = prayerName.ifBlank { "الصلاة" },
-                        prayerTime = prayerTime,
-                        cityName = cityName,
-                        isFullScreenMode = isFullScreen,
-                        muadhinName = muadhinName,
+                    // Fallback audio if foreground service start is blocked by OS
+                    playBackgroundSound(
+                        context = appContext,
                         soundId = effectiveSound,
-                        soundUrl = soundUrl,
-                        prayerTypeName = prayerTypeName,
-                        audioStartedByService = false
+                        customAudioUrl = soundUrl
+                    )
+                }
+                if (AdhanTextCatalog.isFridayFirstAdhan(prayerTypeName, resolvedPrayerName)) {
+                    notifManager.showSalawatNotification(
+                        title = "💚 الأذان الأول للجمعة • تذكير بالصلاة على النبي ﷺ",
+                        message = AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
+                        replaySoundId = null,
+                        replaySoundUrl = null
                     )
                 }
             }
@@ -119,6 +135,15 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     replaySoundUrl = soundUrl
                 )
             }
+            KIND_SPECIAL_OCCASION -> {
+                notifManager.showSpecialOccasionNotification(
+                    notificationId = notificationId,
+                    title = title,
+                    body = body,
+                    replaySoundId = replayableSoundId,
+                    replaySoundUrl = soundUrl
+                )
+            }
             else -> {
                 notifManager.showAthkarReminderNotification(
                     notificationId = notificationId,
@@ -136,7 +161,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             guardPrefs.edit().putBoolean(guardKey, true).apply()
         }
 
-        if (willPlaySound && replayableSoundId != null && !startedByForegroundService) {
+        if (willPlaySound && replayableSoundId != null && channelKind != KIND_AT_ADHAN && !startedByForegroundService) {
             startedByForegroundService = AdhanAlertForegroundService.startAlertSound(
                 context = appContext,
                 notificationId = notificationId,
@@ -200,6 +225,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val KIND_ATHKAR = "athkar"
         const val KIND_DAILY_INSPIRATION = "daily_inspiration"
         const val KIND_SURAH_REMINDER = "surah_reminder"
+        const val KIND_SPECIAL_OCCASION = "special_occasion"
         const val KIND_SALAWAT = "salawat"
 
         @Volatile
@@ -234,7 +260,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             onStartedOrFailed: (() -> Unit)? = null
         ) {
             val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
-            if (normalized == "vibrate_only") {
+            if (normalized == "vibrate_only" || normalized == "silent") {
                 onStartedOrFailed?.invoke()
                 return
             }

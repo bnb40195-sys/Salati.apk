@@ -155,7 +155,7 @@ internal fun AthkarSanctuaryHeader(
                 )
             }
 
-            // 4-Tab Segmented Sanctuary Bar (الأذكار / الأدعية / حصن المسلم / الحج والعمرة)
+            // 3-Tab Segmented Sanctuary Bar (الأذكار / الأدعية / الحج والعمرة)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -173,11 +173,10 @@ internal fun AthkarSanctuaryHeader(
                         val sideIcon: ImageVector = when (side) {
                             AthkarMainSide.ATHKAR -> Icons.Filled.AutoAwesome
                             AthkarMainSide.DUAS -> Icons.Filled.VolunteerActivism
-                            AthkarMainSide.HISN_MUSLIM -> Icons.Filled.MenuBook
                             AthkarMainSide.HAJJ_UMRAH -> Icons.Filled.Mosque
                         }
                         val shortLabel = when (side) {
-                            AthkarMainSide.HAJJ_UMRAH -> "الحج"
+                            AthkarMainSide.HAJJ_UMRAH -> "الحج والعمرة"
                             else -> side.titleAr
                         }
                         Surface(

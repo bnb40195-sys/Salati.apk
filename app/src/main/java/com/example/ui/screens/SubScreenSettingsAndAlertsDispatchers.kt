@@ -768,9 +768,16 @@ internal fun DispatchAlertsAndRemindersScreen(
     val surahReminders by appPreferences.surahReminders.collectAsStateWithLifecycle()
     val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val rescheduleAlarms = {
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
     val playAlertSound: (String) -> Unit = { soundId ->
         val normalized = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
-        if (normalized != "vibrate_only") {
+        if (normalized != "vibrate_only" && normalized != AlertSoundsCatalog.SILENT_SOUND_ID) {
             val customAudio = adhanAudiosList.find { it.id == normalized }
             val customUrl = customAudio?.audioUrl?.takeIf { normalized.startsWith("custom_snd_") }
             smartVoiceManager.playAdhanReminderSound(normalized, customUrl)
@@ -823,14 +830,35 @@ internal fun DispatchAlertsAndRemindersScreen(
         onStopDailySpeaking = { smartVoiceManager.stop() },
         specialOccasions = specialOccasions,
         adhanAudiosList = adhanAudiosList,
-        onUpsertSpecialOccasion = { appPreferences.alertsStore.upsertSpecialOccasion(it) },
-        onDeleteSpecialOccasion = { appPreferences.alertsStore.deleteSpecialOccasion(it) },
-        onResetSpecialOccasions = { appPreferences.alertsStore.resetSpecialOccasions() },
+        onUpsertSpecialOccasion = {
+            appPreferences.alertsStore.upsertSpecialOccasion(it)
+            rescheduleAlarms()
+        },
+        onDeleteSpecialOccasion = {
+            appPreferences.alertsStore.deleteSpecialOccasion(it)
+            rescheduleAlarms()
+        },
+        onResetSpecialOccasions = {
+            appPreferences.alertsStore.resetSpecialOccasions()
+            rescheduleAlarms()
+        },
         surahReminders = surahReminders,
-        onUpsertSurahReminder = { appPreferences.surahRemindersStore.upsertReminder(it) },
-        onToggleSurahReminder = { id, enabled -> appPreferences.surahRemindersStore.toggleReminder(id, enabled) },
-        onDeleteSurahReminder = { appPreferences.surahRemindersStore.deleteReminder(it) },
-        onResetSurahReminders = { appPreferences.surahRemindersStore.resetToDefaults() },
+        onUpsertSurahReminder = {
+            appPreferences.surahRemindersStore.upsertReminder(it)
+            rescheduleAlarms()
+        },
+        onToggleSurahReminder = { id, enabled ->
+            appPreferences.surahRemindersStore.toggleReminder(id, enabled)
+            rescheduleAlarms()
+        },
+        onDeleteSurahReminder = {
+            appPreferences.surahRemindersStore.deleteReminder(it)
+            rescheduleAlarms()
+        },
+        onResetSurahReminders = {
+            appPreferences.surahRemindersStore.resetToDefaults()
+            rescheduleAlarms()
+        },
         modifier = modifier
     )
 }

@@ -62,10 +62,13 @@ object AlertSoundsCatalog {
         AlertSoundOption("raw_athkar_wakeup", "ذكر الاستيقاظ من النوم", "الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور")
     )
 
+    const val SILENT_SOUND_ID = "silent"
+    const val SILENT_SOUND_NAME = "بدون صوت (صامت)"
+
     fun normalizeSoundId(soundId: String?, fallback: String = "raw_adhan_complete"): String {
         val id = soundId?.trim().orEmpty()
         if (id.isEmpty()) return fallback
-        if (id == "vibrate_only" || id == "default") return id
+        if (id == SILENT_SOUND_ID || id == "vibrate_only" || id == "default") return id
         if (id.startsWith("custom_snd_") || id.startsWith("raw_")) {
             return if (id.startsWith("raw_") && builtInAlertSounds.none { it.id == id }) fallback else id
         }
@@ -87,6 +90,7 @@ object AlertSoundsCatalog {
 
     fun resolveSoundName(soundId: String, adhanAudios: List<AdhanAudioModel> = emptyList()): String {
         val normalized = normalizeSoundId(soundId)
+        if (normalized == SILENT_SOUND_ID) return SILENT_SOUND_NAME
         if (normalized == "vibrate_only") return "اهتزاز لطيف فقط"
         if (normalized == "default") return "الافتراضي (المؤذن الرئيسي)"
         builtInAlertSounds.find { it.id == normalized }?.let { return it.titleAr }

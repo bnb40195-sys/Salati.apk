@@ -14,12 +14,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -217,6 +220,12 @@ class MainActivity : ComponentActivity() {
             val asrAdhanSound by appPreferences.asrAdhanSound.collectAsStateWithLifecycle()
             val maghribAdhanSound by appPreferences.maghribAdhanSound.collectAsStateWithLifecycle()
             val ishaAdhanSound by appPreferences.ishaAdhanSound.collectAsStateWithLifecycle()
+            val fridayFirstAdhanEnabled by appPreferences.fridayFirstAdhan.collectAsStateWithLifecycle()
+            val fridaySecondAdhanEnabled by appPreferences.fridaySecondAdhan.collectAsStateWithLifecycle()
+            val fridayFirstAdhanMinutesBefore by appPreferences.fridayFirstAdhanMinutesBefore.collectAsStateWithLifecycle()
+            val fridaySecondAdhanMinutes by appPreferences.fridaySecondAdhanMinutes.collectAsStateWithLifecycle()
+            val fridayFirstAdhanSound by appPreferences.fridayFirstAdhanSound.collectAsStateWithLifecycle()
+            val fridaySecondAdhanSound by appPreferences.fridaySecondAdhanSound.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -326,7 +335,8 @@ class MainActivity : ComponentActivity() {
                         juristic = juristicMethod,
                         offsets = prayerOffsets,
                         cityName = selectedCity.nameAr,
-                        countryName = selectedCity.countryAr
+                        countryName = selectedCity.countryAr,
+                        timeZoneId = PrayerTimeCalculator.formatGmtZoneId(selectedCity.timezoneOffsetHours)
                     )
                 )
             }
@@ -380,11 +390,12 @@ class MainActivity : ComponentActivity() {
                 dailyHadithReminderEnabled, dailyHadithTime,
                 dailyQuoteReminderEnabled, dailyQuoteTime,
                 dailyWisdomReminderEnabled, dailyWisdomTime,
-                surahReminders,
+                surahReminders, specialOccasions,
                 selectedMuadhin, fajrAdhanSound, dhuhrAdhanSound, asrAdhanSound, maghribAdhanSound, ishaAdhanSound,
-                salawatReminderEnabled, salawatInterval, salawatSoundType
+                salawatReminderEnabled, salawatInterval, salawatSoundType,
+                fridayFirstAdhanEnabled, fridayFirstAdhanMinutesBefore, fridayFirstAdhanSound,
+                fridaySecondAdhanEnabled, fridaySecondAdhanMinutes, fridaySecondAdhanSound
             ) {
-                if (!isAccountAuthenticated) return@LaunchedEffect
                 ReminderAlarmScheduler.scheduleAllUpcomingAlarms(
                     context = applicationContext,
                     city = selectedCity,
@@ -437,6 +448,7 @@ class MainActivity : ComponentActivity() {
                     sleepAthkarSoundEnabled = sleepAthkarSoundEnabled,
                     sleepAthkarSoundId = sleepAthkarSound,
                     surahReminders = surahReminders,
+                    specialOccasions = specialOccasions,
                     perPrayerAdhanSounds = mapOf(
                         PrayerType.FAJR to fajrAdhanSound,
                         PrayerType.DHUHR to dhuhrAdhanSound,
@@ -447,7 +459,13 @@ class MainActivity : ComponentActivity() {
                     defaultAdhanSoundId = selectedMuadhin,
                     salawatEnabled = salawatReminderEnabled,
                     salawatIntervalMinutes = salawatInterval,
-                    salawatSoundId = salawatSoundType
+                    salawatSoundId = salawatSoundType,
+                    fridayFirstAdhanEnabled = fridayFirstAdhanEnabled,
+                    fridayFirstAdhanMinutesBefore = fridayFirstAdhanMinutesBefore,
+                    fridayFirstAdhanSoundId = fridayFirstAdhanSound,
+                    fridaySecondAdhanEnabled = fridaySecondAdhanEnabled,
+                    fridaySecondAdhanMinutes = fridaySecondAdhanMinutes,
+                    fridaySecondAdhanSoundId = fridaySecondAdhanSound
                 )
             }
 
@@ -468,7 +486,10 @@ class MainActivity : ComponentActivity() {
                 iqamaReminderEnabled, iqamaMinutesAfter, iqamaSoundType,
                 perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
                 postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled, postPrayerAthkarSound,
-                creatorPhoneReminders, surahReminders
+                creatorPhoneReminders, surahReminders,
+                fridayFirstAdhanEnabled, fridayFirstAdhanMinutesBefore, fridayFirstAdhanSound,
+                fridaySecondAdhanEnabled, fridaySecondAdhanMinutes, fridaySecondAdhanSound,
+                salawatSoundType
             ) {
                 if (!isAccountAuthenticated) return@LaunchedEffect
                 val guardPrefs = applicationContext.getSharedPreferences("deeni_notif_guard", android.content.Context.MODE_PRIVATE)
@@ -491,7 +512,7 @@ class MainActivity : ComponentActivity() {
                         soundId,
                         if (forAthkar) "raw_athkar_wakeup" else "raw_adhan_fajr_afasy"
                     )
-                    if (normalizedId == "vibrate_only") return
+                    if (normalizedId == "vibrate_only" || normalizedId == "silent") return
                     val customUrl = resolveCustomUrl(normalizedId)
                     if (forAthkar) {
                         smartVoiceManager.playAthkarAlertSound(normalizedId, customUrl, useAlarmUsage = true)
@@ -601,11 +622,10 @@ class MainActivity : ComponentActivity() {
                         val targetMins = parseMins(occ.time)
                         val guardKey = "sched_occ_${occ.id}_${occ.time}_$todayKey"
                         if (occ.isEnabled && isOccasionToday && targetMins != null && nowMins in targetMins..(targetMins + 2) && !guardPrefs.getBoolean(guardKey, false)) {
-                            prayerNotificationManager.showAthkarReminderNotification(
+                            prayerNotificationManager.showSpecialOccasionNotification(
                                 notificationId = 2400 + idx,
                                 title = occ.titleAr,
                                 body = DigitFormatter.format("${occ.subtitleAr} • ${occ.dateDescAr}", digitType),
-                                withAudioStopAction = occ.soundId != "vibrate_only",
                                 replaySoundId = occ.soundId,
                                 replaySoundUrl = resolveCustomUrl(occ.soundId)
                             )
@@ -622,8 +642,11 @@ class MainActivity : ComponentActivity() {
                         val iqamaMins = iqamaMinutesAfter.coerceIn(1, 45)
                         val postDelay = postPrayerDelayMinutes.coerceIn(1, 60)
                         val preAdhanActive = adhanReminderSoundEnabled || preAdhanSoundEnabled || prePrayerBigMsg
-                        val timeFmt = if (timeFormat == "24h") java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                        else java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))
+                        val cityZone = java.util.TimeZone.getTimeZone(PrayerTimeCalculator.formatGmtZoneId(selectedCity.timezoneOffsetHours))
+                        val timeFmt = (if (timeFormat == "24h") java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                        else java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar"))).apply {
+                            timeZone = cityZone
+                        }
 
                         val dailyPrayers = listOf(
                             PrayerType.FAJR to pt.fajr,
@@ -653,7 +676,7 @@ class MainActivity : ComponentActivity() {
                                     val duaSuffix = effectivePreText.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                                     prayerNotificationManager.showAdhanReminderNotification(
                                         title = "🔔 تذكير قبل الأذان • ${pType.arName}",
-                                        message = "اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}$duaSuffix",
+                                        message = "اللهُ أَكْبَرُ • اقترب موعد أذان ${pType.arName} بعد $minsText دقائق ($pTimeFormatted) في ${selectedCity.nameAr}$duaSuffix",
                                         replaySoundId = effectivePreSound,
                                         replaySoundUrl = resolveCustomUrl(effectivePreSound)
                                     )
@@ -663,7 +686,8 @@ class MainActivity : ComponentActivity() {
                             }
 
                             // 4b. تنبيه عند الأذان
-                            if (atAdhanSoundEnabled) {
+                            val isFridayDhuhr = (dayOfWeek == Calendar.FRIDAY && pType == PrayerType.DHUHR)
+                            if (atAdhanSoundEnabled && !(isFridayDhuhr && fridaySecondAdhanEnabled)) {
                                 val guardKey = "sched_at_adhan_${pType.name}_$todayKey"
                                 if (nowMillis in pMillis..(pMillis + 90_000L) &&
                                     !guardPrefs.getBoolean(guardKey, false)
@@ -704,6 +728,121 @@ class MainActivity : ComponentActivity() {
                                         playScheduledAlertSound(prayerAdhanSound)
                                     }
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
+                                }
+                            }
+
+                            // 4b-Friday. أذان الجمعة الأول + تذكير الصلاة على النبي ﷺ + أذان الجمعة الثاني
+                            if (isFridayDhuhr) {
+                                val firstMinsBefore = fridayFirstAdhanMinutesBefore.coerceIn(5, 120)
+                                val firstAtMillis = pMillis - (firstMinsBefore * 60_000L)
+                                if (fridayFirstAdhanEnabled) {
+                                    val firstGuardKey = "sched_friday_first_$todayKey"
+                                    if (nowMillis in firstAtMillis..(firstAtMillis + 90_000L) &&
+                                        !guardPrefs.getBoolean(firstGuardKey, false)
+                                    ) {
+                                        val firstTimeFmt = DigitFormatter.format(timeFmt.format(Date(firstAtMillis)), digitType)
+                                        val firstSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                            fridayFirstAdhanSound,
+                                            "raw_adhan_nasser_qatami"
+                                        )
+                                        val firstUrl = resolveCustomUrl(firstSound)
+                                        val firstMuadhinLabel = adhanAudiosList.find { it.id == firstSound }?.nameAr.orEmpty()
+                                        val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
+                                            context = applicationContext,
+                                            prayerName = "أذان الجمعة الأول",
+                                            prayerTime = firstTimeFmt,
+                                            cityName = selectedCity.nameAr,
+                                            muadhinName = firstMuadhinLabel,
+                                            prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_FIRST,
+                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            soundId = firstSound,
+                                            soundUrl = firstUrl
+                                        )
+                                        if (!startedSvc) {
+                                            prayerNotificationManager.showAdhanAlertNotification(
+                                                prayerName = "أذان الجمعة الأول",
+                                                prayerTime = firstTimeFmt,
+                                                cityName = selectedCity.nameAr,
+                                                isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                                muadhinName = firstMuadhinLabel,
+                                                soundId = firstSound,
+                                                soundUrl = firstUrl,
+                                                prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_FIRST,
+                                                audioStartedByService = false
+                                            )
+                                            playScheduledAlertSound(firstSound)
+                                        }
+                                        prayerNotificationManager.showSalawatNotification(
+                                            title = "💚 الأذان الأول للجمعة • تذكير بالصلاة على النبي ﷺ",
+                                            message = com.example.data.services.AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
+                                            replaySoundId = null,
+                                            replaySoundUrl = null
+                                        )
+                                        guardPrefs.edit().putBoolean(firstGuardKey, true).apply()
+                                    }
+
+                                    // Mid-interval audible Friday Salawat reminder between First & Second Adhan
+                                    val midOffsetMs = (firstMinsBefore / 2).coerceAtLeast(3) * 60_000L
+                                    val salawatAtMillis = (firstAtMillis + midOffsetMs).coerceAtMost(pMillis - 60_000L)
+                                    val friSalawatGuardKey = "sched_friday_salawat_$todayKey"
+                                    if (nowMillis in salawatAtMillis..(salawatAtMillis + 90_000L) &&
+                                        !guardPrefs.getBoolean(friSalawatGuardKey, false)
+                                    ) {
+                                        val effectiveSalawatSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                            salawatSoundType,
+                                            "raw_salawat_1"
+                                        )
+                                        prayerNotificationManager.showSalawatNotification(
+                                            title = "🌿 يوم الجمعة • أكثروا من الصلاة على النبي ﷺ",
+                                            message = com.example.data.services.AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
+                                            replaySoundId = effectiveSalawatSound,
+                                            replaySoundUrl = resolveCustomUrl(effectiveSalawatSound)
+                                        )
+                                        playScheduledAlertSound(effectiveSalawatSound)
+                                        guardPrefs.edit().putBoolean(friSalawatGuardKey, true).apply()
+                                    }
+                                }
+
+                                if (fridaySecondAdhanEnabled) {
+                                    val secondAtMillis = pMillis + (fridaySecondAdhanMinutes.coerceIn(-30, 60) * 60_000L)
+                                    val secondGuardKey = "sched_friday_second_$todayKey"
+                                    if (nowMillis in secondAtMillis..(secondAtMillis + 90_000L) &&
+                                        !guardPrefs.getBoolean(secondGuardKey, false)
+                                    ) {
+                                        val secondTimeFmt = DigitFormatter.format(timeFmt.format(Date(secondAtMillis)), digitType)
+                                        val secondSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                            fridaySecondAdhanSound,
+                                            "raw_adhan_complete"
+                                        )
+                                        val secondUrl = resolveCustomUrl(secondSound)
+                                        val secondMuadhinLabel = adhanAudiosList.find { it.id == secondSound }?.nameAr.orEmpty()
+                                        val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
+                                            context = applicationContext,
+                                            prayerName = "أذان الجمعة الثاني",
+                                            prayerTime = secondTimeFmt,
+                                            cityName = selectedCity.nameAr,
+                                            muadhinName = secondMuadhinLabel,
+                                            prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_SECOND,
+                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            soundId = secondSound,
+                                            soundUrl = secondUrl
+                                        )
+                                        if (!startedSvc) {
+                                            prayerNotificationManager.showAdhanAlertNotification(
+                                                prayerName = "أذان الجمعة الثاني",
+                                                prayerTime = secondTimeFmt,
+                                                cityName = selectedCity.nameAr,
+                                                isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                                muadhinName = secondMuadhinLabel,
+                                                soundId = secondSound,
+                                                soundUrl = secondUrl,
+                                                prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_SECOND,
+                                                audioStartedByService = false
+                                            )
+                                            playScheduledAlertSound(secondSound)
+                                        }
+                                        guardPrefs.edit().putBoolean(secondGuardKey, true).apply()
+                                    }
                                 }
                             }
 
@@ -790,7 +929,12 @@ class MainActivity : ComponentActivity() {
                     surahReminders.forEachIndexed { idx, surahRem ->
                         val targetMins = parseMins(surahRem.time)
                         val guardKey = "sched_surah_${surahRem.id}_${surahRem.time}_$todayKey"
-                        if (surahRem.isEnabled && surahRem.isDueOn(dayOfWeek) &&
+                        if (surahRem.isEnabled && surahRem.isDueOnDate(
+                                cal.get(Calendar.YEAR),
+                                cal.get(Calendar.MONTH),
+                                cal.get(Calendar.DAY_OF_MONTH),
+                                dayOfWeek
+                            ) &&
                             targetMins != null && nowMins in targetMins..(targetMins + 2) &&
                             !guardPrefs.getBoolean(guardKey, false)
                         ) {
@@ -1239,6 +1383,16 @@ class MainActivity : ComponentActivity() {
             }
 
             val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()
+            val appBgTheme by appPreferences.appBackgroundTheme.collectAsStateWithLifecycle()
+            val appCustomBgPath by appPreferences.appCustomBgPath.collectAsStateWithLifecycle()
+            val appCustomBgFile = remember(appCustomBgPath) {
+                appCustomBgPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }?.takeIf { it.exists() && it.length() > 0L }
+            }
+            val appBgDrawable = remember(appBgTheme) {
+                com.example.ui.screens.AppBackgroundCatalog.resolveDrawable(appBgTheme)
+            }
+            val hasCustomPhoneBg = appBgTheme == com.example.ui.screens.AppBackgroundCatalog.CUSTOM_PHONE_ID && appCustomBgFile != null
+            val hasAnyAppBg = hasCustomPhoneBg || appBgDrawable != null
             val globalAppFontFamily = remember(readerFontId) {
                 com.example.data.models.ReaderFontsCatalog.resolveFontFamily(readerFontId)
             }
@@ -1299,8 +1453,34 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (hasCustomPhoneBg) {
+                            coil.compose.AsyncImage(
+                                model = appCustomBgFile,
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (appBgDrawable != null) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(id = appBgDrawable),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        if (hasAnyAppBg) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        if (isDarkTheme) Color.Black.copy(alpha = 0.62f)
+                                        else Color.White.copy(alpha = 0.72f)
+                                    )
+                            )
+                        }
                         Scaffold(
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = if (hasAnyAppBg) Color.Transparent else MaterialTheme.colorScheme.background
                         ) { innerPadding ->
                         val screenModifier = Modifier.padding(innerPadding)
 

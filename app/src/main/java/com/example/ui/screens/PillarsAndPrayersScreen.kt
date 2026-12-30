@@ -110,7 +110,7 @@ fun PillarsAndPrayersScreen(
     readerController: BackgroundReaderController? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 10)) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 11)) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRuqyahCategory by remember { mutableStateOf(RuqyahData.categories.first()) }
     var selectedPillar by remember { mutableStateOf<IslamPillarEntry?>(null) }
@@ -478,6 +478,7 @@ fun PillarsAndPrayersScreen(
         7 -> "التعريف والشروط والأحكام والفوائد لـ ${hijriMonths.size} شهراً هجرياً"
         8 -> "معنى لا إله إلا الله، ${tawheedDivisions.size} أقسام للتوحيد، ${tawheedConditions.size} شروط، و${islamNullifiers.size} نواقض"
         9 -> "يوم الوعيد، ${minorSigns.size} علامة صغرى، و${majorSigns.size} علامات كبرى مع الأحاديث الصحيحة"
+        11 -> "شروط الوضوء، أركانه، سننه، أحكامه، نواقضه، وفيديو طريقة الوضوء"
         else -> "مواقيت الصلاة لدول وعواصم العالم حسب القارات الست بتوقيتها المحلي"
     }
 
@@ -492,6 +493,7 @@ fun PillarsAndPrayersScreen(
         7 -> "الأشهر الهجرية"
         8 -> "قسم التوحيد"
         9 -> "علامات الساعة"
+        11 -> "قسم الوضوء"
         else -> "أوقات الصلاة العالمية"
     }
 
@@ -626,6 +628,13 @@ fun PillarsAndPrayersScreen(
                             modifier = Modifier.testTag("tab_prayer_definitions")
                         )
                         InfoSegmentPill(
+                            title = "الوضوء",
+                            icon = Icons.Filled.WaterDrop,
+                            isSelected = selectedTab == 11,
+                            onClick = { selectedTab = 11; searchQuery = "" },
+                            modifier = Modifier.testTag("tab_wudu")
+                        )
+                        InfoSegmentPill(
                             title = DigitFormatter.format("أسماء الله الحسنى (${asmaList.size})", digitType),
                             icon = Icons.Filled.AutoAwesome,
                             isSelected = selectedTab == 3,
@@ -695,6 +704,7 @@ fun PillarsAndPrayersScreen(
                         7 -> "ابحث في الأشهر الهجرية، شروطها، أحكامها، والأشهر الحرم..."
                         8 -> "ابحث في التوحيد، شروط لا إله إلا الله، ونواقض الإسلام..."
                         9 -> "ابحث في علامات الساعة والأحاديث النبوية..."
+                        11 -> "ابحث في شروط الوضوء، أركانه، أحكامه، ونواقضه..."
                         else -> "ابحث عن دولة أو عاصمة..."
                     }
                     OutlinedTextField(
@@ -1103,6 +1113,23 @@ fun PillarsAndPrayersScreen(
                     yawmAlWaeed = yawmAlWaeed,
                     minorSigns = minorSigns,
                     majorSigns = majorSigns,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            11 -> {
+                WuduScreen(
+                    digitType = digitType,
+                    externalSearchQuery = searchQuery,
+                    fontFamily = readerFontFamily,
+                    fontSizeDelta = fontSizeDelta,
+                    onIncreaseFont = increaseFont,
+                    onDecreaseFont = decreaseFont,
+                    onSpeakText = onSpeakText,
+                    onStopSpeaking = onStopSpeaking,
+                    appPreferences = appPreferences,
+                    embeddedInIslamicInfo = true,
+                    onBack = onBack,
                     modifier = Modifier.fillMaxSize()
                 )
             }

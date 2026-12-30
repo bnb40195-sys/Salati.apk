@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,23 +18,19 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mosque
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,16 +38,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -59,6 +64,7 @@ import com.example.data.local.AppPreferences
 import com.example.data.local.CustomContentManager
 import com.example.data.models.PrayerType
 import com.example.data.services.AdhanAlertForegroundService
+import com.example.data.services.AdhanTextCatalog
 import com.example.data.services.AudioPlayerManager
 import com.example.data.services.DigitFormatter
 import com.example.data.services.OfflineAudioCacheManager
@@ -67,18 +73,26 @@ import com.example.data.services.SmartVoiceManager
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 class FullScreenAdhanActivity : ComponentActivity() {
 
     private var audioPlayerManager: AudioPlayerManager? = null
     private var smartVoiceManager: SmartVoiceManager? = null
+    private val activeIntentState = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        activeIntentState.value = intent
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        activeIntentState.value = intent
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -104,57 +118,103 @@ class FullScreenAdhanActivity : ComponentActivity() {
         smartVoiceManager = voiceManager
         audioPlayerManager = player
 
-        val prayerName = intent.getStringExtra("prayer_name") ?: "صلاة المغرب"
-        val prayerTime = intent.getStringExtra("prayer_time") ?: "18:15"
-        val cityName = intent.getStringExtra("city_name") ?: appPreferences.selectedCity.value.nameAr
         val digitType = appPreferences.digitType.value
         val activePalette = appPreferences.activeColorPalette.value
-        val audioStartedByService = intent.getBooleanExtra(
-            AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
-            false
-        )
-
-        val prayerTypeExtra = intent.getStringExtra("prayer_type")
-        val resolvedPrayerType = PrayerType.values().firstOrNull { it.name == prayerTypeExtra }
-            ?: PrayerType.values().firstOrNull { prayerName.contains(it.arName) }
-        val selectedMuadhinId = appPreferences.selectedMuadhin.value
-        val perPrayerSoundId = resolvedPrayerType?.let { appPreferences.getPrayerAdhanSound(it) }
-        val intentSoundId = intent.getStringExtra("sound_id")?.takeIf { it.isNotBlank() }
-        val intentSoundUrl = intent.getStringExtra("sound_url")?.takeIf { it.isNotBlank() }
-        val effectiveSoundId = when {
-            intentSoundId != null -> intentSoundId
-            !perPrayerSoundId.isNullOrBlank() && perPrayerSoundId != "default" -> perPrayerSoundId
-            else -> selectedMuadhinId
-        }
-        val adhanAudio = customContentManager.adhanAudios.value.find { it.id == effectiveSoundId }
-            ?: customContentManager.adhanAudios.value.find { it.id == selectedMuadhinId }
-            ?: customContentManager.adhanAudios.value.firstOrNull()
-        val effectiveSoundUrl = intentSoundUrl ?: adhanAudio?.audioUrl?.takeIf {
-            effectiveSoundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
-        }
-        val muadhinLabel = intent.getStringExtra("muadhin_name")?.takeIf { it.isNotBlank() }
-            ?: adhanAudio?.nameAr
-            ?: "المؤذن"
-        val cleanPrayerName = prayerName.removePrefix("صلاة ").trim().ifBlank { prayerName }
+        val calligraphyFont = FontFamily(Font(R.font.amiri, FontWeight.Bold))
 
         setContent {
+            val currentIntent = activeIntentState.value ?: intent
+            val prayerName = currentIntent.getStringExtra("prayer_name") ?: "صلاة الفجر"
+            val prayerTime = currentIntent.getStringExtra("prayer_time") ?: "05:00"
+            val cityName = currentIntent.getStringExtra("city_name") ?: appPreferences.selectedCity.value.nameAr
+            val audioStartedByService = currentIntent.getBooleanExtra(
+                AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
+                false
+            )
+            val prayerTypeExtra = currentIntent.getStringExtra("prayer_type")
+            val resolvedPrayerType = PrayerType.values().firstOrNull { it.name == prayerTypeExtra }
+                ?: PrayerType.values().firstOrNull { prayerName.contains(it.arName) }
+            val isFajrAdhan = AdhanTextCatalog.isFajrPrayer(resolvedPrayerType, prayerName)
+            val fridayStage = when {
+                AdhanTextCatalog.isFridayFirstAdhan(prayerTypeExtra.orEmpty(), prayerName) -> AdhanTextCatalog.TYPE_FRIDAY_FIRST
+                AdhanTextCatalog.isFridaySecondAdhan(prayerTypeExtra.orEmpty(), prayerName) -> AdhanTextCatalog.TYPE_FRIDAY_SECOND
+                else -> ""
+            }
+            val isFridayFirst = fridayStage == AdhanTextCatalog.TYPE_FRIDAY_FIRST
+            val isFridaySecond = fridayStage == AdhanTextCatalog.TYPE_FRIDAY_SECOND
+            val selectedMuadhinId = appPreferences.selectedMuadhin.value
+            val perPrayerSoundId = when {
+                isFridayFirst -> appPreferences.fridayFirstAdhanSound.value
+                isFridaySecond -> appPreferences.fridaySecondAdhanSound.value
+                else -> resolvedPrayerType?.let { appPreferences.getPrayerAdhanSound(it) }
+            }
+            val intentSoundId = currentIntent.getStringExtra("sound_id")?.takeIf { it.isNotBlank() }
+            val intentSoundUrl = currentIntent.getStringExtra("sound_url")?.takeIf { it.isNotBlank() }
+            val effectiveSoundId = when {
+                intentSoundId != null -> intentSoundId
+                !perPrayerSoundId.isNullOrBlank() && perPrayerSoundId != "default" -> perPrayerSoundId
+                else -> selectedMuadhinId
+            }
+            val adhanAudio = customContentManager.adhanAudios.value.find { it.id == effectiveSoundId }
+                ?: customContentManager.adhanAudios.value.find { it.id == selectedMuadhinId }
+                ?: customContentManager.adhanAudios.value.firstOrNull()
+            val effectiveSoundUrl = intentSoundUrl ?: adhanAudio?.audioUrl?.takeIf {
+                effectiveSoundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+            }
+            val muadhinLabel = currentIntent.getStringExtra("muadhin_name")?.takeIf { it.isNotBlank() }
+                ?: adhanAudio?.nameAr
+                ?: "المؤذن"
+            val cleanPrayerName = when {
+                isFridayFirst -> "الجمعة الأول"
+                isFridaySecond -> "الجمعة الثاني"
+                else -> prayerName.removePrefix("صلاة ").trim().ifBlank { prayerName }
+            }
+            val phraseSteps = remember(isFajrAdhan, fridayStage) {
+                AdhanTextCatalog.getAdhanPhraseSteps(isFajrAdhan, fridayStage)
+            }
+
             MyApplicationTheme(darkTheme = true, palette = activePalette) {
-                val context = LocalContext.current
+                val density = LocalDensity.current
                 val visualMode by appPreferences.adhanWindowVisualMode.collectAsStateWithLifecycle()
-                val sceneId by appPreferences.adhanWindowScene.collectAsStateWithLifecycle()
+                val configuredScene by appPreferences.adhanWindowScene.collectAsStateWithLifecycle()
+                val savedTextScale by appPreferences.adhanTextScale.collectAsStateWithLifecycle()
+                val savedTextColorHex by appPreferences.adhanTextColorHex.collectAsStateWithLifecycle()
+                val savedOffsetX by appPreferences.adhanTextOffsetX.collectAsStateWithLifecycle()
+                val savedOffsetY by appPreferences.adhanTextOffsetY.collectAsStateWithLifecycle()
+                val customMediaPath by appPreferences.adhanCustomMediaPath.collectAsStateWithLifecycle()
+                val customMediaType by appPreferences.adhanCustomMediaType.collectAsStateWithLifecycle()
+                val hasCustomPhoneMedia = remember(customMediaPath) {
+                    customMediaPath.isNotBlank() && java.io.File(customMediaPath).let { it.exists() && it.length() > 0L }
+                }
                 val serviceIsPlaying by AdhanAlertForegroundService.isPlaying.collectAsStateWithLifecycle()
                 var localIsPlaying by remember { mutableStateOf(false) }
                 val isPlaying = serviceIsPlaying || localIsPlaying
+                var currentStepIndex by remember(isFajrAdhan, fridayStage) { mutableIntStateOf(0) }
 
-                val stopAllPlayback: () -> Unit = {
+                val effectiveSceneDrawable = remember(configuredScene, resolvedPrayerType, isFajrAdhan, fridayStage) {
+                    when (configuredScene) {
+                        "twilight_mosque" -> R.drawable.img_bg_twilight_mosque
+                        "kaaba_night" -> R.drawable.img_kaaba_banner
+                        "emerald_lantern" -> R.drawable.img_bg_emerald_lantern
+                        "minarets_sunset" -> R.drawable.mosque_banner
+                        else -> when {
+                            isFajrAdhan -> R.drawable.img_bg_emerald_lantern
+                            isFridayFirst -> R.drawable.img_nabawi_banner
+                            isFridaySecond -> R.drawable.img_aqsa_banner
+                            resolvedPrayerType == PrayerType.DHUHR -> R.drawable.mosque_banner
+                            resolvedPrayerType == PrayerType.ASR -> R.drawable.img_bg_twilight_mosque
+                            resolvedPrayerType == PrayerType.MAGHRIB -> R.drawable.img_bg_twilight_mosque
+                            resolvedPrayerType == PrayerType.ISHA -> R.drawable.img_kaaba_banner
+                            else -> R.drawable.img_bg_emerald_lantern
+                        }
+                    }
+                }
+
+                val dismissAndStop: () -> Unit = {
                     AdhanAlertForegroundService.stop(applicationContext)
                     player.stopAudio()
                     smartVoiceManager?.stop()
                     localIsPlaying = false
-                }
-
-                val dismissAndStop: () -> Unit = {
-                    stopAllPlayback()
                     try {
                         NotificationManagerCompat.from(applicationContext)
                             .cancel(PrayerNotificationManager.NOTIFICATION_ID_ADHAN_FULLSCREEN)
@@ -163,73 +223,61 @@ class FullScreenAdhanActivity : ComponentActivity() {
                     finish()
                 }
 
-                val startAdhanPlayback: () -> Unit = {
-                    player.stopAudio()
-                    smartVoiceManager?.stop()
-                    localIsPlaying = false
-                    val startedSvc = AdhanAlertForegroundService.startAdhan(
-                        context = applicationContext,
-                        prayerName = prayerName,
-                        prayerTime = prayerTime,
-                        cityName = cityName,
-                        muadhinName = muadhinLabel,
-                        prayerTypeName = resolvedPrayerType?.name.orEmpty(),
-                        isFullScreenMode = true,
-                        soundId = effectiveSoundId,
-                        soundUrl = effectiveSoundUrl
-                    )
-                    if (!startedSvc) {
-                        if (adhanAudio != null) {
-                            player.playAudio(
-                                url = effectiveSoundUrl ?: adhanAudio.audioUrl,
-                                title = prayerName,
-                                subtitle = muadhinLabel,
-                                onFallback = { smartVoiceManager?.playAdhanReminderSound() }
-                            )
-                        } else {
-                            smartVoiceManager?.playAdhanReminderSound()
+                LaunchedEffect(effectiveSoundId, audioStartedByService) {
+                    if (!audioStartedByService && !AdhanAlertForegroundService.isPlaying.value && !localIsPlaying) {
+                        val startedSvc = AdhanAlertForegroundService.startAdhan(
+                            context = applicationContext,
+                            prayerName = prayerName,
+                            prayerTime = prayerTime,
+                            cityName = cityName,
+                            muadhinName = muadhinLabel,
+                            prayerTypeName = fridayStage.ifBlank { resolvedPrayerType?.name.orEmpty() },
+                            isFullScreenMode = true,
+                            soundId = effectiveSoundId,
+                            soundUrl = effectiveSoundUrl
+                        )
+                        if (!startedSvc) {
+                            if (adhanAudio != null) {
+                                player.playAudio(
+                                    url = effectiveSoundUrl ?: adhanAudio.audioUrl,
+                                    title = prayerName,
+                                    subtitle = muadhinLabel,
+                                    onFallback = { smartVoiceManager?.playAdhanReminderSound() }
+                                )
+                            } else {
+                                smartVoiceManager?.playAdhanReminderSound()
+                            }
+                            localIsPlaying = true
                         }
-                        localIsPlaying = true
                     }
                 }
 
-                val toggleAdhanPlayback: () -> Unit = {
-                    if (isPlaying) stopAllPlayback() else startAdhanPlayback()
-                }
-
-                // Avoid double playback when AdhanAlertForegroundService is already playing
-                LaunchedEffect(effectiveSoundId, audioStartedByService) {
-                    if (!audioStartedByService && !AdhanAlertForegroundService.isPlaying.value && !localIsPlaying) {
-                        startAdhanPlayback()
+                // Auto-advance synchronized Adhan calligraphy phrases during playback
+                LaunchedEffect(currentStepIndex, isPlaying) {
+                    if (currentStepIndex < phraseSteps.lastIndex) {
+                        val waitMs = phraseSteps[currentStepIndex].durationMillis
+                        delay(if (isPlaying) waitMs else waitMs + 2_000L)
+                        currentStepIndex = (currentStepIndex + 1).coerceAtMost(phraseSteps.lastIndex)
                     }
                 }
 
                 BackHandler { dismissAndStop() }
 
-                val sceneDrawable = remember(sceneId) {
-                    when (sceneId) {
-                        "twilight_mosque" -> R.drawable.img_bg_twilight_mosque
-                        "kaaba_night" -> R.drawable.img_kaaba_banner
-                        "emerald_lantern" -> R.drawable.img_bg_emerald_lantern
-                        else -> R.drawable.mosque_banner
-                    }
-                }
-
                 val infiniteTransition = rememberInfiniteTransition(label = "adhan_window_motion")
                 val kenBurnsScale by infiniteTransition.animateFloat(
-                    initialValue = 1.0f,
-                    targetValue = if (visualMode == "static") 1.0f else 1.12f,
+                    initialValue = 1.02f,
+                    targetValue = if (visualMode == "static") 1.02f else 1.12f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 12000, easing = FastOutSlowInEasing),
+                        animation = tween(durationMillis = 14000, easing = FastOutSlowInEasing),
                         repeatMode = RepeatMode.Reverse
                     ),
                     label = "kb_scale"
                 )
                 val kenBurnsOffsetX by infiniteTransition.animateFloat(
-                    initialValue = -16f,
-                    targetValue = 16f,
+                    initialValue = -14f,
+                    targetValue = 14f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 14000, easing = FastOutSlowInEasing),
+                        animation = tween(durationMillis = 16000, easing = FastOutSlowInEasing),
                         repeatMode = RepeatMode.Reverse
                     ),
                     label = "kb_pan_x"
@@ -244,370 +292,257 @@ class FullScreenAdhanActivity : ComponentActivity() {
                     label = "video_phase"
                 )
 
+                val currentStep = phraseSteps[currentStepIndex.coerceIn(0, phraseSteps.lastIndex)]
+                val accentGlowColor = when {
+                    currentStep.isTathweeb -> GoldAccent
+                    isFajrAdhan -> EmeraldLight
+                    resolvedPrayerType == PrayerType.MAGHRIB || resolvedPrayerType == PrayerType.ASR -> GoldAccent
+                    else -> EmeraldLight
+                }
+                val userFillColor = Color(savedTextColorHex)
+
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color(0xFF0A0D10))
+                            .background(Color(0xFF0A0C0E))
                             .testTag("fullscreen_adhan_root")
                     ) {
-                        Image(
-                            painter = painterResource(id = sceneDrawable),
-                            contentDescription = "مشهد الأذان",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    if (visualMode != "static") {
-                                        scaleX = kenBurnsScale
-                                        scaleY = kenBurnsScale
-                                        translationX = kenBurnsOffsetX
-                                    }
-                                }
-                        )
-
-                        if (visualMode == "video") {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val w = size.width
-                                val h = size.height
-                                val beamX = w * (0.5f + 0.25f * sin(videoClock))
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            GoldAccent.copy(alpha = 0.24f),
-                                            Color(0xFFFF8F66).copy(alpha = 0.09f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(beamX, h * 0.26f),
-                                        radius = w * 0.72f
-                                    ),
-                                    center = Offset(beamX, h * 0.26f),
-                                    radius = w * 0.72f
-                                )
-                                for (i in 0 until 14) {
-                                    val phase = videoClock + i * 0.55f
-                                    val px = ((w * (i / 14f) + (phase / (2f * PI.toFloat())) * w * 0.25f) % w)
-                                    val py = h * (0.12f + (i % 5) * 0.13f + 0.02f * cos(phase))
-                                    val alpha = (0.28f + 0.35f * (0.5f + 0.5f * sin(phase * 2f))).coerceIn(0.1f, 0.75f)
-                                    drawCircle(
-                                        color = if (i % 3 == 0) GoldAccent.copy(alpha = alpha) else Color.White.copy(alpha = alpha * 0.8f),
-                                        radius = (2.5f + (i % 3) * 1.8f).dp.toPx(),
-                                        center = Offset(px, py)
-                                    )
-                                }
-                            }
-                        } else if (visualMode == "animated") {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val glowAlpha = 0.12f + 0.08f * sin(videoClock)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            GoldAccent.copy(alpha = glowAlpha),
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.45f)
-                                        )
-                                    )
-                                )
-                            }
-                        }
-
-                        // Deep contrast scrim for large Adhan message readability
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.58f),
-                                            Color.Black.copy(alpha = 0.38f),
-                                            Color.Black.copy(alpha = 0.48f),
-                                            Color.Black.copy(alpha = 0.78f)
-                                        )
-                                    )
-                                )
-                        )
-
-                        // Top Visual Mode Switcher
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                                .align(Alignment.TopCenter),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                        // Ultra-clean Top Header Bar: prayer title on right (RTL start), close X on left (RTL end)
+                        Surface(
+                            color = Color(0xFF1A1C1F),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            listOf(
-                                "animated" to "صورة متحركة",
-                                "video" to "فيديو",
-                                "static" to "صورة ثابتة"
-                            ).forEach { (modeKey, modeLabel) ->
-                                val selected = visualMode == modeKey
-                                Surface(
-                                    onClick = { appPreferences.setAdhanWindowVisualMode(modeKey) },
-                                    shape = RoundedCornerShape(50),
-                                    color = if (selected) GoldAccent else Color(0x8814161B),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) GoldAccent else Color.White.copy(alpha = 0.25f)
-                                    ),
-                                    modifier = Modifier
-                                        .padding(horizontal = 3.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("fullscreen_adhan_mode_$modeKey")
-                                ) {
-                                    Text(
-                                        text = modeLabel,
-                                        color = if (selected) Color.Black else Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Center Prominent Large Adhan Message Card
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 560.dp)
-                                .align(Alignment.Center)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp, vertical = 92.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(28.dp),
-                                color = Color(0xC210161C),
-                                border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.55f)),
-                                shadowElevation = 12.dp,
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("fullscreen_adhan_big_message_card")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = GoldAccent.copy(alpha = 0.18f),
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Mosque,
-                                                contentDescription = "أذان",
-                                                tint = GoldAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "الله أكبر • الله أكبر",
-                                                color = GoldAccent,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 15.sp
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = "حان الآن موعد أذان\n$cleanPrayerName",
-                                        color = Color.White,
-                                        fontSize = 30.sp,
-                                        lineHeight = 40.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.testTag("fullscreen_adhan_headline")
-                                    )
-
-                                    Text(
-                                        text = DigitFormatter.format("$prayerTime • $cityName • $muadhinLabel", digitType),
-                                        color = EmeraldLight,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        textAlign = TextAlign.Center
-                                    )
-
-                                    HorizontalDivider(
-                                        color = Color.White.copy(alpha = 0.16f),
-                                        modifier = Modifier.padding(vertical = 2.dp)
-                                    )
-
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = Color.White.copy(alpha = 0.06f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "الدعاء بعد الأذان",
-                                                color = GoldAccent,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "«اللهم رب هذه الدعوة التامة، والصلاة القائمة، آت محمداً الوسيلة والفضيلة، وابعثه مقاماً محموداً الذي وعدته»",
-                                                color = Color.White.copy(alpha = 0.94f),
-                                                fontSize = 14.sp,
-                                                lineHeight = 23.sp,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Bottom Control Pill + Status Strip
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color(0xCC181A1F),
-                                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.30f)),
-                                shadowElevation = 10.dp,
-                                modifier = Modifier
-                                    .padding(horizontal = 20.dp)
-                                    .testTag("fullscreen_adhan_control_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        onClick = toggleAdhanPlayback,
-                                        shape = CircleShape,
-                                        color = Color(0xAA263038),
-                                        border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.65f)),
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("fullscreen_adhan_play_btn")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                                contentDescription = if (isPlaying) "إيقاف الأذان" else "تشغيل الأذان",
-                                                tint = EmeraldLight,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                        }
-                                    }
-
-                                    IconButton(
-                                        onClick = startAdhanPlayback,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("fullscreen_adhan_replay_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Replay,
-                                            contentDescription = "إعادة تشغيل الأذان",
-                                            tint = GoldAccent,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(26.dp)
-                                            .background(Color.White.copy(alpha = 0.25f))
-                                    )
-
-                                    Row(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .clickable {
-                                                val shareMsg = DigitFormatter.format(
-                                                    "حان الآن موعد أذان $cleanPrayerName ($prayerTime) في مدينة $cityName بصوت $muadhinLabel • عبر تطبيق ديني",
-                                                    digitType
-                                                )
-                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(Intent.EXTRA_TEXT, shareMsg)
-                                                }
-                                                context.startActivity(Intent.createChooser(sendIntent, "شارك الأذان"))
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 10.dp)
-                                            .testTag("fullscreen_adhan_share_btn"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Share,
-                                            contentDescription = "مشاركة الأذان",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = "مشاركة",
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.5.sp
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(26.dp)
-                                            .background(Color.White.copy(alpha = 0.25f))
-                                    )
-
-                                    IconButton(
-                                        onClick = dismissAndStop,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("fullscreen_adhan_dismiss_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = "إغلاق نافذة الأذان",
-                                            tint = Color.White
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                color = Color(0xEB14161A),
-                                modifier = Modifier.fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isPlaying) {
-                                        "جارٍ رفع أذان $cleanPrayerName بصوت $muadhinLabel"
-                                    } else {
-                                        "حان الآن موعد أذان $cleanPrayerName • $cityName"
-                                    },
+                                    text = "أذان $cleanPrayerName",
                                     color = Color.White,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .padding(horizontal = 8.dp)
+                                        .testTag("fullscreen_adhan_headline")
+                                )
+
+                                IconButton(
+                                    onClick = dismissAndStop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("fullscreen_adhan_dismiss_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "إغلاق شاشة الأذان",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Full-bleed atmospheric image + Giant Outlined Calligraphic Adhan Phrase (NO overlay buttons/pills/dots!)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .background(Color.Black)
+                        ) {
+                            if (hasCustomPhoneMedia) {
+                                com.example.ui.components.CustomMediaBackgroundView(
+                                    mediaPath = customMediaPath,
+                                    mediaType = customMediaType,
+                                    isStaticMode = visualMode == "static",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            if (visualMode != "static" && customMediaType == "image") {
+                                                scaleX = kenBurnsScale
+                                                scaleY = kenBurnsScale
+                                                translationX = kenBurnsOffsetX
+                                            }
+                                        }
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = effectiveSceneDrawable),
+                                    contentDescription = "خلفية أذان $cleanPrayerName",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            if (visualMode != "static") {
+                                                scaleX = kenBurnsScale
+                                                scaleY = kenBurnsScale
+                                                translationX = kenBurnsOffsetX
+                                            }
+                                        }
                                 )
                             }
+
+                            // Moody black upper fade + glowing center mood inspired by the screenshot
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color.Black.copy(alpha = 0.88f),
+                                                0.28f to Color.Black.copy(alpha = 0.72f),
+                                                0.55f to Color.Black.copy(alpha = 0.36f),
+                                                0.82f to Color.Black.copy(alpha = 0.48f),
+                                                1.0f to Color.Black.copy(alpha = 0.84f)
+                                            )
+                                        )
+                                    )
+                            )
+
+                            // Subtle ambient glow
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val w = size.width
+                                val h = size.height
+                                val glowPulse = 0.14f + 0.08f * sin(videoClock)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accentGlowColor.copy(alpha = glowPulse),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(w * 0.5f, h * 0.48f),
+                                        radius = w * 0.68f
+                                    ),
+                                    center = Offset(w * 0.5f, h * 0.48f),
+                                    radius = w * 0.68f
+                                )
+                            }
+
+                            // Centerpiece: Monumental Calligraphy styled with Settings (scale, color, position)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.Center)
+                                    .offset {
+                                        IntOffset(
+                                            x = with(density) { savedOffsetX.dp.roundToPx() },
+                                            y = with(density) { savedOffsetY.dp.roundToPx() }
+                                        )
+                                    }
+                                    .padding(horizontal = 20.dp)
+                                    .testTag("fullscreen_adhan_big_message_card"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = currentStepIndex,
+                                    transitionSpec = {
+                                        (fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 0.92f))
+                                            .togetherWith(fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 1.04f))
+                                    },
+                                    label = "adhan_calligraphy_step"
+                                ) { stepIdx ->
+                                    val step = phraseSteps[stepIdx.coerceIn(0, phraseSteps.lastIndex)]
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(if (step.isDua) 14.dp else 6.dp)
+                                    ) {
+                                        if (step.badgeAr.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = if (step.isTathweeb) GoldAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.45f),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (step.isTathweeb) GoldAccent else Color.White.copy(alpha = 0.35f)
+                                                )
+                                            ) {
+                                                Text(
+                                                    text = step.badgeAr,
+                                                    color = if (step.isTathweeb) GoldAccent else Color.White,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                        }
+
+                                        if (step.isDua) {
+                                            Text(
+                                                text = step.primaryLine,
+                                                fontFamily = calligraphyFont,
+                                                fontSize = (26f * savedTextScale).coerceIn(18f, 38f).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = GoldAccent,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(20.dp),
+                                                color = Color(0x99101418),
+                                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = step.secondaryLine,
+                                                    fontFamily = calligraphyFont,
+                                                    fontSize = (22f * savedTextScale).coerceIn(15f, 32f).sp,
+                                                    lineHeight = (34f * savedTextScale).coerceIn(24f, 48f).sp,
+                                                    color = userFillColor,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)
+                                                )
+                                            }
+                                        } else {
+                                            val outlineColor = if (step.isTathweeb) Color(0xFF3E2B00) else Color(0xFF101815)
+                                            val basePrimary = if (step.primaryLine.length > 14) 44f else 58f
+                                            val baseSecondary = if (step.secondaryLine.length > 14) 44f else 58f
+                                            OutlinedCalligraphyText(
+                                                text = step.primaryLine,
+                                                fontFamily = calligraphyFont,
+                                                fontSize = (basePrimary * savedTextScale).coerceIn(26f, 88f).sp,
+                                                fillColor = userFillColor,
+                                                strokeColor = outlineColor
+                                            )
+                                            OutlinedCalligraphyText(
+                                                text = step.secondaryLine,
+                                                fontFamily = calligraphyFont,
+                                                fontSize = (baseSecondary * savedTextScale).coerceIn(26f, 88f).sp,
+                                                fillColor = userFillColor,
+                                                strokeColor = outlineColor
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Clean Bottom Status Strip matching screenshot
+                        Surface(
+                            color = Color(0xFF1A1C1F),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = DigitFormatter.format(
+                                    "حان الآن موعد أذان $cleanPrayerName بصوت المؤذن $muadhinLabel • $prayerTime",
+                                    digitType
+                                ),
+                                color = Color.White.copy(alpha = 0.94f),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
                         }
                     }
                 }
@@ -619,5 +554,53 @@ class FullScreenAdhanActivity : ComponentActivity() {
         super.onDestroy()
         audioPlayerManager?.release()
         smartVoiceManager?.release()
+    }
+}
+
+@Composable
+private fun OutlinedCalligraphyText(
+    text: String,
+    fontFamily: FontFamily,
+    fontSize: TextUnit,
+    fillColor: Color,
+    strokeColor: Color
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            fontFamily = fontFamily,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.25f,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            style = TextStyle(
+                color = strokeColor,
+                drawStyle = Stroke(
+                    width = 14f,
+                    join = StrokeJoin.Round
+                ),
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.9f),
+                    offset = Offset(0f, 6f),
+                    blurRadius = 24f
+                )
+            )
+        )
+        Text(
+            text = text,
+            fontFamily = fontFamily,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.25f,
+            fontWeight = FontWeight.Bold,
+            color = fillColor,
+            textAlign = TextAlign.Center,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    offset = Offset(0f, 3f),
+                    blurRadius = 10f
+                )
+            )
+        )
     }
 }

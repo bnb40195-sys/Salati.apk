@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.layout.ContentScale
@@ -249,12 +250,19 @@ fun SettingsScreen(
     var storySearchQuery by remember { mutableStateOf("") }
     var storySubTab by remember { mutableStateOf(0) } // 0: التوبة, 1: الأنبياء, 2: الأسئلة
 
+    val settingsBgThemePrefs = remember(context) { com.example.data.local.AppPreferences(context) }
+    val appCustomBgPath by settingsBgThemePrefs.appCustomBgPath.collectAsStateWithLifecycle()
+    val hasCustomAppBgFile = remember(appCustomBgPath) {
+        appCustomBgPath.isNotBlank() && File(appCustomBgPath).let { it.exists() && it.length() > 0L }
+    }
+    val hasCustomAppBackground = (currentBgTheme == AppBackgroundCatalog.CUSTOM_PHONE_ID && hasCustomAppBgFile) ||
+        AppBackgroundCatalog.resolveDrawable(currentBgTheme) != null
     LazyColumn(
         state = lazyListState,
         modifier = modifier
             .testTag("settings_screen")
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (hasCustomAppBackground) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -470,66 +478,32 @@ fun SettingsScreen(
                 }
             }
 
-            // Offline Audio Downloads & All Reciters/Voices Manager
+            // App Background Picker (تغيير خلفية التطبيق في الإعدادات + إضافة من الهاتف)
             item {
-                val cacheManager = com.example.ui.components.LocalOfflineAudioCacheManager.current
-                val urlResolver = com.example.ui.components.LocalResolveQariSurahUrl.current
-                var showOfflineManager by remember { mutableStateOf(false) }
-                if (cacheManager != null) {
-                    val offlineState by cacheManager.state.collectAsState()
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_offline_audio_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, EmeraldLight.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "تلاوات القرآن والأصوات بدون نت",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "المحفوظ: ${offlineState.totalSurahFilesCount} سورة • ${offlineState.totalAyahFilesCount} مقطع آية • ${offlineState.downloadedAdhanIds.size} أذان",
-                                    fontSize = 11.sp,
-                                    color = EmeraldLight
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { showOfflineManager = true },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Icon(Icons.Filled.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("إدارة التحميل", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+                AppBackgroundPickerCard(
+                    currentBgTheme = currentBgTheme,
+                    onSelectBgTheme = onSelectBgTheme,
+                    customBgPath = appCustomBgPath,
+                    onSetCustomBgPath = { path -> settingsBgThemePrefs.setAppCustomBgPath(path) },
+                    onClearCustomBgPath = { settingsBgThemePrefs.clearAppCustomBgPath() }
+                )
+            }
 
-                    if (showOfflineManager) {
-                        com.example.ui.components.OfflineAudioManagerSheet(
-                            cacheManager = cacheManager,
-                            adhans = adhanAudios,
-                            digitType = digitType,
-                            urlProvider = urlResolver ?: { q, s ->
-                                val base = q.serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
-                                "${base}${String.format(java.util.Locale.US, "%03d", s)}.mp3"
-                            },
-                            onDismiss = { showOfflineManager = false }
-                        )
-                    }
-                }
+            // Large Adhan Message Editor (moved to Settings with font zoom, color, and drag-move position)
+            item {
+                val settingsAdhanPrefs = remember(context) { com.example.data.local.AppPreferences(context) }
+                AdhanBigMessageEditorCard(
+                    appPreferences = settingsAdhanPrefs,
+                    adhanNotificationMode = adhanNotificationMode,
+                    onUpdateAdhanNotificationMode = onUpdateAdhanNotificationMode,
+                    onTestAdhanWindowMode = onTestAdhanWindowMode
+                )
+            }
+
+            // Background Notifications & Adhan Activation Card (moved to Settings)
+            item {
+                val settingsBgPrefs = remember(context) { com.example.data.local.AppPreferences(context) }
+                BackgroundAlertsControlCard(appPreferences = settingsBgPrefs)
             }
 
             // Quick App Interface Colors Card (Accessible directly from Tab 0 & Tab 3)

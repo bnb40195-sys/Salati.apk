@@ -502,7 +502,7 @@ class DeeniNewFeaturesTest {
             assertTrue("Expanded Qaris dataset must include $qId", allQaris.any { it.id == qId })
         }
 
-        assertTrue(com.example.ui.screens.QuranHubSection.entries.none { it.name == "SMART_RECITATION" })
+        assertTrue(com.example.ui.screens.QuranHubSection.entries.any { it.name == "SMART_RECITATION" })
     }
 
     @Test

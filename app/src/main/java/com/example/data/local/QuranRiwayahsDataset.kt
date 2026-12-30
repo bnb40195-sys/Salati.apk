@@ -229,6 +229,34 @@ object QuranRiwayahsDataset {
         else -> null
     }
 
+    /**
+     * Returns the direct online MP3 URL for a single ayah (e.g. 001001.mp3) from EveryAyah,
+     * used by Smart Recitation (التلاوة الذكية عبر الإنترنت) for all Quran recitation Qaris.
+     */
+    fun getEveryAyahUrl(qariId: String, surahNumber: Int, ayahNumber: Int): String? {
+        if (surahNumber !in 1..114 || ayahNumber < 1) return null
+        val base = getEveryAyahBaseUrl(qariId) ?: return null
+        val s = String.format(java.util.Locale.US, "%03d", surahNumber)
+        val a = String.format(java.util.Locale.US, "%03d", ayahNumber)
+        return "$base$s$a.mp3"
+    }
+
+    fun getIslamicNetworkAyahEdition(qariId: String): String? = when (qariId) {
+        "alafasy" -> "ar.alafasy"
+        "maher" -> "ar.mahermuaiqly"
+        "sudais" -> "ar.abdurrahmaansudais"
+        "minshawi" -> "ar.minshawi"
+        "husary" -> "ar.husary"
+        "basit" -> "ar.abdulbasitmurattal"
+        "ajamy" -> "ar.ahmedajamy"
+        "hudhaify" -> "ar.hudhaify"
+        "shuraim" -> "ar.saoodshuraym"
+        "shatri" -> "ar.shaatree"
+        "muhammad_ayyub" -> "ar.muhammadayyoub"
+        "muhammad_jibril" -> "ar.muhammadjibreel"
+        else -> null
+    }
+
     fun getFallbackSurahUrls(qari: Qari, surahNumber: Int): List<String> {
         val padded = String.format(java.util.Locale.US, "%03d", surahNumber.coerceIn(1, 114))
         val unpadded = surahNumber.coerceIn(1, 114).toString()

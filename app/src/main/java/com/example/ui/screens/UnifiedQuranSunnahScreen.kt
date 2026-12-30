@@ -61,6 +61,7 @@ fun UnifiedQuranSunnahScreen(
     // Sunnah datasets & callbacks
     hadiths: List<Hadith>,
     onSpeakHadith: (String) -> Unit,
+    onSpeakWithDone: (String, () -> Unit) -> Unit = { text, _ -> onSpeakHadith(text) },
     onStopSpeaking: () -> Unit,
     isSpeaking: Boolean,
     allQaris: List<Qari> = qaris,
@@ -198,6 +199,26 @@ fun UnifiedQuranSunnahScreen(
                         onToggleAudioLoop = onToggleAudioLoop,
                         onSeekAudioTo = onSeekAudioTo,
                         onStopAudio = onStopAudio,
+                        onBack = { activeSection = QuranHubSection.HUB },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                QuranHubSection.SMART_RECITATION -> {
+                    QuranSmartRecitationView(
+                        surahs = surahs,
+                        qaris = allQaris,
+                        selectedQari = selectedQari,
+                        selectedRiwayahId = selectedRiwayahId,
+                        lastReadSurahNumber = lastReadSurahNumber,
+                        savedFontSize = savedFontSize,
+                        digitType = digitType,
+                        appPreferences = appPreferences,
+                        onSelectQari = onSelectQari,
+                        onLoadAyahs = onLoadAyahs,
+                        onStopSurahAudio = onStopAudio,
+                        onSpeakSmartFallback = onSpeakWithDone,
+                        onStopSpeaking = onStopSpeaking,
                         onBack = { activeSection = QuranHubSection.HUB },
                         modifier = Modifier.fillMaxSize()
                     )

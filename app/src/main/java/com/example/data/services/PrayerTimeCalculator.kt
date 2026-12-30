@@ -95,9 +95,9 @@ object PrayerTimeCalculator {
             // UAE / Dubai Gulf region
             lat in 22.5..26.5 && lng in 51.5..56.5 -> CalculationMethod.GULF_DUBAI
             // Levant & Iraq (Jordan, Palestine, Lebanon, Syria, Iraq)
-            lat in 29.3..37.5 && lng in 34.0..48.6 -> CalculationMethod.LEVANT_SHAM
-            // Egypt & Sudan
-            lat in 8.5..31.8 && lng in 24.5..36.9 -> CalculationMethod.MASHREQ_EGYPT
+            lat in 29.3..37.5 && lng in 34.2..48.6 -> CalculationMethod.LEVANT_SHAM
+            // Egypt & Sudan (excluding Arabian Peninsula Red Sea coast)
+            lat in 8.5..31.8 && lng in 24.5..34.8 -> CalculationMethod.MASHREQ_EGYPT
             // Arabian Peninsula (Saudi Arabia, Yemen, Oman, Qatar, Bahrain, Kuwait)
             lat in 12.0..32.5 && lng in 34.5..60.0 -> CalculationMethod.UMM_AL_QURA
             // Maghreb (Morocco, Algeria, Tunisia, Libya, Mauritania)
@@ -117,6 +117,11 @@ object PrayerTimeCalculator {
         }
     }
 
+    private data class SolarPosition(
+        val declination: Double,
+        val equationOfTime: Double
+    )
+
     fun calculatePrayerTimes(
         latitude: Double,
         longitude: Double,
@@ -128,95 +133,166 @@ object PrayerTimeCalculator {
         countryName: String = "المملكة العربية السعودية",
         timeZoneId: String? = null
     ): DayPrayerTimes {
-        val cal = if (!timeZoneId.isNullOrBlank()) {
-            Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply { time = date }
+        val tz = if (!timeZoneId.isNullOrBlank()) {
+            TimeZone.getTimeZone(timeZoneId)
         } else {
-            Calendar.getInstance().apply { time = date }
+            TimeZone.getDefault()
         }
+        val cal = Calendar.getInstance(tz).apply { time = date }
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
 
-        // Julian Date
-        val julianDate = getJulianDate(year, month, day)
-
-        // Solar calculations
-        val d = julianDate - 2451545.0
-        val g = fixAngle(357.529 + 0.98560028 * d)
-        val q = fixAngle(280.459 + 0.98564736 * d)
-        val l = fixAngle(q + 1.915 * sin(toRadians(g)) + 0.020 * sin(toRadians(2 * g)))
-
-        val e = 23.439 - 0.00000036 * d
-        val ra = fixAngle(toDegrees(atan2(cos(toRadians(e)) * sin(toRadians(l)), cos(toRadians(l))))) / 15.0
-
-        val declination = toDegrees(asin(sin(toRadians(e)) * sin(toRadians(l))))
-        val equationOfTime = q / 15.0 - ra
-
-        // Midday (Dhuhr)
-        val noonUtc = 12.0 - equationOfTime - (longitude / 15.0)
-
-        // Sunrise & Sunset angle is approx 0.8333 degrees below horizon
-        val sunriseSunHour = getHourAngle(-0.8333, latitude, declination)
-        val fajrSunHour = getHourAngle(-method.fajrAngle, latitude, declination)
-
-        // Asr angle (sun is above horizon)
-        val asrAltitude = toDegrees(atan(1.0 / (juristic.shadowFactor + tan(toRadians(abs(latitude - declination))))))
-        val asrSunHour = getHourAngle(asrAltitude, latitude, declination)
-
-        // Maghrib angle
-        val maghribSunHour = sunriseSunHour // same solar elevation for sunset
-
-        // Isha angle
-        val ishaSunHour = if (method.ishaMinutesAfterMaghrib != null) {
-            null
-        } else {
-            getHourAngle(-method.ishaAngle, latitude, declination)
-        }
-
-        // Times in hours UTC
-        val fajrUtc = noonUtc - fajrSunHour
-        val sunriseUtc = noonUtc - sunriseSunHour
-        val dhuhrUtc = noonUtc
-        val asrUtc = noonUtc + asrSunHour
-        val maghribUtc = noonUtc + maghribSunHour
-        val ishaUtc = if (method.ishaMinutesAfterMaghrib != null) {
-            maghribUtc + (method.ishaMinutesAfterMaghrib / 60.0)
-        } else {
-            noonUtc + (ishaSunHour ?: (maghribSunHour + 1.5))
-        }
-
-        // Convert UTC hours relative to local calendar date (year, month, day) at 00:00:00 UTC
+        // Base UTC midnight of the city's local calendar date
         val baseUtcMillis = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             clear()
             set(year, month - 1, day, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        fun toEpoch(hoursUtc: Double, offsetMinutes: Int = 0): Long {
-            val totalSeconds = (hoursUtc * 3600.0).roundToLong()
-            return baseUtcMillis + (totalSeconds * 1000L) + (offsetMinutes * 60L * 1000L)
+        // DST-accurate timezone offset (in hours) for local noon of the target date
+        val localNoonApproxMillis = Calendar.getInstance(tz).apply {
+            clear()
+            set(year, month - 1, day, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val tzOffsetHours = tz.getOffset(localNoonApproxMillis) / 3_600_000.0
+
+        // Julian Date at local 00:00 expressed in UT
+        val jdLocalMidnight = getJulianDate(year, month, day) - (tzOffsetHours / 24.0)
+
+        fun noonLocalHours(approxLocalHours: Double): Double {
+            val sp = computeSolarPosition(jdLocalMidnight + approxLocalHours / 24.0)
+            return 12.0 + tzOffsetHours - (longitude / 15.0) - sp.equationOfTime
+        }
+
+        fun declinationAt(approxLocalHours: Double): Double {
+            return computeSolarPosition(jdLocalMidnight + approxLocalHours / 24.0).declination
+        }
+
+        // Umm al-Qura official Ramadan rule: Isha is 120 minutes after Maghrib (90 otherwise)
+        val effectiveIshaMinutes = if (method == CalculationMethod.UMM_AL_QURA) {
+            val hijriMonth = getHijriDate(date = date, adjustmentDays = 0, timeZoneId = tz.id).month
+            if (hijriMonth == 9) 120 else 90
+        } else {
+            method.ishaMinutesAfterMaghrib
+        }
+
+        // Two-pass iterative refinement for each prayer at its own solar instant (Meeus / PrayTimes)
+        var fajrLocal = 5.0
+        var sunriseLocal = 6.0
+        var dhuhrLocal = 12.0
+        var asrLocal = 13.0
+        var maghribLocal = 18.0
+        var ishaLocal = 19.5
+
+        repeat(2) {
+            val noonDhuhr = noonLocalHours(dhuhrLocal)
+            dhuhrLocal = noonDhuhr
+
+            val decSunrise = declinationAt(sunriseLocal)
+            val sunriseHa = getHourAngleOrNull(-0.8333, latitude, decSunrise) ?: 6.0
+            sunriseLocal = noonLocalHours(sunriseLocal) - sunriseHa
+
+            val decMaghrib = declinationAt(maghribLocal)
+            val maghribHa = getHourAngleOrNull(-0.8333, latitude, decMaghrib) ?: 6.0
+            maghribLocal = noonLocalHours(maghribLocal) + maghribHa
+
+            val decAsr = declinationAt(asrLocal)
+            val asrAlt = toDegrees(
+                atan(1.0 / (juristic.shadowFactor + tan(toRadians(abs(latitude - decAsr)))))
+            )
+            val asrHa = getHourAngleOrNull(asrAlt, latitude, decAsr) ?: 3.0
+            asrLocal = noonLocalHours(asrLocal) + asrHa
+
+            val nightDuration = ((sunriseLocal + 24.0) - maghribLocal).coerceIn(1.0, 23.0)
+
+            val decFajr = declinationAt(fajrLocal)
+            val fajrNoon = noonLocalHours(fajrLocal)
+            val fajrRawHa = getHourAngleOrNull(-method.fajrAngle, latitude, decFajr)
+            val fajrAngleNightPortion = (method.fajrAngle / 60.0) * nightDuration
+            fajrLocal = if (fajrRawHa != null) {
+                val candidate = fajrNoon - fajrRawHa
+                if (candidate < sunriseLocal - fajrAngleNightPortion && abs(latitude) > 48.0) {
+                    sunriseLocal - fajrAngleNightPortion
+                } else {
+                    candidate
+                }
+            } else {
+                // High-latitude Angle-Based Night Fraction fallback
+                sunriseLocal - fajrAngleNightPortion
+            }
+
+            ishaLocal = if (effectiveIshaMinutes != null) {
+                maghribLocal + (effectiveIshaMinutes / 60.0)
+            } else {
+                val decIsha = declinationAt(ishaLocal)
+                val ishaNoon = noonLocalHours(ishaLocal)
+                val ishaRawHa = getHourAngleOrNull(-method.ishaAngle, latitude, decIsha)
+                val ishaAngleNightPortion = (method.ishaAngle / 60.0) * nightDuration
+                if (ishaRawHa != null) {
+                    val candidate = ishaNoon + ishaRawHa
+                    if (candidate > maghribLocal + ishaAngleNightPortion && abs(latitude) > 48.0) {
+                        maghribLocal + ishaAngleNightPortion
+                    } else {
+                        candidate
+                    }
+                } else {
+                    maghribLocal + ishaAngleNightPortion
+                }
+            }
+        }
+
+        // Guard strict chronological order even at extreme polar latitudes
+        if (sunriseLocal <= fajrLocal) fajrLocal = sunriseLocal - 1.0
+        if (dhuhrLocal <= sunriseLocal) dhuhrLocal = (sunriseLocal + maghribLocal) / 2.0
+        if (asrLocal <= dhuhrLocal) asrLocal = dhuhrLocal + 0.5
+        if (maghribLocal <= asrLocal) maghribLocal = asrLocal + 0.5
+        if (ishaLocal <= maghribLocal) ishaLocal = maghribLocal + 1.0
+
+        fun toEpoch(localHours: Double, offsetMinutes: Int = 0): Long {
+            val utcHours = localHours - tzOffsetHours
+            val roundedMinutes = (utcHours * 60.0).roundToLong()
+            return baseUtcMillis + (roundedMinutes * 60_000L) + (offsetMinutes * 60_000L)
         }
 
         return DayPrayerTimes(
-            fajr = toEpoch(fajrUtc, offsets[PrayerType.FAJR] ?: 0),
-            sunrise = toEpoch(sunriseUtc, offsets[PrayerType.SUNRISE] ?: 0),
-            dhuhr = toEpoch(dhuhrUtc, offsets[PrayerType.DHUHR] ?: 0),
-            asr = toEpoch(asrUtc, offsets[PrayerType.ASR] ?: 0),
-            maghrib = toEpoch(maghribUtc, offsets[PrayerType.MAGHRIB] ?: 0),
-            isha = toEpoch(ishaUtc, offsets[PrayerType.ISHA] ?: 0),
+            fajr = toEpoch(fajrLocal, offsets[PrayerType.FAJR] ?: 0),
+            sunrise = toEpoch(sunriseLocal, offsets[PrayerType.SUNRISE] ?: 0),
+            dhuhr = toEpoch(dhuhrLocal, offsets[PrayerType.DHUHR] ?: 0),
+            asr = toEpoch(asrLocal, offsets[PrayerType.ASR] ?: 0),
+            maghrib = toEpoch(maghribLocal, offsets[PrayerType.MAGHRIB] ?: 0),
+            isha = toEpoch(ishaLocal, offsets[PrayerType.ISHA] ?: 0),
             date = date,
             cityName = cityName,
             countryName = countryName
         )
     }
 
-    private fun getHourAngle(altitude: Double, lat: Double, dec: Double): Double {
+    private fun computeSolarPosition(jd: Double): SolarPosition {
+        val d = jd - 2451545.0
+        val g = fixAngle(357.5291 + 0.98560028 * d)
+        val q = fixAngle(280.46646 + 0.98564736 * d)
+        val l = fixAngle(
+            q + 1.9146 * sin(toRadians(g)) +
+                0.019993 * sin(toRadians(2.0 * g))
+        )
+        val e = 23.4393 - 0.0000004 * d
+        val ra = fixAngle(toDegrees(atan2(cos(toRadians(e)) * sin(toRadians(l)), cos(toRadians(l))))) / 15.0
+        val eot = fixHourSigned(q / 15.0 - ra)
+        val declination = toDegrees(asin(sin(toRadians(e)) * sin(toRadians(l))))
+        return SolarPosition(declination = declination, equationOfTime = eot)
+    }
+
+    private fun getHourAngleOrNull(altitude: Double, lat: Double, dec: Double): Double? {
         val latRad = toRadians(lat)
         val decRad = toRadians(dec)
         val altRad = toRadians(altitude)
-        val cosH = (sin(altRad) - sin(latRad) * sin(decRad)) / (cos(latRad) * cos(decRad))
-        val clamped = cosH.coerceIn(-1.0, 1.0)
-        return toDegrees(acos(clamped)) / 15.0
+        val denom = cos(latRad) * cos(decRad)
+        if (abs(denom) < 1e-9) return null
+        val cosH = (sin(altRad) - sin(latRad) * sin(decRad)) / denom
+        if (cosH < -1.0 || cosH > 1.0 || cosH.isNaN()) return null
+        return toDegrees(acos(cosH)) / 15.0
     }
 
     private fun getJulianDate(year: Int, month: Int, day: Int): Double {
@@ -235,6 +311,13 @@ object PrayerTimeCalculator {
         var res = a - 360.0 * floor(a / 360.0)
         if (res < 0) res += 360.0
         return res
+    }
+
+    private fun fixHourSigned(hours: Double): Double {
+        var h = hours - 24.0 * floor(hours / 24.0)
+        if (h > 12.0) h -= 24.0
+        if (h < -12.0) h += 24.0
+        return h
     }
 
     private fun toRadians(deg: Double) = deg * (PI / 180.0)

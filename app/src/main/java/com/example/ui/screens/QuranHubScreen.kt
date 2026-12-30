@@ -43,6 +43,7 @@ enum class QuranHubSection {
     HUB,
     MUSHAF,               // القرآن الكريم
     RECITATION,           // تلاوة القرآن الكريم
+    SMART_RECITATION,     // التلاوة الذكية
     SEARCH,               // البحث في القرآن الكريم
     IRAB,                 // إعراب القرآن الكريم
     TAFSIR,               // تفسير القرآن الكريم
@@ -61,6 +62,7 @@ data class QuranHubCardItem(
 enum class HubBadgeType {
     NONE,
     SPEAKER,
+    SMART_WAVE,
     SEARCH,
     PEN,
     CHAT,
@@ -99,6 +101,13 @@ fun QuranHubScreen(
             testTag = "hub_card_recitation"
         ),
         QuranHubCardItem(
+            section = QuranHubSection.SMART_RECITATION,
+            titleAr = "التلاوة الذكية",
+            subtitleAr = "آية بآية بالإنترنت بأصوات القراء",
+            badgeType = HubBadgeType.SMART_WAVE,
+            testTag = "hub_card_smart_recitation"
+        ),
+        QuranHubCardItem(
             section = QuranHubSection.SEARCH,
             titleAr = "البحث في القرآن الكريم",
             subtitleAr = "بحث فوري في الآيات والسور",
@@ -118,14 +127,15 @@ fun QuranHubScreen(
             subtitleAr = "التفسير الميسر ومعاني الآيات",
             badgeType = HubBadgeType.CHAT,
             testTag = "hub_card_tafsir"
-        ),
-        QuranHubCardItem(
-            section = QuranHubSection.TRANSLATION,
-            titleAr = "ترجمة القرآن الكريم",
-            subtitleAr = "معاني القرآن بلغات العالم",
-            badgeType = HubBadgeType.TRANSLATE,
-            testTag = "hub_card_translation"
         )
+    )
+
+    val translationCard = QuranHubCardItem(
+        section = QuranHubSection.TRANSLATION,
+        titleAr = "ترجمة القرآن الكريم",
+        subtitleAr = "معاني القرآن بلغات العالم",
+        badgeType = HubBadgeType.TRANSLATE,
+        testTag = "hub_card_translation"
     )
 
     val sunnahCard = QuranHubCardItem(
@@ -249,7 +259,7 @@ fun QuranHubScreen(
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Row 1 (3 cards): القرآن الكريم | تلاوة القرآن الكريم | البحث في القرآن الكريم
+                // Row 1 (3 cards): المصحف | تلاوة القرآن الكريم | التلاوة الذكية
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -263,7 +273,7 @@ fun QuranHubScreen(
                     }
                 }
 
-                // Row 2 (3 cards): إعراب القرآن الكريم | تفسير القرآن الكريم | ترجمة القرآن الكريم
+                // Row 2 (3 cards): البحث في القرآن الكريم | إعراب القرآن الكريم | تفسير القرآن الكريم
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -277,12 +287,22 @@ fun QuranHubScreen(
                     }
                 }
 
-                // Row 3: السنة النبوية
-                QuranHubWideCard(
-                    item = sunnahCard,
-                    onClick = { onSelectSection(sunnahCard.section) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // Row 3 (2 balanced cards): ترجمة القرآن الكريم | السنة النبوية
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuranHubCard(
+                        item = translationCard,
+                        onClick = { onSelectSection(translationCard.section) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuranHubWideCard(
+                        item = sunnahCard,
+                        onClick = { onSelectSection(sunnahCard.section) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(80.dp))
             }
@@ -547,6 +567,26 @@ fun QuranHubCardIcon(
                         Icon(
                             imageVector = Icons.Filled.VolumeUp,
                             contentDescription = "تلاوة",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+            HubBadgeType.SMART_WAVE -> {
+                Surface(
+                    shape = CircleShape,
+                    color = EmeraldLight,
+                    border = BorderStroke(1.3.dp, Color.White),
+                    modifier = Modifier
+                        .size(25.dp)
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-1).dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.GraphicEq,
+                            contentDescription = "التلاوة الذكية",
                             tint = Color.White,
                             modifier = Modifier.size(15.dp)
                         )

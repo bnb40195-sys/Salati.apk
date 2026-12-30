@@ -222,50 +222,34 @@ class PerPrayerAlertStore(
     fun syncGlobalIqama(enabled: Boolean, minutesAfter: Int, soundId: String) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, DEFAULT_IQAMA_SOUND)
         val clamped = minutesAfter.coerceIn(MIN_IQAMA_MINUTES, MAX_IQAMA_MINUTES)
-        if (!prefs.contains(KEY_IQAMA_MAP)) {
-            _iqamaConfigs.value = buildDefaultIqamaMap()
-        } else {
-            val updated = _iqamaConfigs.value.mapValues { (_, cfg) ->
-                cfg.copy(enabled = enabled, minutesAfter = clamped, soundId = cleaned)
-            }
-            saveIqamaConfigs(updated)
+        val updated = _iqamaConfigs.value.mapValues { (_, cfg) ->
+            cfg.copy(enabled = enabled, minutesAfter = clamped, soundId = cleaned)
         }
+        saveIqamaConfigs(updated)
     }
 
     fun syncGlobalPreAdhanEnabledAndMinutes(enabled: Boolean, minutesBefore: Int) {
         val clamped = minutesBefore.coerceIn(MIN_PRE_ADHAN_MINUTES, MAX_PRE_ADHAN_MINUTES)
-        if (!prefs.contains(KEY_PRE_ADHAN_MAP)) {
-            _preAdhanDuaConfigs.value = buildDefaultPreAdhanMap()
-        } else {
-            val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
-                cfg.copy(enabled = enabled, minutesBefore = clamped)
-            }
-            savePreAdhanDuaConfigs(updated)
+        val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
+            cfg.copy(enabled = enabled, minutesBefore = clamped)
         }
+        savePreAdhanDuaConfigs(updated)
     }
 
     fun syncGlobalPreAdhanText(text: String) {
-        if (!prefs.contains(KEY_PRE_ADHAN_MAP)) {
-            _preAdhanDuaConfigs.value = buildDefaultPreAdhanMap()
-        } else {
-            val trimmed = text.trim()
-            val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
-                cfg.copy(duaTextAr = trimmed)
-            }
-            savePreAdhanDuaConfigs(updated)
+        val trimmed = text.trim()
+        val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
+            cfg.copy(duaTextAr = trimmed)
         }
+        savePreAdhanDuaConfigs(updated)
     }
 
     fun syncGlobalPreAdhanSound(soundId: String) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundId, DEFAULT_PRE_ADHAN_SOUND)
-        if (!prefs.contains(KEY_PRE_ADHAN_MAP)) {
-            _preAdhanDuaConfigs.value = buildDefaultPreAdhanMap()
-        } else {
-            val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
-                cfg.copy(soundId = cleaned)
-            }
-            savePreAdhanDuaConfigs(updated)
+        val updated = _preAdhanDuaConfigs.value.mapValues { (_, cfg) ->
+            cfg.copy(soundId = cleaned)
         }
+        savePreAdhanDuaConfigs(updated)
     }
 
     companion object {

@@ -41,8 +41,7 @@ import com.example.ui.components.FontSelectorBottomSheet
 import com.example.ui.components.ReaderZoomBar
 import com.example.ui.components.UnifiedContentReaderScreen
 import com.example.ui.components.VoiceSelectorBottomSheet
-import com.example.data.local.HisnMuslimRepository
-import com.example.data.models.HisnChapter
+import com.example.data.local.HisnMuslimOfflineMerger
 import com.example.data.services.AudioPlayerManager
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.GoldAccent
@@ -50,7 +49,6 @@ import com.example.ui.theme.GoldAccent
 enum class AthkarMainSide(val titleAr: String, val icon: String) {
     ATHKAR("الأذكار", "📿"),
     DUAS("الأدعية", "🤲"),
-    HISN_MUSLIM("حصن المسلم", "🏰"),
     HAJJ_UMRAH("الحج والعمرة", "🕋")
 }
 
@@ -119,7 +117,6 @@ fun AthkarDuasScreen(
         mutableStateOf(
             when (initialCategory) {
                 "hajj_umrah" -> AthkarMainSide.HAJJ_UMRAH
-                "hisn_muslim" -> AthkarMainSide.HISN_MUSLIM
                 else -> initialFound?.side ?: AthkarMainSide.ATHKAR
             }
         )
@@ -160,8 +157,9 @@ fun AthkarDuasScreen(
     val vibrator = remember { context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator }
     val clipboardManager = LocalClipboardManager.current
     var copiedDhikrId by remember { mutableStateOf<String?>(null) }
-    val hisnRepository = remember(context) { HisnMuslimRepository(context) }
-    var selectedHisnChapter by remember { mutableStateOf<HisnChapter?>(null) }
+    val mergedAdhkarList = remember(adhkarList) {
+        HisnMuslimOfflineMerger.buildAllMergedItems(adhkarList)
+    }
 
     var localFontId by remember { mutableStateOf(ReaderFontsCatalog.DEFAULT_FONT_ID) }
     var localFontDelta by remember { mutableIntStateOf(0) }
@@ -195,13 +193,12 @@ fun AthkarDuasScreen(
         when (selectedSide) {
             AthkarMainSide.ATHKAR -> athkarCategories
             AthkarMainSide.DUAS -> duasCategories
-            AthkarMainSide.HISN_MUSLIM, AthkarMainSide.HAJJ_UMRAH -> emptyList()
+            AthkarMainSide.HAJJ_UMRAH -> emptyList()
         }
     }
 
     LaunchedEffect(selectedSide) {
         if (selectedSide != AthkarMainSide.HAJJ_UMRAH &&
-            selectedSide != AthkarMainSide.HISN_MUSLIM &&
             currentSideCategories.none { it.id == selectedCategoryId }
         ) {
             selectedCategoryId = currentSideCategories.firstOrNull()?.id ?: "post_prayer"
@@ -209,19 +206,19 @@ fun AthkarDuasScreen(
     }
 
     val filteredList = remember(
-        adhkarList,
+        mergedAdhkarList,
         selectedCategoryId,
         searchQuery,
         selectedSide
     ) {
         when {
-            selectedSide == AthkarMainSide.HAJJ_UMRAH || selectedSide == AthkarMainSide.HISN_MUSLIM -> emptyList()
+            selectedSide == AthkarMainSide.HAJJ_UMRAH -> emptyList()
             searchQuery.isNotBlank() -> {
                 val q = searchQuery.trim()
-                adhkarList.filter { it.textAr.contains(q) || it.benefitAr.contains(q) || it.sourceAr.contains(q) }
+                mergedAdhkarList.filter { it.textAr.contains(q) || it.benefitAr.contains(q) || it.sourceAr.contains(q) }
             }
             else -> {
-                adhkarList.filter { it.category == selectedCategoryId }
+                mergedAdhkarList.filter { it.category == selectedCategoryId }
             }
         }
     }
@@ -241,7 +238,6 @@ fun AthkarDuasScreen(
         isReaderView &&
             searchQuery.isBlank() &&
             selectedSide != AthkarMainSide.HAJJ_UMRAH &&
-            selectedSide != AthkarMainSide.HISN_MUSLIM &&
             !showCardsListView &&
             appPreferences != null &&
             readerController != null &&
@@ -293,26 +289,16 @@ fun AthkarDuasScreen(
                 onStopSpeaking()
                 audioPlayerManager?.stopAudio()
                 selectedSide = side
-                if (side != AthkarMainSide.HISN_MUSLIM) selectedHisnChapter = null
                 isReaderView = false
             },
             onSearchChange = { searchQuery = it },
             onResetVisibleCounts = {
-                if (selectedSide == AthkarMainSide.HISN_MUSLIM) {
-                    val ch = selectedHisnChapter
-                    if (ch != null) {
-                        hisnRepository.getOfflineEntries(ch.id).forEach { countsMap[it.id] = 0 }
-                    }
-                } else {
-                    filteredList.forEach { countsMap[it.id] = 0 }
-                }
+                filteredList.forEach { countsMap[it.id] = 0 }
             },
             onBackClick = {
                 onStopSpeaking()
                 audioPlayerManager?.stopAudio()
-                if (selectedSide == AthkarMainSide.HISN_MUSLIM && selectedHisnChapter != null) {
-                    selectedHisnChapter = null
-                } else if (isReaderView && searchQuery.isBlank() && selectedSide != AthkarMainSide.HAJJ_UMRAH) {
+                if (isReaderView && searchQuery.isBlank() && selectedSide != AthkarMainSide.HAJJ_UMRAH) {
                     showCardsListView = true
                     isReaderView = false
                 } else {
@@ -337,24 +323,6 @@ fun AthkarDuasScreen(
         HorizontalDivider(color = GoldAccent.copy(alpha = 0.22f), thickness = 1.dp)
 
         when {
-            selectedSide == AthkarMainSide.HISN_MUSLIM -> {
-                HisnMuslimBrowserView(
-                    repository = hisnRepository,
-                    searchQuery = searchQuery,
-                    digitType = digitType,
-                    fontFamily = readerFontFamily,
-                    fontSizeDelta = fontSizeDelta,
-                    vibrator = vibrator,
-                    countsMap = countsMap,
-                    selectedChapter = selectedHisnChapter,
-                    onSelectChapter = { selectedHisnChapter = it },
-                    onSpeakText = onSpeakDhikr,
-                    onStopSpeaking = onStopSpeaking,
-                    audioPlayerManager = audioPlayerManager,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
             selectedSide == AthkarMainSide.HAJJ_UMRAH -> {
                 HajjUmrahScreen(
                     digitType = digitType,
@@ -450,62 +418,6 @@ fun AthkarDuasScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item(key = "hisn_muslim_shortcut_banner") {
-                        Surface(
-                            onClick = {
-                                onStopSpeaking()
-                                selectedHisnChapter = null
-                                selectedSide = AthkarMainSide.HISN_MUSLIM
-                                isReaderView = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                            border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .testTag("open_hisn_muslim_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = GoldAccent
-                                ) {
-                                    Text(
-                                        text = "فتح الكتاب",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.End
-                                ) {
-                                    Text(
-                                        text = "حصن المسلم الكامل (١٣٢ باباً)",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "كل أذكار وأدعية الكتاب والموقع الرسمي مع الصوت",
-                                        fontSize = 11.sp,
-                                        color = EmeraldLight,
-                                        textAlign = TextAlign.End
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     item {
                         val sectionHeaderTitle = if (selectedSide == AthkarMainSide.DUAS) {
                             "أقسام الأدعية المأثورة (${duasCategories.size})"
@@ -525,7 +437,7 @@ fun AthkarDuasScreen(
                     }
 
                     items(currentSideCategories, key = { it.id }) { cat ->
-                        val matching = adhkarList.filter { it.category == cat.id }
+                        val matching = mergedAdhkarList.filter { it.category == cat.id }
                         val completedInSub = matching.count { (countsMap[it.id] ?: 0) >= it.targetCount }
                         AthkarCategoryHubCard(
                             category = cat,

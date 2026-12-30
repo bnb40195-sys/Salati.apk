@@ -90,11 +90,14 @@ fun AlertsAndRemindersScreen(
         )
     )
 
-    // Tabs: 0 = المناسبات والأعياد, 1 = التذكير اليومي, 2 = تنبيه السور
+    // Tabs: 0 = المناسبات والسور (مدمجة), 1 = التذكير اليومي
     var selectedTab by remember(initialTab, dailyFocusNonce) {
         mutableStateOf(
-            if (dailyFocusNonce > 0L && focusedDailyType != null) 1
-            else initialTab.coerceIn(0, 2)
+            when {
+                dailyFocusNonce > 0L && focusedDailyType != null -> 1
+                initialTab == 1 -> 1
+                else -> 0
+            }
         )
     }
 
@@ -139,7 +142,7 @@ fun AlertsAndRemindersScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "المناسبات والأعياد والتذكير اليومي",
+                        text = "المناسبات والسور والتذكير اليومي",
                         fontSize = 11.sp,
                         color = GoldAccent
                     )
@@ -153,7 +156,7 @@ fun AlertsAndRemindersScreen(
                 }
             }
 
-            // Tabs Selector (3 Tabs: Occasions & Eids + Daily Reminder + Surah Reminders)
+            // Tabs Selector (2 Tabs: Merged Occasions & Surah Reminders + Daily Reminder)
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -168,8 +171,8 @@ fun AlertsAndRemindersScreen(
                     modifier = Modifier.testTag("alerts_tab_occasions"),
                     text = {
                         Text(
-                            text = "المناسبات",
-                            fontSize = 12.5.sp,
+                            text = "المناسبات والسور",
+                            fontSize = 13.sp,
                             fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1
                         )
@@ -183,26 +186,12 @@ fun AlertsAndRemindersScreen(
                     text = {
                         Text(
                             text = "التذكير اليومي",
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1
                         )
                     },
                     icon = { Icon(Icons.Filled.TipsAndUpdates, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    modifier = Modifier.testTag("alerts_tab_surah_reminders"),
-                    text = {
-                        Text(
-                            text = "تنبيه السور",
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1
-                        )
-                    },
-                    icon = { Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
             }
 
@@ -232,11 +221,33 @@ fun AlertsAndRemindersScreen(
                         },
                         onResetOccasions = onResetSpecialOccasions,
                         onPlaySound = onPlayTestSound,
+                        surahReminders = surahReminders,
+                        adhanAudiosList = adhanAudiosList,
+                        onToggleSurahReminder = { item, enabled ->
+                            onToggleSurahReminder(item.id, enabled)
+                        },
+                        onEditSurahReminder = { item -> editingSurahReminder = item },
+                        onDeleteSurahReminder = onDeleteSurahReminder,
+                        onAddSurahReminder = {
+                            editingSurahReminder = SurahReminder(
+                                id = "surah_${System.currentTimeMillis()}",
+                                surahNumber = 18,
+                                surahNameAr = "الكهف",
+                                titleAr = "",
+                                noteAr = "نورٌ لك ما بين الجمعتين",
+                                repeatDays = setOf(java.util.Calendar.FRIDAY),
+                                time = "10:00",
+                                soundId = AlertSoundsCatalog.SILENT_SOUND_ID,
+                                soundName = AlertSoundsCatalog.SILENT_SOUND_NAME,
+                                isEnabled = true
+                            )
+                        },
+                        onResetSurahReminders = onResetSurahReminders,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
 
-                1 -> {
+                else -> {
                     DailyInspirationScreen(
                         digitType = digitType,
                         focusedType = focusedDailyType,
@@ -260,36 +271,6 @@ fun AlertsAndRemindersScreen(
                         onStopSpeaking = onStopDailySpeaking,
                         onBack = {},
                         showHeader = false,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                2 -> {
-                    SurahRemindersTab(
-                        reminders = surahReminders,
-                        digitType = digitType,
-                        adhanAudiosList = adhanAudiosList,
-                        onToggleReminder = { item, enabled ->
-                            onToggleSurahReminder(item.id, enabled)
-                        },
-                        onEditReminder = { item -> editingSurahReminder = item },
-                        onDeleteReminder = onDeleteSurahReminder,
-                        onAddReminder = {
-                            editingSurahReminder = SurahReminder(
-                                id = "surah_${System.currentTimeMillis()}",
-                                surahNumber = 18,
-                                surahNameAr = "الكهف",
-                                titleAr = "",
-                                noteAr = "نورٌ لك ما بين الجمعتين",
-                                repeatDays = setOf(java.util.Calendar.FRIDAY),
-                                time = "10:00",
-                                soundId = "raw_pre_adhan_ayah_1",
-                                soundName = AlertSoundsCatalog.resolveSoundName("raw_pre_adhan_ayah_1", adhanAudiosList),
-                                isEnabled = true
-                            )
-                        },
-                        onResetReminders = onResetSurahReminders,
-                        onPlaySound = onPlayTestSound,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -385,7 +366,10 @@ fun FullPostPrayerAthkarBigMessageDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = Color.White)
                     }
 
@@ -393,14 +377,14 @@ fun FullPostPrayerAthkarBigMessageDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Filled.VolumeOff, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(18.dp))
                             Text(
-                                text = "رسالة أذكار ما بعد الصلاة كاملة",
+                                text = "رسالة أذكار الأذان وما بعد الصلاة",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = GoldAccent
                             )
                         }
                         Text(
-                            text = "تذكير صامت بدون صوت • الأذكار المأثورة الصحيحة عن النبي ﷺ",
+                            text = "ألفاظ الأذان كتابةً والأذكار المأثورة الصحيحة عن النبي ﷺ",
                             fontSize = 10.sp,
                             color = Color(0xFF94A3B8)
                         )
@@ -416,6 +400,18 @@ fun FullPostPrayerAthkarBigMessageDialog(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 0. ألفاظ الأذان مكتوبة وترديده
+                    item {
+                        val adhanText = com.example.data.services.AdhanTextCatalog.getWrittenAdhanText(isFajr = false)
+                        val duaAfterAdhan = com.example.data.services.AdhanTextCatalog.POST_ADHAN_DUA_AR
+                        val responseNote = com.example.data.services.AdhanTextCatalog.ADHAN_RESPONSE_SUMMARY_AR
+                        AthkarItemCard(
+                            title = "ألفاظ الأذان مكتوبةً والترديد خلف المؤذن:",
+                            text = "$adhanText\n\n$responseNote\n\nبعد الأذان:\n$duaAfterAdhan",
+                            countDesc = "يُزاد في الفجر: الصلاة خير من النوم (مرتين)"
+                        )
+                    }
+
                     // 1. الاستغفار
                     item {
                         AthkarItemCard(

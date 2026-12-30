@@ -185,6 +185,8 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
             val greenHighlightInt = Color.parseColor("#4ADE80")
             val fontScale = config.fontScale.coerceIn(0.8f, 1.3f)
 
+            val cityZoneId = PrayerTimeCalculator.formatGmtZoneId(city.timezoneOffsetHours)
+            val cityTimeZone = java.util.TimeZone.getTimeZone(cityZoneId)
             val prayerTimes = PrayerTimeCalculator.calculatePrayerTimes(
                 latitude = city.latitude,
                 longitude = city.longitude,
@@ -192,16 +194,21 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
                 juristic = juristicEnum,
                 offsets = offsets,
                 cityName = cityName,
-                countryName = countryName
+                countryName = countryName,
+                timeZoneId = cityZoneId
             )
 
             val now = System.currentTimeMillis()
-            val timeFormatter = if (effectiveTimeFormat == "24h") {
+            val timeFormatter = (if (effectiveTimeFormat == "24h") {
                 SimpleDateFormat("HH:mm", Locale.US)
             } else {
                 SimpleDateFormat("hh:mm a", Locale("ar"))
+            }).apply {
+                timeZone = cityTimeZone
             }
-            val gregorianFormatter = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
+            val gregorianFormatter = SimpleDateFormat("d MMMM yyyy", Locale("ar")).apply {
+                timeZone = cityTimeZone
+            }
 
             val hijriDate = PrayerTimeCalculator.getHijriDateForCity(
                 date = Date(now),

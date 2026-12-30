@@ -290,7 +290,8 @@ class IslamicRepository(private val context: Context? = null) {
             juristic = juristic,
             offsets = offsets,
             cityName = city.nameAr,
-            countryName = city.countryAr
+            countryName = city.countryAr,
+            timeZoneId = PrayerTimeCalculator.formatGmtZoneId(city.timezoneOffsetHours)
         )
     }
 
