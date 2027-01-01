@@ -22,11 +22,7 @@ fun IslamicPatternBackground(
     wallpaper: WallpaperModel? = null,
     content: @Composable () -> Unit
 ) {
-    val baseColor = if (wallpaper != null) {
-        Color(wallpaper.colorHex)
-    } else {
-        MaterialTheme.colorScheme.background
-    }
+    val baseColor = MaterialTheme.colorScheme.background
 
     val surfaceColor = MaterialTheme.colorScheme.surface
     val gradientBrush = Brush.verticalGradient(

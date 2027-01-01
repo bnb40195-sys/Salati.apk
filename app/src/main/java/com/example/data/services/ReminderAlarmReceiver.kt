@@ -66,18 +66,6 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             KIND_AT_ADHAN -> {
                 val effectiveSound = replayableSoundId ?: "raw_adhan_complete"
                 val resolvedPrayerName = prayerName.ifBlank { "الصلاة" }
-                // Post the big full-screen Adhan notification immediately so strict OEM devices never drop it
-                notifManager.showAdhanAlertNotification(
-                    prayerName = resolvedPrayerName,
-                    prayerTime = prayerTime,
-                    cityName = cityName,
-                    isFullScreenMode = isFullScreen,
-                    muadhinName = muadhinName,
-                    soundId = effectiveSound,
-                    soundUrl = soundUrl,
-                    prayerTypeName = prayerTypeName,
-                    audioStartedByService = true
-                )
                 startedByForegroundService = AdhanAlertForegroundService.startAdhan(
                     context = appContext,
                     prayerName = resolvedPrayerName,
@@ -85,9 +73,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     cityName = cityName,
                     muadhinName = muadhinName,
                     prayerTypeName = prayerTypeName,
-                    isFullScreenMode = isFullScreen,
+                    isFullScreenMode = true,
                     soundId = effectiveSound,
                     soundUrl = soundUrl
+                )
+                // Post the big full-screen Adhan notification immediately so strict OEM devices always show both
+                notifManager.showAdhanAlertNotification(
+                    prayerName = resolvedPrayerName,
+                    prayerTime = prayerTime,
+                    cityName = cityName,
+                    isFullScreenMode = true,
+                    muadhinName = muadhinName,
+                    soundId = effectiveSound,
+                    soundUrl = soundUrl,
+                    prayerTypeName = prayerTypeName,
+                    audioStartedByService = startedByForegroundService
                 )
                 if (!startedByForegroundService) {
                     // Fallback audio if foreground service start is blocked by OS
@@ -97,16 +97,45 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                         customAudioUrl = soundUrl
                     )
                 }
-                if (AdhanTextCatalog.isFridayFirstAdhan(prayerTypeName, resolvedPrayerName)) {
-                    notifManager.showSalawatNotification(
-                        title = "💚 الأذان الأول للجمعة • تذكير بالصلاة على النبي ﷺ",
-                        message = AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
-                        replaySoundId = null,
-                        replaySoundUrl = null
-                    )
+                if (isFullScreen) {
+                    runCatching {
+                        val fullIntent = Intent(appContext, com.example.FullScreenAdhanActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra("prayer_name", resolvedPrayerName)
+                            putExtra("prayer_time", prayerTime)
+                            putExtra("city_name", cityName)
+                            putExtra("prayer_type", prayerTypeName)
+                            putExtra("sound_id", effectiveSound)
+                            if (!soundUrl.isNullOrBlank()) putExtra("sound_url", soundUrl)
+                            if (muadhinName.isNotBlank()) putExtra("muadhin_name", muadhinName)
+                            putExtra(
+                                AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
+                                startedByForegroundService
+                            )
+                        }
+                        appContext.startActivity(fullIntent)
+                    }
                 }
             }
             KIND_SALAWAT -> {
+                val isPeriodicInterval = guardKey.startsWith("sched_salawat_") &&
+                    !guardKey.startsWith("sched_salawat_time_")
+                if (isPeriodicInterval) {
+                    val prefs = com.example.data.local.AppPreferences(appContext)
+                    val intervalMins = prefs.salawatIntervalMinutes.value
+                    val now = System.currentTimeMillis()
+                    if (!SalawatReminderManager.canFireIntervalSalawat(appContext, intervalMins, now)) {
+                        if (guardKey.isNotEmpty()) {
+                            guardPrefs.edit().putBoolean(guardKey, true).apply()
+                        }
+                        try {
+                            ReminderAlarmScheduler.rescheduleFromPreferences(appContext)
+                        } catch (_: Exception) {
+                        }
+                        return
+                    }
+                    SalawatReminderManager.markSalawatTriggered(appContext, now)
+                }
                 notifManager.showSalawatNotification(
                     title = title,
                     message = body,

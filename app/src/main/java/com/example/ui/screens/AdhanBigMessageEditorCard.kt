@@ -496,7 +496,7 @@ fun AdhanBigMessageEditorCard(
                 ) {
                     Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("تجربة التنبيه", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text("تشغيل الأذان والرسالة معاً", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 OutlinedButton(
@@ -508,11 +508,42 @@ fun AdhanBigMessageEditorCard(
                             "FRIDAY_SECOND" -> "الجمعة الثاني" to "12:35"
                             else -> "صلاة المغرب" to "18:15"
                         }
+                        val resolvedSoundId = when (previewKey) {
+                            "FAJR" -> appPreferences.fajrAdhanSound.value
+                            "FRIDAY_FIRST" -> appPreferences.fridayFirstAdhanSound.value
+                            "FRIDAY_SECOND" -> appPreferences.fridaySecondAdhanSound.value
+                            else -> appPreferences.maghribAdhanSound.value
+                        }.let { if (it.isBlank() || it == "default") appPreferences.selectedMuadhin.value else it }
+                            .ifBlank { "raw_adhan_complete" }
+                        val customContentManager = com.example.data.local.CustomContentManager(context.applicationContext)
+                        val audioEntry = customContentManager.adhanAudios.value.find { it.id == resolvedSoundId }
+                        val resolvedUrl: String? = audioEntry?.audioUrl?.takeIf {
+                            resolvedSoundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                        }
+                        val muadhinName = audioEntry?.nameAr.orEmpty()
+                        val startedByService = com.example.data.services.AdhanAlertForegroundService.startAdhan(
+                            context = context.applicationContext,
+                            prayerName = pName,
+                            prayerTime = pTime,
+                            cityName = city,
+                            muadhinName = muadhinName,
+                            prayerTypeName = previewKey,
+                            isFullScreenMode = true,
+                            soundId = resolvedSoundId,
+                            soundUrl = resolvedUrl
+                        )
                         val intent = Intent(context, FullScreenAdhanActivity::class.java).apply {
                             putExtra("prayer_name", pName)
                             putExtra("prayer_type", previewKey)
                             putExtra("prayer_time", pTime)
                             putExtra("city_name", city)
+                            putExtra("sound_id", resolvedSoundId)
+                            if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
+                            if (muadhinName.isNotBlank()) putExtra("muadhin_name", muadhinName)
+                            putExtra(
+                                com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
+                                startedByService
+                            )
                         }
                         context.startActivity(intent)
                     },
@@ -524,7 +555,7 @@ fun AdhanBigMessageEditorCard(
                 ) {
                     Icon(Icons.Filled.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("معاينة النافذة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text("معاينة مع الأذان", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

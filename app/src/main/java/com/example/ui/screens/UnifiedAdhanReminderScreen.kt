@@ -91,13 +91,27 @@ fun UnifiedAdhanReminderScreen(
     onUpdatePostPrayerAthkarSound: (String) -> Unit = {},
     postPrayerAudioEnabled: Boolean = true,
     onTogglePostPrayerAudio: (Boolean) -> Unit = {},
+    salawatReminderEnabled: Boolean = true,
+    salawatMode: String = "interval",
     salawatIntervalMinutes: Int,
+    salawatTime: String = "12:00",
     salawatSoundType: String,
     onUpdateSalawatSettings: (Int, String) -> Unit,
+    onUpdateSalawatEnabledAndMode: (Boolean, String, Int, String) -> Unit = { _, _, mins, _ ->
+        onUpdateSalawatSettings(mins, salawatSoundType)
+    },
     onPlaySalawatTest: (String) -> Unit = {},
     fridayFirstAdhanMinutesBefore: Int = 20,
+    fridayFirstTimeMode: String = "before_dhuhr",
+    fridayFirstAdhanTime: String = "12:00",
+    onUpdateFridayFirstTimeConfig: (String, String) -> Unit = { _, _ -> },
     fridaySecondAdhanMinutes: Int = 0,
     onUpdateFridayMinutes: (Int, Int) -> Unit = { _, _ -> },
+    fridaySalawatEnabled: Boolean = false,
+    fridaySalawatMode: String = "after_first",
+    fridaySalawatMinutesAfterFirst: Int = 5,
+    fridaySalawatTime: String = "12:10",
+    onUpdateFridaySalawatSettings: (Boolean, String, Int, String) -> Unit = { _, _, _, _ -> },
     autoGpsLocation: Boolean = true,
     onToggleAutoGpsLocation: (Boolean) -> Unit = {},
     salawatCustomText: String = "اللهم صل وسلم على نبينا محمد ﷺ",
@@ -183,6 +197,7 @@ fun UnifiedAdhanReminderScreen(
         "raw_adhan_fajr_khashi"
     },
     onOpenAthkarCategory: (String) -> Unit = {},
+    fridaySectionContent: (@Composable () -> Unit)? = null,
     headerTitle: String = "الأذان والتنبيهات",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -239,6 +254,7 @@ fun UnifiedAdhanReminderScreen(
 
     var localFridayFirstMins by remember(fridayFirstAdhanMinutesBefore) { mutableStateOf(fridayFirstAdhanMinutesBefore) }
     var localFridaySecondMins by remember(fridaySecondAdhanMinutes) { mutableStateOf(fridaySecondAdhanMinutes) }
+    var localFridaySalawatMins by remember(fridaySalawatMinutesAfterFirst) { mutableStateOf(fridaySalawatMinutesAfterFirst) }
 
     // Text customization dialog states
     var showDuaTextDialog by remember { mutableStateOf(false) }
@@ -332,9 +348,10 @@ fun UnifiedAdhanReminderScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Unified Scrollable Tab Row
+                // Unified Scrollable Tab Row (preserves existing deep-link IDs 0,1,2,3 while placing الجمعة visually 2nd)
+                val visualTabOrder = remember { listOf(0, 4, 1, 2, 3) }
                 ScrollableTabRow(
-                    selectedTabIndex = selectedTab,
+                    selectedTabIndex = visualTabOrder.indexOf(selectedTab).coerceAtLeast(0),
                     edgePadding = 0.dp,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     contentColor = GoldAccent,
@@ -345,8 +362,16 @@ fun UnifiedAdhanReminderScreen(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("الأذان والجمعة", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp) },
-                        icon = { Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        text = { Text("الأذان", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp) },
+                        icon = { Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("adhan_tab_main")
+                    )
+                    Tab(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
+                        text = { Text("الجمعة", fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp) },
+                        icon = { Icon(Icons.Filled.Mosque, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("adhan_tab_friday")
                     )
                     Tab(
                         selected = selectedTab == 1,
@@ -553,254 +578,14 @@ fun UnifiedAdhanReminderScreen(
                     }
                 }
 
-                // Friday Adhans with sound and timing selectors
-                item {
-                    val firstAdhanAudio = adhanAudiosList.find { it.id == fridayFirstAdhanSoundId }
-                        ?: adhanAudiosList.find { it.category == "friday" }
-                        ?: adhanAudiosList.firstOrNull()
-                    val secondAdhanAudio = adhanAudiosList.find { it.id == fridaySecondAdhanSoundId }
-                        ?: adhanAudiosList.find { it.category == "adhan" }
-                        ?: adhanAudiosList.firstOrNull()
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(text = "إعدادات أذان يوم الجمعة المبارك", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
-                                    Text(text = "تخصيص الوقت وتغيير أصوات الأذان الأول والثاني", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Filled.Mosque, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(22.dp))
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Friday First Adhan
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("الأذان الأول ليوم الجمعة (تنبيه السعي)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("يُرفع قبل صلاة الجمعة بـ $localFridayFirstMins دقيقة لتنبيه المصلين", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Switch(
-                                    checked = fridayFirstAdhan,
-                                    onCheckedChange = { onUpdateFridaySettings(it, fridaySecondAdhan, fridaySoundOnly) }
-                                )
-                            }
-
-                            if (fridayFirstAdhan) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "تعديل وقت الأذان الأول (قبل صلاة الجمعة):",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(5 to "5د", 10 to "10د", 15 to "15د", 20 to "20د", 25 to "25د", 30 to "30د").forEach { (mins, lbl) ->
-                                        val isSelected = localFridayFirstMins == mins
-                                        Surface(
-                                            onClick = {
-                                                localFridayFirstMins = mins
-                                                onUpdateFridayMinutes(mins, localFridaySecondMins)
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = lbl,
-                                                fontSize = 10.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurface,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = "صوت الأذان الأول المعتمد:", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text(
-                                                text = firstAdhanAudio?.nameAr ?: "أذان الجمعة الأول",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            if (firstAdhanAudio != null) {
-                                                IconButton(
-                                                    onClick = { onTestAudio(firstAdhanAudio.audioUrl, firstAdhanAudio.nameAr) },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (playbackState.isPlaying && playbackState.currentTitle == firstAdhanAudio.nameAr) Icons.Filled.Stop else Icons.Filled.VolumeUp,
-                                                        contentDescription = "استماع",
-                                                        tint = GoldAccent,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                            FilledTonalButton(
-                                                onClick = { showFridayFirstSoundPicker = true },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("تعديل الصوت", fontSize = 11.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Friday Second Adhan
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("الأذان الثاني ليوم الجمعة (صعود المنبر)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = if (localFridaySecondMins == 0) "يُرفع مباشرة عند صعود الإمام إلى المنبر" else "يُرفع بعد الأذان الأول بـ $localFridaySecondMins دقيقة",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = fridaySecondAdhan,
-                                    onCheckedChange = { onUpdateFridaySettings(fridayFirstAdhan, it, fridaySoundOnly) }
-                                )
-                            }
-
-                            if (fridaySecondAdhan) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "تعديل وقت موعد الأذان الثاني:",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(0 to "عند المنبر", 10 to "بعد 10د", 15 to "بعد 15د", 20 to "بعد 20د", 30 to "بعد 30د").forEach { (mins, lbl) ->
-                                        val isSelected = localFridaySecondMins == mins
-                                        Surface(
-                                            onClick = {
-                                                localFridaySecondMins = mins
-                                                onUpdateFridayMinutes(localFridayFirstMins, mins)
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = lbl,
-                                                fontSize = 10.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = EmeraldLight.copy(alpha = 0.15f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = "صوت الأذان الثاني المعتمد:", fontSize = 11.sp, color = EmeraldLight)
-                                            Text(
-                                                text = secondAdhanAudio?.nameAr ?: "أذان الحرم المكي الشريف",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            if (secondAdhanAudio != null) {
-                                                IconButton(
-                                                    onClick = { onTestAudio(secondAdhanAudio.audioUrl, secondAdhanAudio.nameAr) },
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (playbackState.isPlaying && playbackState.currentTitle == secondAdhanAudio.nameAr) Icons.Filled.Stop else Icons.Filled.VolumeUp,
-                                                        contentDescription = "استماع",
-                                                        tint = GoldAccent,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                            FilledTonalButton(
-                                                onClick = { showFridaySecondSoundPicker = true },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("تعديل الصوت", fontSize = 11.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
+        }
+
+        // ==========================================
+        // TAB 4: تذكيرات يوم الجمعة
+        // ==========================================
+        if (selectedTab == 4) {
+            fridaySectionContent?.invoke()
         }
 
         // ==========================================
@@ -1293,35 +1078,51 @@ fun UnifiedAdhanReminderScreen(
                                     }
                                     IconButton(
                                         onClick = { onStopSalawatTest() },
-                                        modifier = Modifier.size(34.dp).testTag("unified_stop_salawat_btn")
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("unified_stop_salawat_btn")
                                     ) {
                                         Icon(Icons.Filled.StopCircle, contentDescription = "إيقاف الصوت", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                                     }
+                                    Switch(
+                                        checked = salawatReminderEnabled,
+                                        onCheckedChange = { enabled ->
+                                            onUpdateSalawatEnabledAndMode(enabled, "interval", salawatIntervalMinutes, salawatTime)
+                                        },
+                                        modifier = Modifier.testTag("unified_salawat_enable_switch")
+                                    )
                                 }
                             }
 
-                            // Interval chips (كل 5 دقائق حتى 30 دقيقة)
-                            Text(text = DigitFormatter.format("تكرار التنبيه كل (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf(5, 10, 15, 20, 25, 30).forEach { mins ->
-                                    val isSelected = salawatIntervalMinutes == mins
-                                    Surface(
-                                        onClick = { onUpdateSalawatSettings(mins, salawatSoundType) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = DigitFormatter.format("$mins د", digitType),
-                                            fontSize = 10.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(vertical = 6.dp)
-                                        )
+                            if (!salawatReminderEnabled) {
+                                Text(
+                                    text = "تذكير الصلاة على النبي متوقف حالياً (لن يعمل تلقائياً).",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                // Interval chips (كل 5 دقائق حتى 30 دقيقة)
+                                Text(text = DigitFormatter.format("تكرار التنبيه كل (من 5 إلى 30 دقيقة):", digitType), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(5, 10, 15, 20, 25, 30).forEach { mins ->
+                                        val isSelected = salawatIntervalMinutes == mins
+                                        Surface(
+                                            onClick = { onUpdateSalawatSettings(mins, salawatSoundType) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = DigitFormatter.format("$mins د", digitType),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

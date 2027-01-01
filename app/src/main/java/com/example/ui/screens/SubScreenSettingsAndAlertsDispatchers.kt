@@ -456,13 +456,35 @@ internal fun DispatchUnifiedAdhanReminderScreen(
     val playbackState by audioPlayerManager.playbackState.collectAsStateWithLifecycle()
     val selectedMuadhinId by appPreferences.selectedMuadhin.collectAsStateWithLifecycle()
     val adhanAudiosList by customContentManager.adhanAudios.collectAsStateWithLifecycle()
+    val selectedCity by appPreferences.selectedCity.collectAsStateWithLifecycle()
+    val timeFormat by appPreferences.timeFormat.collectAsStateWithLifecycle()
     val fridayFirstAdhan by appPreferences.fridayFirstAdhan.collectAsStateWithLifecycle()
     val fridaySecondAdhan by appPreferences.fridaySecondAdhan.collectAsStateWithLifecycle()
     val fridaySoundOnly by appPreferences.fridaySoundOnly.collectAsStateWithLifecycle()
     val fridayFirstAdhanSound by appPreferences.fridayFirstAdhanSound.collectAsStateWithLifecycle()
     val fridaySecondAdhanSound by appPreferences.fridaySecondAdhanSound.collectAsStateWithLifecycle()
     val fridayFirstAdhanMins by appPreferences.fridayFirstAdhanMinutesBefore.collectAsStateWithLifecycle()
+    val fridayFirstAdhanMinsAfterDhuhr by appPreferences.fridayFirstAdhanMinutesAfterDhuhr.collectAsStateWithLifecycle()
+    val fridayFirstTimeMode by appPreferences.fridayFirstTimeMode.collectAsStateWithLifecycle()
+    val fridayFirstAdhanTime by appPreferences.fridayFirstAdhanTime.collectAsStateWithLifecycle()
     val fridaySecondAdhanMins by appPreferences.fridaySecondAdhanMinutes.collectAsStateWithLifecycle()
+    val fridayPreDuaEnabled by appPreferences.fridayPreDuaEnabled.collectAsStateWithLifecycle()
+    val fridayPreDuaMinsBefore by appPreferences.fridayPreDuaMinutesBefore.collectAsStateWithLifecycle()
+    val fridayPreDuaText by appPreferences.fridayPreDuaText.collectAsStateWithLifecycle()
+    val fridayPreDuaSoundId by appPreferences.fridayPreDuaSoundId.collectAsStateWithLifecycle()
+    val fridayIqamaEnabled by appPreferences.fridayIqamaEnabled.collectAsStateWithLifecycle()
+    val fridayIqamaMinsAfter by appPreferences.fridayIqamaMinutesAfter.collectAsStateWithLifecycle()
+    val fridayIqamaText by appPreferences.fridayIqamaText.collectAsStateWithLifecycle()
+    val fridayIqamaSoundId by appPreferences.fridayIqamaSoundId.collectAsStateWithLifecycle()
+    val fridayPostAthkarEnabled by appPreferences.fridayPostAthkarEnabled.collectAsStateWithLifecycle()
+    val fridayPostAthkarDelayMins by appPreferences.fridayPostAthkarDelayMinutes.collectAsStateWithLifecycle()
+    val fridayPostAthkarText by appPreferences.fridayPostAthkarText.collectAsStateWithLifecycle()
+    val fridayPostAthkarSoundEnabled by appPreferences.fridayPostAthkarSoundEnabled.collectAsStateWithLifecycle()
+    val fridayPostAthkarSoundId by appPreferences.fridayPostAthkarSoundId.collectAsStateWithLifecycle()
+    val fridaySalawatEnabled by appPreferences.fridaySalawatEnabled.collectAsStateWithLifecycle()
+    val fridaySalawatMode by appPreferences.fridaySalawatMode.collectAsStateWithLifecycle()
+    val fridaySalawatMinsAfterFirst by appPreferences.fridaySalawatMinutesAfterFirst.collectAsStateWithLifecycle()
+    val fridaySalawatTime by appPreferences.fridaySalawatTime.collectAsStateWithLifecycle()
     val fajrAdhanSound by appPreferences.fajrAdhanSound.collectAsStateWithLifecycle()
     val dhuhrAdhanSound by appPreferences.dhuhrAdhanSound.collectAsStateWithLifecycle()
     val asrAdhanSound by appPreferences.asrAdhanSound.collectAsStateWithLifecycle()
@@ -493,7 +515,10 @@ internal fun DispatchUnifiedAdhanReminderScreen(
     val postPrayerAthkarRem by appPreferences.postPrayerAthkarReminder.collectAsStateWithLifecycle()
     val postPrayerAthkarTime by appPreferences.postPrayerAthkarTime.collectAsStateWithLifecycle()
     val postPrayerAthkarSound by appPreferences.postPrayerAthkarSound.collectAsStateWithLifecycle()
+    val salawatReminderEnabled by appPreferences.salawatReminderEnabled.collectAsStateWithLifecycle()
+    val salawatMode by appPreferences.salawatMode.collectAsStateWithLifecycle()
     val salawatInterval by appPreferences.salawatIntervalMinutes.collectAsStateWithLifecycle()
+    val salawatTime by appPreferences.salawatTime.collectAsStateWithLifecycle()
     val salawatSoundType by appPreferences.salawatSoundType.collectAsStateWithLifecycle()
     val prayerOffsets by appPreferences.prayerOffsets.collectAsStateWithLifecycle()
     val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
@@ -558,8 +583,20 @@ internal fun DispatchUnifiedAdhanReminderScreen(
             appPreferences.setFridaySettings(first, second, soundOnly)
         },
         fridayFirstAdhanMinutesBefore = fridayFirstAdhanMins,
+        fridayFirstTimeMode = fridayFirstTimeMode,
+        fridayFirstAdhanTime = fridayFirstAdhanTime,
+        onUpdateFridayFirstTimeConfig = { mode, time ->
+            appPreferences.setFridayFirstTimeConfig(mode, time)
+        },
         fridaySecondAdhanMinutes = fridaySecondAdhanMins,
         onUpdateFridayMinutes = { first, second -> appPreferences.setFridayMinutes(first, second) },
+        fridaySalawatEnabled = fridaySalawatEnabled,
+        fridaySalawatMode = fridaySalawatMode,
+        fridaySalawatMinutesAfterFirst = fridaySalawatMinsAfterFirst,
+        fridaySalawatTime = fridaySalawatTime,
+        onUpdateFridaySalawatSettings = { enabled, mode, minsAfter, exactTime ->
+            appPreferences.setFridaySalawatSettings(enabled, mode, minsAfter, exactTime)
+        },
         autoGpsLocation = autoGpsLocation,
         onToggleAutoGpsLocation = { appPreferences.setAutoGpsLocation(it) },
         salawatCustomText = salawatCustomText,
@@ -620,11 +657,18 @@ internal fun DispatchUnifiedAdhanReminderScreen(
         onUpdatePostPrayerAthkarSound = { appPreferences.setPostPrayerAthkarSound(it) },
         postPrayerAudioEnabled = appPreferences.postPrayerAudioEnabled.collectAsStateWithLifecycle().value,
         onTogglePostPrayerAudio = { appPreferences.setPostPrayerAudioEnabled(it) },
+        salawatReminderEnabled = salawatReminderEnabled,
+        salawatMode = salawatMode,
         salawatIntervalMinutes = salawatInterval,
+        salawatTime = salawatTime,
         salawatSoundType = salawatSoundType,
         onUpdateSalawatSettings = { mins, sound ->
             appPreferences.setSalawatInterval(mins)
             appPreferences.setSalawatSoundType(sound)
+        },
+        onUpdateSalawatEnabledAndMode = { enabled, mode, mins, exactTime ->
+            appPreferences.setSalawatSettings(enabled, mode, mins)
+            appPreferences.setSalawatTime(exactTime)
         },
         onPlaySalawatTest = { soundId ->
             val customUrl = adhanAudiosList.find { it.id == soundId }?.audioUrl?.takeIf {
@@ -729,6 +773,77 @@ internal fun DispatchUnifiedAdhanReminderScreen(
             customContentManager.addCustomSoundAndReturn(name, desc, path, cat).id
         },
         onOpenAthkarCategory = onOpenAthkarCategory,
+        fridaySectionContent = {
+            com.example.ui.components.FridayRemindersSection(
+                prayerTimes = prayerTimes,
+                selectedCity = selectedCity,
+                digitType = digitType,
+                timeFormat = timeFormat,
+                adhanAudiosList = adhanAudiosList,
+                isAnyAudioPlaying = playbackState.isPlaying || isAdhanReminderPlaying || isAthkarAlertPlaying,
+                fridayFirstAdhan = fridayFirstAdhan,
+                fridayFirstTimeMode = fridayFirstTimeMode,
+                fridayFirstMinutesBefore = fridayFirstAdhanMins,
+                fridayFirstMinutesAfterDhuhr = fridayFirstAdhanMinsAfterDhuhr,
+                fridayFirstAdhanTime = fridayFirstAdhanTime,
+                fridayFirstAdhanSoundId = fridayFirstAdhanSound,
+                fridaySecondAdhan = fridaySecondAdhan,
+                fridaySecondAdhanMinutes = fridaySecondAdhanMins,
+                fridaySecondAdhanSoundId = fridaySecondAdhanSound,
+                fridaySoundOnly = fridaySoundOnly,
+                fridayPreDuaEnabled = fridayPreDuaEnabled,
+                fridayPreDuaMinutesBefore = fridayPreDuaMinsBefore,
+                fridayPreDuaText = fridayPreDuaText,
+                fridayPreDuaSoundId = fridayPreDuaSoundId,
+                fridayIqamaEnabled = fridayIqamaEnabled,
+                fridayIqamaMinutesAfter = fridayIqamaMinsAfter,
+                fridayIqamaText = fridayIqamaText,
+                fridayIqamaSoundId = fridayIqamaSoundId,
+                fridayPostAthkarEnabled = fridayPostAthkarEnabled,
+                fridayPostAthkarDelayMinutes = fridayPostAthkarDelayMins,
+                fridayPostAthkarText = fridayPostAthkarText,
+                fridayPostAthkarSoundEnabled = fridayPostAthkarSoundEnabled,
+                fridayPostAthkarSoundId = fridayPostAthkarSoundId,
+                fridaySalawatEnabled = fridaySalawatEnabled,
+                fridaySalawatMode = fridaySalawatMode,
+                fridaySalawatMinutesAfterFirst = fridaySalawatMinsAfterFirst,
+                fridaySalawatTime = fridaySalawatTime,
+                onUpdateFridaySettings = { first, second, soundOnly ->
+                    appPreferences.setFridaySettings(first, second, soundOnly)
+                },
+                onUpdateFridayFirstTimeConfig = { mode, exactTime, minsAfterDhuhr ->
+                    appPreferences.setFridayFirstTimeConfig(mode, exactTime, minsAfterDhuhr)
+                },
+                onUpdateFridayMinutes = { first, second ->
+                    appPreferences.setFridayMinutes(first, second)
+                },
+                onUpdateFridayFirstSound = { appPreferences.setFridayFirstAdhanSound(it) },
+                onUpdateFridaySecondSound = { appPreferences.setFridaySecondAdhanSound(it) },
+                onUpdateFridayPreDua = { en, mins, text, soundId ->
+                    appPreferences.setFridayPreDuaSettings(en, mins, text, soundId)
+                },
+                onUpdateFridayIqama = { en, mins, text, soundId ->
+                    appPreferences.setFridayIqamaSettings(en, mins, text, soundId)
+                },
+                onUpdateFridayPostAthkar = { en, mins, text, soundEn, soundId ->
+                    appPreferences.setFridayPostAthkarSettings(en, mins, text, soundEn, soundId)
+                },
+                onUpdateFridaySalawatSettings = { enabled, mode, minsAfter, exactTime ->
+                    appPreferences.setFridaySalawatSettings(enabled, mode, minsAfter, exactTime)
+                },
+                onPlaySoundPreview = { soundId ->
+                    val customUrl = adhanAudiosList.find { it.id == soundId }?.audioUrl?.takeIf {
+                        soundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
+                    }
+                    smartVoiceManager.playAdhanReminderSound(soundId, customUrl)
+                },
+                onStopSoundPreview = {
+                    smartVoiceManager.stopAdhanReminderSound()
+                    smartVoiceManager.stopAthkarAlertSound()
+                    audioPlayerManager.stopAudio()
+                }
+            )
+        },
         headerTitle = editableAppTexts.adhanHeaderTitle,
         onBack = { onNavigateSubScreen(null) },
         modifier = modifier

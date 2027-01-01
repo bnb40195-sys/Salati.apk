@@ -71,6 +71,10 @@ fun MainTabDispatcher(
             val isAthkarAlertPlaying by smartVoiceManager.isAthkarAlertPlaying.collectAsStateWithLifecycle()
             val homeHeroBannerType by appPreferences.homeHeroBannerType.collectAsStateWithLifecycle()
             val homeHeroCustomPath by appPreferences.homeHeroCustomPath.collectAsStateWithLifecycle()
+            val fridayFirstAdhan by appPreferences.fridayFirstAdhan.collectAsStateWithLifecycle()
+            val fridayFirstTimeMode by appPreferences.fridayFirstTimeMode.collectAsStateWithLifecycle()
+            val fridayFirstMinutesAfterDhuhr by appPreferences.fridayFirstAdhanMinutesAfterDhuhr.collectAsStateWithLifecycle()
+            val fridayFirstAdhanTime by appPreferences.fridayFirstAdhanTime.collectAsStateWithLifecycle()
             var postPrayerDismissed by remember { mutableStateOf(false) }
 
             val currentWallpaper = remember(bgTheme, wallpapersList) {
@@ -173,6 +177,10 @@ fun MainTabDispatcher(
                 },
                 homeHeroBannerType = homeHeroBannerType,
                 homeHeroCustomPath = homeHeroCustomPath,
+                fridayFirstAdhanEnabled = fridayFirstAdhan,
+                fridayFirstTimeMode = fridayFirstTimeMode,
+                fridayFirstMinutesAfterDhuhr = fridayFirstMinutesAfterDhuhr,
+                fridayFirstAdhanTime = fridayFirstAdhanTime,
                 modifier = modifier
             )
         }
@@ -324,9 +332,6 @@ fun MainTabDispatcher(
                 onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
                 hadiths = managedHadiths,
                 onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
-                onSpeakWithDone = { text, done ->
-                    smartVoiceManager.speakWithVoice(text, appPreferences.readerVoiceId.value, onDone = done)
-                },
                 onStopSpeaking = { smartVoiceManager.stop() },
                 isSpeaking = isSmartSpeaking,
                 allQaris = managedQaris,

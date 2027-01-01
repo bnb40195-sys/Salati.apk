@@ -95,7 +95,7 @@ class PrayerNotificationManager(private val context: Context) {
             // Dedicated Silent Reminders Channel (for silent Surah reminders, occasions, and gradual Athkar steps)
             val silentRemindersChannel = NotificationChannel(
                 CHANNEL_SILENT_REMINDERS,
-                "التذكيرات الصامتة (السور والمناسبات والأذكار التدريجية)",
+                "التذكيرات الصامتة (السور والمناسبات والأذكار)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "إشعارات نصية هادئة بدون صوت أو اهتزاز"

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -72,6 +73,286 @@ object AppBackgroundCatalog {
     fun resolveTitle(themeId: String): String {
         if (themeId == CUSTOM_PHONE_ID) return "صورة من الهاتف"
         return options.firstOrNull { it.id == themeId }?.titleAr ?: "الافتراضي"
+    }
+}
+
+@Composable
+fun ColorThemePickerCard(
+    activePalette: com.example.ui.theme.AppColorPalette,
+    savedPalettes: List<com.example.ui.theme.AppColorPalette>,
+    showCustomizer: Boolean,
+    onToggleCustomizer: () -> Unit,
+    onApplyPalette: (com.example.ui.theme.AppColorPalette) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var filterMode by remember { mutableStateOf("all") } // all, dark, light
+    val allPalettes = remember(savedPalettes) {
+        com.example.ui.theme.PresetAppPalettes.presets + savedPalettes
+    }
+    val filteredPalettes = remember(allPalettes, filterMode) {
+        when (filterMode) {
+            "dark" -> allPalettes.filter {
+                val bg = Color(it.backgroundHex)
+                (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) <= 0.5f
+            }
+            "light" -> allPalettes.filter {
+                val bg = Color(it.backgroundHex)
+                (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) > 0.5f
+            }
+            else -> allPalettes
+        }
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("settings_color_theme_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Filled.Palette,
+                            contentDescription = null,
+                            tint = GoldAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "ثيمات التطبيق بالألوان",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "الثيم النشط: ${activePalette.nameAr}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onToggleCustomizer,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("toggle_custom_color_theme_btn")
+                ) {
+                    Text(
+                        text = if (showCustomizer) "إخفاء التخصيص" else "تخصيص الألوان",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Active color strip (no images — pure color swatches)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "أساسي" to Color(activePalette.primaryHex),
+                    "تمييز" to Color(activePalette.accentHex),
+                    "خلفية" to Color(activePalette.backgroundHex),
+                    "سطح" to Color(activePalette.surfaceHex),
+                    "بطاقة" to Color(activePalette.cardHex),
+                    "نص" to Color(activePalette.textPrimaryHex)
+                ).forEach { (label, color) ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(color)
+                        ) {
+                            Surface(
+                                color = Color.Transparent,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxSize()
+                            ) {}
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = label,
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Filter Chips: الكل / داكنة / نهارية
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf("all" to "الكل", "dark" to "ثيمات داكنة", "light" to "ثيمات نهارية").forEach { (id, label) ->
+                    FilterChip(
+                        selected = filterMode == id,
+                        onClick = { filterMode = id },
+                        label = { Text(label, fontSize = 11.sp) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("theme_filter_$id")
+                    )
+                }
+            }
+
+            // Color-only theme cards (no image thumbnails)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(filteredPalettes, key = { it.id }) { palette ->
+                    val isSelected = activePalette.id == palette.id
+                    val bgColor = Color(palette.backgroundHex)
+                    val cardColor = Color(palette.cardHex)
+                    val primaryColor = Color(palette.primaryHex)
+                    val accentColor = Color(palette.accentHex)
+                    val textColor = Color(palette.textPrimaryHex)
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .width(96.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onApplyPalette(palette) }
+                            .testTag("color_theme_option_${palette.id}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 96.dp, height = 88.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(bgColor)
+                        ) {
+                            // Mini solid-color UI preview inside the swatch card
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(primaryColor)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor)
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = cardColor,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.75f)
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(textColor.copy(alpha = 0.85f))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.5f)
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(primaryColor)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                color = Color.Transparent,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) accentColor else primaryColor.copy(alpha = 0.4f)
+                                ),
+                                modifier = Modifier.fillMaxSize()
+                            ) {}
+
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(5.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "محدد",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = palette.nameAr,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            lineHeight = 13.sp,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1320,6 +1320,12 @@ fun CreatorStudioScreen(
                                 )
                             }
 
+                            item(key = "creator_wudu_crud_section") {
+                                com.example.ui.components.CreatorWuduContentManagerCard(
+                                    appPreferences = creatorPrefs
+                                )
+                            }
+
                             item {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

@@ -136,9 +136,6 @@ internal fun DispatchUnifiedQuranSunnahScreen(
         onUpdateQuranReaderMode = { appPreferences.setQuranReaderMode(it) },
         hadiths = managedHadiths,
         onSpeakHadith = { smartVoiceManager.speakWithVoice(it, appPreferences.readerVoiceId.value) },
-        onSpeakWithDone = { text, done ->
-            smartVoiceManager.speakWithVoice(text, appPreferences.readerVoiceId.value, onDone = done)
-        },
         onStopSpeaking = { smartVoiceManager.stop() },
         isSpeaking = isSmartSpeaking,
         allQaris = managedQaris,
@@ -199,6 +196,10 @@ internal fun DispatchContentAndToolsSubScreen(
             val digitType by appPreferences.digitType.collectAsStateWithLifecycle()
             val hijriCalendarType by appPreferences.hijriCalendarType.collectAsStateWithLifecycle()
             val hijriAdjustmentDays by appPreferences.hijriAdjustmentDays.collectAsStateWithLifecycle()
+            val fridayFirstAdhan by appPreferences.fridayFirstAdhan.collectAsStateWithLifecycle()
+            val fridayFirstTimeMode by appPreferences.fridayFirstTimeMode.collectAsStateWithLifecycle()
+            val fridayFirstMinutesAfterDhuhr by appPreferences.fridayFirstAdhanMinutesAfterDhuhr.collectAsStateWithLifecycle()
+            val fridayFirstAdhanTime by appPreferences.fridayFirstAdhanTime.collectAsStateWithLifecycle()
             val cal = Calendar.getInstance()
             val monthTimes = remember(selectedCity, calcMethod, juristicMethod, prayerOffsets) {
                 MonthlyPrayerCalculator.generateMonthPrayerTimes(
@@ -218,6 +219,10 @@ internal fun DispatchContentAndToolsSubScreen(
                 calcMethod = calcMethod,
                 hijriCalendarType = hijriCalendarType,
                 hijriAdjustmentDays = hijriAdjustmentDays,
+                fridayFirstAdhanEnabled = fridayFirstAdhan,
+                fridayFirstTimeMode = fridayFirstTimeMode,
+                fridayFirstMinutesAfterDhuhr = fridayFirstMinutesAfterDhuhr,
+                fridayFirstAdhanTime = fridayFirstAdhanTime,
                 onBack = { onNavigateSubScreen(null) },
                 onOpenDrawer = onOpenDrawer,
                 modifier = modifier

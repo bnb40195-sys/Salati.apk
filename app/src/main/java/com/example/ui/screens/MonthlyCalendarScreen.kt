@@ -61,6 +61,10 @@ fun MonthlyCalendarScreen(
     calcMethod: CalculationMethod = PrayerTimeCalculator.detectMethodForLocation(selectedCity),
     hijriCalendarType: String = "auto",
     hijriAdjustmentDays: Int = 0,
+    fridayFirstAdhanEnabled: Boolean = true,
+    fridayFirstTimeMode: String = "after_dhuhr",
+    fridayFirstMinutesAfterDhuhr: Int = 0,
+    fridayFirstAdhanTime: String = "12:00",
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -68,6 +72,9 @@ fun MonthlyCalendarScreen(
     val moonPhase = remember { MoonPhaseCalculator.calculateMoonPhase(Date()) }
     var selectedTab by remember { mutableStateOf(0) } // 0: التقويم الهجري والميلادي, 1: مواقيت الشهر, 2: أطوار القمر والمناسبات
 
+    val cityZone = remember(selectedCity.timezoneOffsetHours) {
+        TimeZone.getTimeZone(PrayerTimeCalculator.formatGmtZoneId(selectedCity.timezoneOffsetHours))
+    }
     val timeFormatter = remember { SimpleDateFormat("hh:mm", Locale.getDefault()) }
     val dayFormatter = remember { SimpleDateFormat("d MMM", Locale("ar")) }
     val fullDateFormatter = remember { SimpleDateFormat("EEEE, d MMMM yyyy", Locale("ar")) }
@@ -187,6 +194,39 @@ fun MonthlyCalendarScreen(
             )
         }
 
+        // Trailing next-month days so the final week row ALWAYS has 7 cells (never stretches)
+        val remainder = list.size % 7
+        if (remainder != 0) {
+            val trailingCount = 7 - remainder
+            val nextMonthCal = cal.clone() as Calendar
+            nextMonthCal.add(Calendar.MONTH, 1)
+            for (d in 1..trailingCount) {
+                nextMonthCal.set(Calendar.DAY_OF_MONTH, d)
+                val nDate = nextMonthCal.time
+                val hDate = PrayerTimeCalculator.getHijriDateForCity(
+                    date = nDate,
+                    city = selectedCity,
+                    method = calcMethod,
+                    hijriCalendarType = hijriCalendarType,
+                    adjustmentDays = hijriAdjustmentDays
+                )
+                list.add(
+                    CalendarDayCell(
+                        dayOfMonth = d,
+                        date = nDate,
+                        hijriDay = hDate.day,
+                        hijriMonthName = hDate.monthNameAr,
+                        hijriYear = hDate.year,
+                        isToday = false,
+                        isCurrentMonth = false,
+                        isFriday = nextMonthCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY,
+                        isWhiteDay = hDate.day in 13..15,
+                        dayPrayerTimes = null
+                    )
+                )
+            }
+        }
+
         list
     }
 
@@ -211,35 +251,37 @@ fun MonthlyCalendarScreen(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onOpenDrawer) {
+                    IconButton(onClick = onOpenDrawer, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Filled.Menu, contentDescription = "القائمة", tint = GoldAccent)
                     }
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "الرجوع")
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "التقويم الهجري والميلادي الشامل",
-                            fontSize = 17.sp,
+                            text = "التقويم الهجري والميلادي",
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
-                        val syncLabel = if (hijriCalendarType == "auto") "هجري تلقائي حسب المنطقة" else "تعديل يدوي ($hijriAdjustmentDays)"
+                        val syncLabel = if (hijriCalendarType == "auto") "تلقائي" else "تعديل ($hijriAdjustmentDays)"
                         Text(
                             text = "${selectedCity.nameAr} • ${calcMethod.titleAr} • $syncLabel",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 TabRow(
                     selectedTabIndex = selectedTab,
@@ -247,24 +289,45 @@ fun MonthlyCalendarScreen(
                     contentColor = GoldAccent,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                 ) {
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("التقويم الهجري والميلادي", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp) },
+                        text = {
+                            Text(
+                                "التقويم",
+                                fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 11.5.sp,
+                                maxLines = 1
+                            )
+                        },
                         icon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("مواقيت الشهر", fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp) },
+                        text = {
+                            Text(
+                                "مواقيت الشهر",
+                                fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 11.5.sp,
+                                maxLines = 1
+                            )
+                        },
                         icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        text = { Text("أطوار القمر والمناسبات", fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp) },
+                        text = {
+                            Text(
+                                "القمر والمناسبات",
+                                fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        },
                         icon = { Icon(Icons.Filled.NightsStay, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                 }
@@ -276,21 +339,21 @@ fun MonthlyCalendarScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Month Navigation Bar
+                // Compact Month Navigation Bar
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -299,7 +362,8 @@ fun MonthlyCalendarScreen(
                                     val newCal = currentCalendar.clone() as Calendar
                                     newCal.add(Calendar.MONTH, -1)
                                     currentCalendar = newCal
-                                }
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(Icons.Filled.ChevronRight, contentDescription = "الشهر السابق", tint = GoldAccent)
                             }
@@ -307,13 +371,13 @@ fun MonthlyCalendarScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = DigitFormatter.format("$gregorianMonthName $currentYear م", digitType),
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = DigitFormatter.format("${midMonthHijri.monthNameAr} ${midMonthHijri.year} هـ", digitType),
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = GoldAccent
                                 )
@@ -324,7 +388,8 @@ fun MonthlyCalendarScreen(
                                     val newCal = currentCalendar.clone() as Calendar
                                     newCal.add(Calendar.MONTH, 1)
                                     currentCalendar = newCal
-                                }
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(Icons.Filled.ChevronLeft, contentDescription = "الشهر التالي", tint = GoldAccent)
                             }
@@ -332,43 +397,47 @@ fun MonthlyCalendarScreen(
                     }
                 }
 
-                // Days of week header
-                item {
-                    val weekDays = listOf("أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceAround
-                    ) {
-                        weekDays.forEachIndexed { idx, day ->
-                            Text(
-                                text = day,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (idx == 5) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-
-                // Grid of Days
+                // Compact Calendar Card (Weekdays + Clean 7-column Grid without blue/yellow boxes)
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            // Render rows of 7
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            val weekDays = listOf("أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                weekDays.forEach { day ->
+                                    Text(
+                                        text = day,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+
+                            // Guaranteed 7-column rows — compact height, no blue/yellow boxes
                             val chunkedDays = daysInMonthList.chunked(7)
                             chunkedDays.forEach { week ->
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 3.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceAround
                                 ) {
                                     week.forEach { cell ->
@@ -376,23 +445,20 @@ fun MonthlyCalendarScreen(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .aspectRatio(0.95f)
+                                                .height(44.dp)
                                                 .padding(2.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(8.dp))
                                                 .background(
                                                     when {
                                                         isSelected -> MaterialTheme.colorScheme.primary
-                                                        cell.isToday -> EmeraldLight.copy(alpha = 0.25f)
-                                                        cell.isFriday -> GoldAccent.copy(alpha = 0.12f)
-                                                        cell.isWhiteDay -> Color(0xFF6366F1).copy(alpha = 0.1f)
                                                         else -> Color.Transparent
                                                     }
                                                 )
                                                 .then(
-                                                    if (cell.isToday) Modifier.border(
-                                                        1.5.dp,
+                                                    if (cell.isToday && !isSelected) Modifier.border(
+                                                        1.2.dp,
                                                         EmeraldLight,
-                                                        RoundedCornerShape(10.dp)
+                                                        RoundedCornerShape(8.dp)
                                                     )
                                                     else Modifier
                                                 )
@@ -406,13 +472,13 @@ fun MonthlyCalendarScreen(
                                                 // Gregorian day
                                                 Text(
                                                     text = DigitFormatter.format(cell.dayOfMonth, digitType),
-                                                    fontSize = 13.sp,
+                                                    fontSize = 12.5.sp,
+                                                    lineHeight = 14.sp,
                                                     fontWeight = if (cell.isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
                                                         isSelected -> MaterialTheme.colorScheme.onPrimary
-                                                        !cell.isCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                                                        !cell.isCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
                                                         cell.isToday -> EmeraldLight
-                                                        cell.isFriday -> GoldAccent
                                                         else -> MaterialTheme.colorScheme.onSurface
                                                     }
                                                 )
@@ -420,12 +486,12 @@ fun MonthlyCalendarScreen(
                                                 Text(
                                                     text = DigitFormatter.format(cell.hijriDay, digitType),
                                                     fontSize = 9.sp,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    lineHeight = 11.sp,
+                                                    fontWeight = FontWeight.Normal,
                                                     color = when {
-                                                        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                                                        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                                         !cell.isCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-                                                        cell.isFriday -> GoldAccent
-                                                        else -> GoldAccent.copy(alpha = 0.85f)
+                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                                     }
                                                 )
                                             }
@@ -437,34 +503,34 @@ fun MonthlyCalendarScreen(
                     }
                 }
 
-                // Selected Day Details Card
+                // Compact Selected Day Details Card
                 selectedDayCell?.let { cell ->
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                            border = BorderStroke(0.8.dp, EmeraldLight.copy(alpha = 0.35f))
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = DigitFormatter.format(fullDateFormatter.format(cell.date), digitType),
-                                            fontSize = 14.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         val hijriPrefix = if (cell.isToday) "اليوم " else ""
                                         Text(
                                             text = DigitFormatter.format("$hijriPrefix${cell.hijriDay} ${cell.hijriMonthName} ${cell.hijriYear} هـ", digitType),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = GoldAccent
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = EmeraldLight
                                         )
                                     }
 
@@ -475,7 +541,7 @@ fun MonthlyCalendarScreen(
                                         ) {
                                             Text(
                                                 text = "اليوم",
-                                                fontSize = 11.sp,
+                                                fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -484,23 +550,42 @@ fun MonthlyCalendarScreen(
                                     } else if (cell.isWhiteDay) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = Color(0xFF6366F1)
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(0.8.dp, EmeraldLight.copy(alpha = 0.45f))
                                         ) {
                                             Text(
                                                 text = "الأيام البيض",
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = EmeraldLight,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
                                 // Prayer Times for this day
                                 cell.dayPrayerTimes?.let { pt ->
+                                    val (isFridaySlot, displayDhuhrMillis) = remember(
+                                        pt.dhuhr,
+                                        cityZone,
+                                        fridayFirstAdhanEnabled,
+                                        fridayFirstTimeMode,
+                                        fridayFirstMinutesAfterDhuhr,
+                                        fridayFirstAdhanTime
+                                    ) {
+                                        com.example.data.services.ReminderAlarmScheduler.resolveDisplayDhuhrOrFriday(
+                                            dhuhrMillis = pt.dhuhr,
+                                            cityZone = cityZone,
+                                            fridayFirstEnabled = fridayFirstAdhanEnabled,
+                                            fridayFirstTimeMode = fridayFirstTimeMode,
+                                            fridayFirstMinutesAfterDhuhr = fridayFirstMinutesAfterDhuhr,
+                                            fridayFirstExactTime = fridayFirstAdhanTime
+                                        )
+                                    }
+                                    val dhuhrLabel = if (isFridaySlot) "جمعة" else "ظهر"
                                     Text(text = "مواقيت الصلاة لهذا اليوم:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Row(
@@ -510,18 +595,24 @@ fun MonthlyCalendarScreen(
                                         listOf(
                                             "فجر" to pt.fajr,
                                             "شروق" to pt.sunrise,
-                                            "ظهر" to pt.dhuhr,
+                                            dhuhrLabel to displayDhuhrMillis,
                                             "عصر" to pt.asr,
                                             "مغرب" to pt.maghrib,
                                             "عشاء" to pt.isha
                                         ).forEach { (name, time) ->
+                                            val isFridayCol = isFridaySlot && name == "جمعة"
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(text = name, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = name,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (isFridayCol) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isFridayCol) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
                                                 Text(
                                                     text = DigitFormatter.format(timeFormatter.format(Date(time)), digitType),
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (name == "مغرب") GoldAccent else MaterialTheme.colorScheme.onSurface
+                                                    color = if (name == "مغرب" || isFridayCol) GoldAccent else MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                         }
@@ -570,6 +661,23 @@ fun MonthlyCalendarScreen(
                 }
 
                 items(monthPrayerTimes) { pt ->
+                    val (isFridaySlot, displayDhuhrMillis) = remember(
+                        pt.dhuhr,
+                        cityZone,
+                        fridayFirstAdhanEnabled,
+                        fridayFirstTimeMode,
+                        fridayFirstMinutesAfterDhuhr,
+                        fridayFirstAdhanTime
+                    ) {
+                        com.example.data.services.ReminderAlarmScheduler.resolveDisplayDhuhrOrFriday(
+                            dhuhrMillis = pt.dhuhr,
+                            cityZone = cityZone,
+                            fridayFirstEnabled = fridayFirstAdhanEnabled,
+                            fridayFirstTimeMode = fridayFirstTimeMode,
+                            fridayFirstMinutesAfterDhuhr = fridayFirstMinutesAfterDhuhr,
+                            fridayFirstExactTime = fridayFirstAdhanTime
+                        )
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -594,7 +702,28 @@ fun MonthlyCalendarScreen(
                             )
                             Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.fajr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                             Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.sunrise)), digitType), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                            Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.dhuhr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                if (isFridaySlot) {
+                                    Text(
+                                        text = "جمعة",
+                                        fontSize = 8.sp,
+                                        lineHeight = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoldAccent,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Text(
+                                    text = DigitFormatter.format(timeFormatter.format(Date(displayDhuhrMillis)), digitType),
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isFridaySlot) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isFridaySlot) GoldAccent else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.asr)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                             Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.maghrib)), digitType), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = GoldAccent, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                             Text(text = DigitFormatter.format(timeFormatter.format(Date(pt.isha)), digitType), fontSize = 10.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)

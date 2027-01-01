@@ -202,8 +202,92 @@ class AppPreferences(private val context: Context) {
     )
     val fridaySecondAdhanSound: StateFlow<String> = _fridaySecondAdhanSound.asStateFlow()
 
+    private val _fridayFirstTimeMode = MutableStateFlow(
+        when (prefs.getString("friday_first_time_mode", "after_dhuhr")) {
+            "exact_time" -> "exact_time"
+            else -> "after_dhuhr"
+        }
+    )
+    val fridayFirstTimeMode: StateFlow<String> = _fridayFirstTimeMode.asStateFlow()
+
+    private val _fridayFirstAdhanMinutesAfterDhuhr = MutableStateFlow(prefs.getInt("friday_first_min_after_dhuhr", 0).coerceIn(0, 120))
+    val fridayFirstAdhanMinutesAfterDhuhr: StateFlow<Int> = _fridayFirstAdhanMinutesAfterDhuhr.asStateFlow()
+
+    private val _fridayFirstAdhanTime = MutableStateFlow(prefs.getString("friday_first_time", "12:00") ?: "12:00")
+    val fridayFirstAdhanTime: StateFlow<String> = _fridayFirstAdhanTime.asStateFlow()
+
     private val _fridaySecondAdhanMinutes = MutableStateFlow(prefs.getInt("friday_second_min", 0))
     val fridaySecondAdhanMinutes: StateFlow<Int> = _fridaySecondAdhanMinutes.asStateFlow()
+
+    private val _fridaySalawatEnabled = MutableStateFlow(prefs.getBoolean("friday_salawat_enabled", false))
+    val fridaySalawatEnabled: StateFlow<Boolean> = _fridaySalawatEnabled.asStateFlow()
+
+    private val _fridaySalawatMode = MutableStateFlow(prefs.getString("friday_salawat_mode", "after_first") ?: "after_first")
+    val fridaySalawatMode: StateFlow<String> = _fridaySalawatMode.asStateFlow()
+
+    private val _fridaySalawatMinutesAfterFirst = MutableStateFlow(prefs.getInt("friday_salawat_after_first_min", 5))
+    val fridaySalawatMinutesAfterFirst: StateFlow<Int> = _fridaySalawatMinutesAfterFirst.asStateFlow()
+
+    private val _fridaySalawatTime = MutableStateFlow(prefs.getString("friday_salawat_time", "12:10") ?: "12:10")
+    val fridaySalawatTime: StateFlow<String> = _fridaySalawatTime.asStateFlow()
+
+    // Dedicated Pre-Adhan Dua for Friday First Adhan ONLY
+    private val _fridayPreDuaEnabled = MutableStateFlow(prefs.getBoolean("friday_pre_dua_enabled", true))
+    val fridayPreDuaEnabled: StateFlow<Boolean> = _fridayPreDuaEnabled.asStateFlow()
+
+    private val _fridayPreDuaMinutesBefore = MutableStateFlow(prefs.getInt("friday_pre_dua_min_before", 10).coerceIn(1, 60))
+    val fridayPreDuaMinutesBefore: StateFlow<Int> = _fridayPreDuaMinutesBefore.asStateFlow()
+
+    private val _fridayPreDuaText = MutableStateFlow(
+        prefs.getString("friday_pre_dua_text", DEFAULT_PRE_ADHAN_DUA_TEXT) ?: DEFAULT_PRE_ADHAN_DUA_TEXT
+    )
+    val fridayPreDuaText: StateFlow<String> = _fridayPreDuaText.asStateFlow()
+
+    private val _fridayPreDuaSoundId = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("friday_pre_dua_sound", "raw_adhan_fajr_afasy"), "raw_adhan_fajr_afasy")
+    )
+    val fridayPreDuaSoundId: StateFlow<String> = _fridayPreDuaSoundId.asStateFlow()
+
+    // Dedicated Iqama after Friday Second Adhan
+    private val _fridayIqamaEnabled = MutableStateFlow(prefs.getBoolean("friday_iqama_enabled", true))
+    val fridayIqamaEnabled: StateFlow<Boolean> = _fridayIqamaEnabled.asStateFlow()
+
+    private val _fridayIqamaMinutesAfter = MutableStateFlow(prefs.getInt("friday_iqama_min_after", 10).coerceIn(1, 60))
+    val fridayIqamaMinutesAfter: StateFlow<Int> = _fridayIqamaMinutesAfter.asStateFlow()
+
+    private val _fridayIqamaText = MutableStateFlow(prefs.getString("friday_iqama_text", "") ?: "")
+    val fridayIqamaText: StateFlow<String> = _fridayIqamaText.asStateFlow()
+
+    private val _fridayIqamaSoundId = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(prefs.getString("friday_iqama_sound", "raw_adhan_fajr_khashi"), "raw_adhan_fajr_khashi")
+    )
+    val fridayIqamaSoundId: StateFlow<String> = _fridayIqamaSoundId.asStateFlow()
+
+    // Dedicated Post-Prayer Athkar after Friday Second Adhan
+    private val _fridayPostAthkarEnabled = MutableStateFlow(prefs.getBoolean("friday_post_athkar_enabled", true))
+    val fridayPostAthkarEnabled: StateFlow<Boolean> = _fridayPostAthkarEnabled.asStateFlow()
+
+    private val _fridayPostAthkarDelayMinutes = MutableStateFlow(prefs.getInt("friday_post_athkar_delay_min", 10).coerceIn(1, 60))
+    val fridayPostAthkarDelayMinutes: StateFlow<Int> = _fridayPostAthkarDelayMinutes.asStateFlow()
+
+    private val _fridayPostAthkarText = MutableStateFlow(
+        prefs.getString(
+            "friday_post_athkar_text",
+            "أَسْتَغْفِرُ اللهَ (ثلاثاً) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ"
+        ) ?: "أَسْتَغْفِرُ اللهَ (ثلاثاً) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ"
+    )
+    val fridayPostAthkarText: StateFlow<String> = _fridayPostAthkarText.asStateFlow()
+
+    private val _fridayPostAthkarSoundEnabled = MutableStateFlow(prefs.getBoolean("friday_post_athkar_sound_enabled", false))
+    val fridayPostAthkarSoundEnabled: StateFlow<Boolean> = _fridayPostAthkarSoundEnabled.asStateFlow()
+
+    private val _fridayPostAthkarSoundId = MutableStateFlow(
+        AlertSoundsCatalog.normalizeSoundId(
+            prefs.getString("friday_post_athkar_sound", "raw_athkar_after_prayer_alafasy"),
+            "raw_athkar_after_prayer_alafasy"
+        )
+    )
+    val fridayPostAthkarSoundId: StateFlow<String> = _fridayPostAthkarSoundId.asStateFlow()
 
     // Per-prayer adhan sounds (Fajr, Dhuhr, Asr, Maghrib, Isha)
     private val _fajrAdhanSound = MutableStateFlow(
@@ -295,11 +379,16 @@ class AppPreferences(private val context: Context) {
     private val _salawatReminderEnabled = MutableStateFlow(prefs.getBoolean("salawat_enabled", true))
     val salawatReminderEnabled: StateFlow<Boolean> = _salawatReminderEnabled.asStateFlow()
 
-    private val _salawatMode = MutableStateFlow(prefs.getString("salawat_mode", "interval") ?: "interval")
+    private val _salawatMode = MutableStateFlow("interval")
     val salawatMode: StateFlow<String> = _salawatMode.asStateFlow()
 
-    private val _salawatIntervalMinutes = MutableStateFlow(prefs.getInt("salawat_interval", 5))
+    private val _salawatIntervalMinutes = MutableStateFlow(
+        prefs.getInt("salawat_interval", 5).coerceIn(5, 720)
+    )
     val salawatIntervalMinutes: StateFlow<Int> = _salawatIntervalMinutes.asStateFlow()
+
+    private val _salawatTime = MutableStateFlow(prefs.getString("salawat_time", "12:00") ?: "12:00")
+    val salawatTime: StateFlow<String> = _salawatTime.asStateFlow()
 
     private val _salawatSoundType = MutableStateFlow(
         AlertSoundsCatalog.normalizeSoundId(prefs.getString("salawat_sound_type", "raw_salawat_muhammad"), "raw_salawat_muhammad")
@@ -329,6 +418,9 @@ class AppPreferences(private val context: Context) {
 
     private val _quranFontSize = MutableStateFlow(prefs.getInt("quran_font_size", 22))
     val quranFontSize: StateFlow<Int> = _quranFontSize.asStateFlow()
+
+    private val _tajweedFontSize = MutableStateFlow(prefs.getInt("tajweed_font_size", 15).coerceIn(12, 28))
+    val tajweedFontSize: StateFlow<Int> = _tajweedFontSize.asStateFlow()
 
     private val _morningAthkarReminder = MutableStateFlow(prefs.getBoolean("morning_athkar_rem", true))
     val morningAthkarReminder: StateFlow<Boolean> = _morningAthkarReminder.asStateFlow()
@@ -545,6 +637,13 @@ class AppPreferences(private val context: Context) {
     // Custom phone video path for Wudu method guide (set from Creator Studio)
     private val _wuduCustomVideoPath = MutableStateFlow(prefs.getString("wudu_custom_video_path", "") ?: "")
     val wuduCustomVideoPath: StateFlow<String> = _wuduCustomVideoPath.asStateFlow()
+
+    // Managed Wudu steps & knowledge items (Creator Studio CRUD)
+    private val _wuduMethodSteps = MutableStateFlow(loadWuduMethodSteps())
+    val wuduMethodSteps: StateFlow<List<WuduMethodStep>> = _wuduMethodSteps.asStateFlow()
+
+    private val _wuduKnowledgeItems = MutableStateFlow(loadWuduKnowledgeItems())
+    val wuduKnowledgeItems: StateFlow<List<WuduKnowledgeItem>> = _wuduKnowledgeItems.asStateFlow()
 
     // Quran Reader View Option: "cards" (Option 1) or "mushaf" (Option 2)
     private val _quranReaderMode = MutableStateFlow(prefs.getString("quran_reader_mode", "cards") ?: "cards")
@@ -888,6 +987,7 @@ class AppPreferences(private val context: Context) {
         _fridaySecondAdhanMinutes.value = safeSecondMin
         try {
             com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
         } catch (_: Exception) {
         }
     }
@@ -913,7 +1013,7 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setFridaySecondAdhanMinutes(mins: Int) {
-        val safeMins = mins.coerceIn(-30, 60)
+        val safeMins = mins.coerceIn(0, 120)
         prefs.edit().putInt("friday_second_min", safeMins).apply()
         _fridaySecondAdhanMinutes.value = safeMins
         try {
@@ -924,13 +1024,141 @@ class AppPreferences(private val context: Context) {
 
     fun setFridayMinutes(firstMinBefore: Int, secondMin: Int) {
         val safeFirstMin = firstMinBefore.coerceIn(5, 120)
-        val safeSecondMin = secondMin.coerceIn(-30, 60)
+        val safeSecondMin = secondMin.coerceIn(0, 120)
         prefs.edit()
             .putInt("friday_first_min_before", safeFirstMin)
             .putInt("friday_second_min", safeSecondMin)
             .apply()
         _fridayFirstAdhanMinutesBefore.value = safeFirstMin
         _fridaySecondAdhanMinutes.value = safeSecondMin
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setFridayFirstTimeConfig(
+        mode: String,
+        exactTime: String = _fridayFirstAdhanTime.value,
+        minutesAfterDhuhr: Int = _fridayFirstAdhanMinutesAfterDhuhr.value
+    ) {
+        val safeMode = if (mode == "exact_time") "exact_time" else "after_dhuhr"
+        val safeTime = exactTime.trim().ifBlank { "12:00" }
+        val safeAfter = minutesAfterDhuhr.coerceIn(0, 120)
+        prefs.edit()
+            .putString("friday_first_time_mode", safeMode)
+            .putString("friday_first_time", safeTime)
+            .putInt("friday_first_min_after_dhuhr", safeAfter)
+            .apply()
+        _fridayFirstTimeMode.value = safeMode
+        _fridayFirstAdhanTime.value = safeTime
+        _fridayFirstAdhanMinutesAfterDhuhr.value = safeAfter
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+            com.example.widget.PrayerAppWidgetProvider.updateAllWidgets(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setFridayPreDuaSettings(
+        enabled: Boolean = _fridayPreDuaEnabled.value,
+        minutesBefore: Int = _fridayPreDuaMinutesBefore.value,
+        text: String = _fridayPreDuaText.value,
+        soundId: String = _fridayPreDuaSoundId.value
+    ) {
+        val safeMins = minutesBefore.coerceIn(1, 60)
+        val safeText = text.trim().ifBlank { DEFAULT_PRE_ADHAN_DUA_TEXT }
+        val safeSound = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_afasy")
+        prefs.edit()
+            .putBoolean("friday_pre_dua_enabled", enabled)
+            .putInt("friday_pre_dua_min_before", safeMins)
+            .putString("friday_pre_dua_text", safeText)
+            .putString("friday_pre_dua_sound", safeSound)
+            .apply()
+        _fridayPreDuaEnabled.value = enabled
+        _fridayPreDuaMinutesBefore.value = safeMins
+        _fridayPreDuaText.value = safeText
+        _fridayPreDuaSoundId.value = safeSound
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setFridayIqamaSettings(
+        enabled: Boolean = _fridayIqamaEnabled.value,
+        minutesAfter: Int = _fridayIqamaMinutesAfter.value,
+        text: String = _fridayIqamaText.value,
+        soundId: String = _fridayIqamaSoundId.value
+    ) {
+        val safeMins = minutesAfter.coerceIn(1, 60)
+        val safeText = text.trim()
+        val safeSound = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_adhan_fajr_khashi")
+        prefs.edit()
+            .putBoolean("friday_iqama_enabled", enabled)
+            .putInt("friday_iqama_min_after", safeMins)
+            .putString("friday_iqama_text", safeText)
+            .putString("friday_iqama_sound", safeSound)
+            .apply()
+        _fridayIqamaEnabled.value = enabled
+        _fridayIqamaMinutesAfter.value = safeMins
+        _fridayIqamaText.value = safeText
+        _fridayIqamaSoundId.value = safeSound
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setFridayPostAthkarSettings(
+        enabled: Boolean = _fridayPostAthkarEnabled.value,
+        delayMinutes: Int = _fridayPostAthkarDelayMinutes.value,
+        text: String = _fridayPostAthkarText.value,
+        soundEnabled: Boolean = _fridayPostAthkarSoundEnabled.value,
+        soundId: String = _fridayPostAthkarSoundId.value
+    ) {
+        val safeMins = delayMinutes.coerceIn(1, 60)
+        val safeText = text.trim().ifBlank {
+            "أَسْتَغْفِرُ اللهَ (ثلاثاً) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ"
+        }
+        val safeSound = AlertSoundsCatalog.normalizeSoundId(soundId, "raw_athkar_after_prayer_alafasy")
+        prefs.edit()
+            .putBoolean("friday_post_athkar_enabled", enabled)
+            .putInt("friday_post_athkar_delay_min", safeMins)
+            .putString("friday_post_athkar_text", safeText)
+            .putBoolean("friday_post_athkar_sound_enabled", soundEnabled)
+            .putString("friday_post_athkar_sound", safeSound)
+            .apply()
+        _fridayPostAthkarEnabled.value = enabled
+        _fridayPostAthkarDelayMinutes.value = safeMins
+        _fridayPostAthkarText.value = safeText
+        _fridayPostAthkarSoundEnabled.value = soundEnabled
+        _fridayPostAthkarSoundId.value = safeSound
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setFridaySalawatSettings(
+        enabled: Boolean,
+        mode: String = _fridaySalawatMode.value,
+        minutesAfterFirst: Int = _fridaySalawatMinutesAfterFirst.value,
+        exactTime: String = _fridaySalawatTime.value
+    ) {
+        val safeMode = if (mode == "exact_time") "exact_time" else "after_first"
+        val safeMins = minutesAfterFirst.coerceIn(1, 120)
+        val safeTime = exactTime.trim().ifBlank { "12:10" }
+        prefs.edit()
+            .putBoolean("friday_salawat_enabled", enabled)
+            .putString("friday_salawat_mode", safeMode)
+            .putInt("friday_salawat_after_first_min", safeMins)
+            .putString("friday_salawat_time", safeTime)
+            .apply()
+        _fridaySalawatEnabled.value = enabled
+        _fridaySalawatMode.value = safeMode
+        _fridaySalawatMinutesAfterFirst.value = safeMins
+        _fridaySalawatTime.value = safeTime
         try {
             com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
         } catch (_: Exception) {
@@ -980,25 +1208,54 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setSalawatSettings(enabled: Boolean, mode: String, intervalMinutes: Int) {
+        val safeMode = "interval"
+        val safeMins = intervalMinutes.coerceIn(5, 720)
         prefs.edit()
             .putBoolean("salawat_enabled", enabled)
-            .putString("salawat_mode", mode)
-            .putInt("salawat_interval", intervalMinutes)
+            .putString("salawat_mode", safeMode)
+            .putInt("salawat_interval", safeMins)
             .apply()
         _salawatReminderEnabled.value = enabled
-        _salawatMode.value = mode
-        _salawatIntervalMinutes.value = intervalMinutes
+        _salawatMode.value = safeMode
+        _salawatIntervalMinutes.value = safeMins
+        if (enabled) {
+            com.example.data.services.SalawatReminderManager.markSalawatTriggered(context)
+        }
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun setSalawatTime(time: String) {
+        val safeTime = time.trim().ifBlank { "12:00" }
+        prefs.edit().putString("salawat_time", safeTime).apply()
+        _salawatTime.value = safeTime
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setSalawatInterval(minutes: Int) {
-        prefs.edit().putInt("salawat_interval", minutes).apply()
-        _salawatIntervalMinutes.value = minutes
+        val safeMins = minutes.coerceIn(5, 720)
+        prefs.edit().putInt("salawat_interval", safeMins).apply()
+        _salawatIntervalMinutes.value = safeMins
+        com.example.data.services.SalawatReminderManager.markSalawatTriggered(context)
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setSalawatSoundType(soundType: String) {
         val cleaned = AlertSoundsCatalog.normalizeSoundId(soundType, "raw_salawat_muhammad")
         prefs.edit().putString("salawat_sound_type", cleaned).apply()
         _salawatSoundType.value = cleaned
+        try {
+            com.example.data.services.ReminderAlarmScheduler.rescheduleFromPreferences(context)
+        } catch (_: Exception) {
+        }
     }
 
     fun setPrePrayerSoundType(soundType: String) {
@@ -1016,6 +1273,12 @@ class AppPreferences(private val context: Context) {
     fun setQuranFontSize(size: Int) {
         prefs.edit().putInt("quran_font_size", size).apply()
         _quranFontSize.value = size
+    }
+
+    fun setTajweedFontSize(size: Int) {
+        val clamped = size.coerceIn(12, 28)
+        prefs.edit().putInt("tajweed_font_size", clamped).apply()
+        _tajweedFontSize.value = clamped
     }
 
     fun setPrePrayerBigMessage(enabled: Boolean, minutesBefore: Int = 10) {
@@ -2131,6 +2394,143 @@ class AppPreferences(private val context: Context) {
         }
         prefs.edit().remove("wudu_custom_video_path").apply()
         _wuduCustomVideoPath.value = ""
+    }
+
+    private fun loadWuduMethodSteps(): List<WuduMethodStep> {
+        val raw = prefs.getString("wudu_method_steps_json", null)
+        if (raw.isNullOrBlank()) return WuduData.methodSteps
+        return try {
+            val arr = JSONArray(raw)
+            val parsed = mutableListOf<WuduMethodStep>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                parsed.add(
+                    WuduMethodStep(
+                        id = obj.optString("id", "wudu_step_custom_$i"),
+                        stepNumber = obj.optInt("stepNumber", i + 1),
+                        titleAr = obj.optString("titleAr", ""),
+                        shortBadgeAr = obj.optString("shortBadgeAr", "خطوة"),
+                        repeatCount = obj.optInt("repeatCount", 1).coerceIn(1, 10),
+                        isPillar = obj.optBoolean("isPillar", false),
+                        instructionAr = obj.optString("instructionAr", ""),
+                        tipAr = obj.optString("tipAr", ""),
+                        durationMillis = obj.optLong("durationMillis", 5_500L).coerceIn(2_500L, 20_000L),
+                        visualKey = obj.optString("visualKey", "hands")
+                    )
+                )
+            }
+            parsed
+        } catch (_: Exception) {
+            WuduData.methodSteps
+        }
+    }
+
+    private fun persistWuduMethodSteps(list: List<WuduMethodStep>) {
+        val normalized = list.mapIndexed { idx, s -> s.copy(stepNumber = idx + 1) }
+        val arr = JSONArray()
+        normalized.forEach { s ->
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("stepNumber", s.stepNumber)
+                put("titleAr", s.titleAr)
+                put("shortBadgeAr", s.shortBadgeAr)
+                put("repeatCount", s.repeatCount)
+                put("isPillar", s.isPillar)
+                put("instructionAr", s.instructionAr)
+                put("tipAr", s.tipAr)
+                put("durationMillis", s.durationMillis)
+                put("visualKey", s.visualKey)
+            })
+        }
+        prefs.edit().putString("wudu_method_steps_json", arr.toString()).apply()
+        _wuduMethodSteps.value = normalized
+    }
+
+    fun upsertWuduMethodStep(step: WuduMethodStep) {
+        val current = _wuduMethodSteps.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == step.id }
+        if (idx >= 0) current[idx] = step else current.add(step)
+        persistWuduMethodSteps(current)
+    }
+
+    fun deleteWuduMethodStep(stepId: String) {
+        persistWuduMethodSteps(_wuduMethodSteps.value.filterNot { it.id == stepId })
+    }
+
+    fun resetWuduMethodSteps() {
+        prefs.edit().remove("wudu_method_steps_json").apply()
+        _wuduMethodSteps.value = WuduData.methodSteps
+    }
+
+    private fun loadWuduKnowledgeItems(): List<WuduKnowledgeItem> {
+        val raw = prefs.getString("wudu_knowledge_items_json", null)
+        if (raw.isNullOrBlank()) return WuduData.knowledgeItems
+        return try {
+            val arr = JSONArray(raw)
+            val parsed = mutableListOf<WuduKnowledgeItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val secName = obj.optString("section", WuduSectionType.CONDITIONS.name)
+                val sec = WuduSectionType.entries.find { it.name == secName } ?: WuduSectionType.CONDITIONS
+                parsed.add(
+                    WuduKnowledgeItem(
+                        id = obj.optString("id", "wk_custom_$i"),
+                        orderNumber = obj.optInt("orderNumber", i + 1),
+                        section = sec,
+                        titleAr = obj.optString("titleAr", ""),
+                        badgeAr = obj.optString("badgeAr", "معلومة"),
+                        summaryAr = obj.optString("summaryAr", ""),
+                        detailsAr = obj.optString("detailsAr", ""),
+                        evidenceAr = obj.optString("evidenceAr", ""),
+                        isEssential = obj.optBoolean("isEssential", false)
+                    )
+                )
+            }
+            parsed
+        } catch (_: Exception) {
+            WuduData.knowledgeItems
+        }
+    }
+
+    private fun persistWuduKnowledgeItems(list: List<WuduKnowledgeItem>) {
+        val counters = mutableMapOf<WuduSectionType, Int>()
+        val normalized = list.map { item ->
+            val next = (counters[item.section] ?: 0) + 1
+            counters[item.section] = next
+            item.copy(orderNumber = next)
+        }
+        val arr = JSONArray()
+        normalized.forEach { item ->
+            arr.put(JSONObject().apply {
+                put("id", item.id)
+                put("orderNumber", item.orderNumber)
+                put("section", item.section.name)
+                put("titleAr", item.titleAr)
+                put("badgeAr", item.badgeAr)
+                put("summaryAr", item.summaryAr)
+                put("detailsAr", item.detailsAr)
+                put("evidenceAr", item.evidenceAr)
+                put("isEssential", item.isEssential)
+            })
+        }
+        prefs.edit().putString("wudu_knowledge_items_json", arr.toString()).apply()
+        _wuduKnowledgeItems.value = normalized
+    }
+
+    fun upsertWuduKnowledgeItem(item: WuduKnowledgeItem) {
+        val current = _wuduKnowledgeItems.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == item.id }
+        if (idx >= 0) current[idx] = item else current.add(item)
+        persistWuduKnowledgeItems(current)
+    }
+
+    fun deleteWuduKnowledgeItem(itemId: String) {
+        persistWuduKnowledgeItems(_wuduKnowledgeItems.value.filterNot { it.id == itemId })
+    }
+
+    fun resetWuduKnowledgeItems() {
+        prefs.edit().remove("wudu_knowledge_items_json").apply()
+        _wuduKnowledgeItems.value = WuduData.knowledgeItems
     }
 
     fun setQuranReaderMode(mode: String) {

@@ -228,10 +228,24 @@ internal fun MainSettingsTab(
         onLogoutAccount = { appPreferences.logoutAccount() },
         activeColorPalette = activeColorPalette,
         savedColorPalettes = savedColorPalettes,
-        onApplyColorPalette = { appPreferences.applyColorPalette(it) },
-        onSaveCustomColorPalette = { palette, applyNow -> appPreferences.saveCustomColorPalette(palette, applyNow) },
+        onApplyColorPalette = {
+            appPreferences.applyColorPalette(it)
+            appPreferences.setAppBackgroundTheme("emerald")
+            appPreferences.clearAppCustomBgPath()
+        },
+        onSaveCustomColorPalette = { palette, applyNow ->
+            appPreferences.saveCustomColorPalette(palette, applyNow)
+            if (applyNow) {
+                appPreferences.setAppBackgroundTheme("emerald")
+                appPreferences.clearAppCustomBgPath()
+            }
+        },
         onDeleteCustomColorPalette = { appPreferences.deleteCustomColorPalette(it) },
-        onResetColorPalettes = { appPreferences.resetColorPalettes() },
+        onResetColorPalettes = {
+            appPreferences.resetColorPalettes()
+            appPreferences.setAppBackgroundTheme("emerald")
+            appPreferences.clearAppCustomBgPath()
+        },
         weatherOnlineEnabled = weatherOnlineEnabled,
         onToggleWeatherOnline = { enabled ->
             appPreferences.setWeatherOnlineEnabled(enabled)

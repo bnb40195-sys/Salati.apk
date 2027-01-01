@@ -374,10 +374,10 @@ fun PrayerAdjustmentScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf(
-                                1 to "دقيقة",
                                 5 to "5 دقائق",
                                 10 to "10 د",
                                 15 to "15 د",
+                                20 to "20 د",
                                 30 to "30 د",
                                 60 to "ساعة"
                             ).forEach { (m, label) ->

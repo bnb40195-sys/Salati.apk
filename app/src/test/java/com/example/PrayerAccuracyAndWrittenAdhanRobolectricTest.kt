@@ -213,7 +213,17 @@ class PrayerAccuracyAndWrittenAdhanRobolectricTest {
             shadowPi.savedIntent?.getStringExtra(ReminderAlarmReceiver.EXTRA_CHANNEL_KIND) ==
                 ReminderAlarmReceiver.KIND_PRE_ADHAN
         }
-        assertEquals("Expected all 5 daily pre-Adhan dua alarms scheduled", 5, preAdhanAlarms.size)
+        val preGuardKeys = preAdhanAlarms.mapNotNull {
+            Shadows.shadowOf(it.operation).savedIntent?.getStringExtra(ReminderAlarmReceiver.EXTRA_GUARD_KEY)
+        }
+        assertTrue("Expected Fajr/Asr/Maghrib/Isha pre-Adhan dua alarms", listOf("FAJR", "ASR", "MAGHRIB", "ISHA").all { p ->
+            preGuardKeys.any { it.startsWith("sched_adhan_rem_${p}_") }
+        })
+        assertTrue(
+            "Expected Dhuhr pre-Adhan dua on non-Friday or Friday First Adhan pre-Adhan dua when Friday reminder is active",
+            preGuardKeys.any { it.startsWith("sched_adhan_rem_DHUHR_") } || preGuardKeys.any { it.startsWith("sched_friday_pre_dua_") }
+        )
+        assertTrue("Expected at least 5 pre-Adhan dua alarms", preAdhanAlarms.size >= 5)
         preAdhanAlarms.forEach { alarm ->
             val saved = Shadows.shadowOf(alarm.operation).savedIntent
             val title = saved?.getStringExtra(ReminderAlarmReceiver.EXTRA_TITLE).orEmpty()
@@ -227,7 +237,7 @@ class PrayerAccuracyAndWrittenAdhanRobolectricTest {
             val shadowPi = Shadows.shadowOf(alarm.operation)
             shadowPi.savedIntent?.getStringExtra(ReminderAlarmReceiver.EXTRA_TITLE)?.contains("إقامة") == true
         }
-        assertEquals("Expected all 5 daily Iqama alarms scheduled", 5, iqamaAlarms.size)
+        assertTrue("Expected at least 5 Iqama alarms (including Friday Iqama after Second Adhan)", iqamaAlarms.size >= 5)
     }
 
     @Test

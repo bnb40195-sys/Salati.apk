@@ -159,7 +159,9 @@ class MainActivity : ComponentActivity() {
             val loginLocationNotifGateCompleted by appPreferences.loginLocationNotifGateCompleted.collectAsStateWithLifecycle()
             val isDeveloperUnlocked by appPreferences.isDeveloperUnlocked.collectAsStateWithLifecycle()
             val salawatReminderEnabled by appPreferences.salawatReminderEnabled.collectAsStateWithLifecycle()
+            val salawatMode by appPreferences.salawatMode.collectAsStateWithLifecycle()
             val salawatInterval by appPreferences.salawatIntervalMinutes.collectAsStateWithLifecycle()
+            val salawatTime by appPreferences.salawatTime.collectAsStateWithLifecycle()
             val salawatSoundType by appPreferences.salawatSoundType.collectAsStateWithLifecycle()
             val activeColorPalette by appPreferences.activeColorPalette.collectAsStateWithLifecycle()
             val editableAppTexts by appPreferences.editableAppTexts.collectAsStateWithLifecycle()
@@ -221,11 +223,31 @@ class MainActivity : ComponentActivity() {
             val maghribAdhanSound by appPreferences.maghribAdhanSound.collectAsStateWithLifecycle()
             val ishaAdhanSound by appPreferences.ishaAdhanSound.collectAsStateWithLifecycle()
             val fridayFirstAdhanEnabled by appPreferences.fridayFirstAdhan.collectAsStateWithLifecycle()
+            val fridayFirstTimeMode by appPreferences.fridayFirstTimeMode.collectAsStateWithLifecycle()
+            val fridayFirstAdhanMinutesAfterDhuhr by appPreferences.fridayFirstAdhanMinutesAfterDhuhr.collectAsStateWithLifecycle()
+            val fridayFirstAdhanTime by appPreferences.fridayFirstAdhanTime.collectAsStateWithLifecycle()
             val fridaySecondAdhanEnabled by appPreferences.fridaySecondAdhan.collectAsStateWithLifecycle()
             val fridayFirstAdhanMinutesBefore by appPreferences.fridayFirstAdhanMinutesBefore.collectAsStateWithLifecycle()
             val fridaySecondAdhanMinutes by appPreferences.fridaySecondAdhanMinutes.collectAsStateWithLifecycle()
             val fridayFirstAdhanSound by appPreferences.fridayFirstAdhanSound.collectAsStateWithLifecycle()
             val fridaySecondAdhanSound by appPreferences.fridaySecondAdhanSound.collectAsStateWithLifecycle()
+            val fridaySalawatEnabled by appPreferences.fridaySalawatEnabled.collectAsStateWithLifecycle()
+            val fridaySalawatMode by appPreferences.fridaySalawatMode.collectAsStateWithLifecycle()
+            val fridaySalawatMinutesAfterFirst by appPreferences.fridaySalawatMinutesAfterFirst.collectAsStateWithLifecycle()
+            val fridaySalawatTime by appPreferences.fridaySalawatTime.collectAsStateWithLifecycle()
+            val fridayPreDuaEnabled by appPreferences.fridayPreDuaEnabled.collectAsStateWithLifecycle()
+            val fridayPreDuaMinutesBefore by appPreferences.fridayPreDuaMinutesBefore.collectAsStateWithLifecycle()
+            val fridayPreDuaText by appPreferences.fridayPreDuaText.collectAsStateWithLifecycle()
+            val fridayPreDuaSoundId by appPreferences.fridayPreDuaSoundId.collectAsStateWithLifecycle()
+            val fridayIqamaEnabled by appPreferences.fridayIqamaEnabled.collectAsStateWithLifecycle()
+            val fridayIqamaMinutesAfter by appPreferences.fridayIqamaMinutesAfter.collectAsStateWithLifecycle()
+            val fridayIqamaText by appPreferences.fridayIqamaText.collectAsStateWithLifecycle()
+            val fridayIqamaSoundId by appPreferences.fridayIqamaSoundId.collectAsStateWithLifecycle()
+            val fridayPostAthkarEnabled by appPreferences.fridayPostAthkarEnabled.collectAsStateWithLifecycle()
+            val fridayPostAthkarDelayMinutes by appPreferences.fridayPostAthkarDelayMinutes.collectAsStateWithLifecycle()
+            val fridayPostAthkarText by appPreferences.fridayPostAthkarText.collectAsStateWithLifecycle()
+            val fridayPostAthkarSoundEnabled by appPreferences.fridayPostAthkarSoundEnabled.collectAsStateWithLifecycle()
+            val fridayPostAthkarSoundId by appPreferences.fridayPostAthkarSoundId.collectAsStateWithLifecycle()
 
             val scope = rememberCoroutineScope()
             var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -392,9 +414,13 @@ class MainActivity : ComponentActivity() {
                 dailyWisdomReminderEnabled, dailyWisdomTime,
                 surahReminders, specialOccasions,
                 selectedMuadhin, fajrAdhanSound, dhuhrAdhanSound, asrAdhanSound, maghribAdhanSound, ishaAdhanSound,
-                salawatReminderEnabled, salawatInterval, salawatSoundType,
-                fridayFirstAdhanEnabled, fridayFirstAdhanMinutesBefore, fridayFirstAdhanSound,
-                fridaySecondAdhanEnabled, fridaySecondAdhanMinutes, fridaySecondAdhanSound
+                salawatReminderEnabled, salawatMode, salawatInterval, salawatTime, salawatSoundType,
+                fridayFirstAdhanEnabled, fridayFirstTimeMode, fridayFirstAdhanMinutesBefore, fridayFirstAdhanMinutesAfterDhuhr, fridayFirstAdhanTime, fridayFirstAdhanSound,
+                fridaySecondAdhanEnabled, fridaySecondAdhanMinutes, fridaySecondAdhanSound,
+                fridaySalawatEnabled, fridaySalawatMode, fridaySalawatMinutesAfterFirst, fridaySalawatTime,
+                fridayPreDuaEnabled, fridayPreDuaMinutesBefore, fridayPreDuaText, fridayPreDuaSoundId,
+                fridayIqamaEnabled, fridayIqamaMinutesAfter, fridayIqamaText, fridayIqamaSoundId,
+                fridayPostAthkarEnabled, fridayPostAthkarDelayMinutes, fridayPostAthkarText, fridayPostAthkarSoundEnabled, fridayPostAthkarSoundId
             ) {
                 ReminderAlarmScheduler.scheduleAllUpcomingAlarms(
                     context = applicationContext,
@@ -458,14 +484,36 @@ class MainActivity : ComponentActivity() {
                     ),
                     defaultAdhanSoundId = selectedMuadhin,
                     salawatEnabled = salawatReminderEnabled,
+                    salawatMode = salawatMode,
                     salawatIntervalMinutes = salawatInterval,
+                    salawatTime = salawatTime,
                     salawatSoundId = salawatSoundType,
                     fridayFirstAdhanEnabled = fridayFirstAdhanEnabled,
+                    fridayFirstTimeMode = fridayFirstTimeMode,
                     fridayFirstAdhanMinutesBefore = fridayFirstAdhanMinutesBefore,
+                    fridayFirstAdhanMinutesAfterDhuhr = fridayFirstAdhanMinutesAfterDhuhr,
+                    fridayFirstAdhanTime = fridayFirstAdhanTime,
                     fridayFirstAdhanSoundId = fridayFirstAdhanSound,
                     fridaySecondAdhanEnabled = fridaySecondAdhanEnabled,
                     fridaySecondAdhanMinutes = fridaySecondAdhanMinutes,
-                    fridaySecondAdhanSoundId = fridaySecondAdhanSound
+                    fridaySecondAdhanSoundId = fridaySecondAdhanSound,
+                    fridaySalawatEnabled = fridaySalawatEnabled,
+                    fridaySalawatMode = fridaySalawatMode,
+                    fridaySalawatMinutesAfterFirst = fridaySalawatMinutesAfterFirst,
+                    fridaySalawatTime = fridaySalawatTime,
+                    fridayPreDuaEnabled = fridayPreDuaEnabled,
+                    fridayPreDuaMinutesBefore = fridayPreDuaMinutesBefore,
+                    fridayPreDuaText = fridayPreDuaText,
+                    fridayPreDuaSoundId = fridayPreDuaSoundId,
+                    fridayIqamaEnabled = fridayIqamaEnabled,
+                    fridayIqamaMinutesAfter = fridayIqamaMinutesAfter,
+                    fridayIqamaText = fridayIqamaText,
+                    fridayIqamaSoundId = fridayIqamaSoundId,
+                    fridayPostAthkarEnabled = fridayPostAthkarEnabled,
+                    fridayPostAthkarDelayMinutes = fridayPostAthkarDelayMinutes,
+                    fridayPostAthkarText = fridayPostAthkarText,
+                    fridayPostAthkarSoundEnabled = fridayPostAthkarSoundEnabled,
+                    fridayPostAthkarSoundId = fridayPostAthkarSoundId
                 )
             }
 
@@ -487,8 +535,12 @@ class MainActivity : ComponentActivity() {
                 perPrayerIqamaConfigs, perPrayerPreAdhanDuas, adhanAudiosList,
                 postPrayerAthkarEnabled, postPrayerDelayMinutes, postPrayerCustomText, postPrayerAudioEnabled, postPrayerAthkarSound,
                 creatorPhoneReminders, surahReminders,
-                fridayFirstAdhanEnabled, fridayFirstAdhanMinutesBefore, fridayFirstAdhanSound,
+                fridayFirstAdhanEnabled, fridayFirstTimeMode, fridayFirstAdhanMinutesBefore, fridayFirstAdhanMinutesAfterDhuhr, fridayFirstAdhanTime, fridayFirstAdhanSound,
                 fridaySecondAdhanEnabled, fridaySecondAdhanMinutes, fridaySecondAdhanSound,
+                fridaySalawatEnabled, fridaySalawatMode, fridaySalawatMinutesAfterFirst, fridaySalawatTime,
+                fridayPreDuaEnabled, fridayPreDuaMinutesBefore, fridayPreDuaText, fridayPreDuaSoundId,
+                fridayIqamaEnabled, fridayIqamaMinutesAfter, fridayIqamaText, fridayIqamaSoundId,
+                fridayPostAthkarEnabled, fridayPostAthkarDelayMinutes, fridayPostAthkarText, fridayPostAthkarSoundEnabled, fridayPostAthkarSoundId,
                 salawatSoundType
             ) {
                 if (!isAccountAuthenticated) return@LaunchedEffect
@@ -659,14 +711,19 @@ class MainActivity : ComponentActivity() {
                         dailyPrayers.forEach { (pType, pMillis) ->
                             val pTimeFormatted = DigitFormatter.format(timeFmt.format(Date(pMillis)), digitType)
 
-                            // 4a. تذكير قبل الأذان (مخصص لكل صلاة)
+                            val isFridayDhuhr = (dayOfWeek == Calendar.FRIDAY && pType == PrayerType.DHUHR)
+                            val fridayReminderActive = fridayFirstAdhanEnabled || fridaySecondAdhanEnabled
+                            val suppressDhuhrOnFriday = isFridayDhuhr && fridayReminderActive
+
+                            // 4a. تذكير قبل الأذان (مخصص لكل صلاة — يُوقف للظهر يوم الجمعة عند تفعيل تذكير الجمعة)
                             val preCfg = perPrayerPreAdhanDuas[pType]
                             val effectivePreActive = preCfg?.enabled ?: preAdhanActive
                             val effectivePreMins = (preCfg?.minutesBefore ?: remMins).coerceIn(1, 60)
                             val effectivePreText = (preCfg?.duaTextAr ?: prePrayerDuaCustomText).trim()
                             val effectivePreSound = preCfg?.soundId
                                 ?: if (adhanReminderSoundEnabled) adhanReminderSoundId else prePrayerSoundType
-                            if (effectivePreActive) {
+                            // 4a. تذكير قبل الأذان (مخصص لكل صلاة — لا يعمل للظهر يوم الجمعة أبداً)
+                            if (effectivePreActive && !isFridayDhuhr) {
                                 val reminderAtMillis = pMillis - (effectivePreMins * 60_000L)
                                 val guardKey = "sched_adhan_rem_${pType.name}_${effectivePreMins}_$todayKey"
                                 if (nowMillis in reminderAtMillis..(reminderAtMillis + 90_000L) &&
@@ -685,9 +742,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // 4b. تنبيه عند الأذان
-                            val isFridayDhuhr = (dayOfWeek == Calendar.FRIDAY && pType == PrayerType.DHUHR)
-                            if (atAdhanSoundEnabled && !(isFridayDhuhr && fridaySecondAdhanEnabled)) {
+                            // 4b. تنبيه عند الأذان (يُوقف للظهر يوم الجمعة عند تفعيل تذكير الجمعة)
+                            if (atAdhanSoundEnabled && !suppressDhuhrOnFriday) {
                                 val guardKey = "sched_at_adhan_${pType.name}_$todayKey"
                                 if (nowMillis in pMillis..(pMillis + 90_000L) &&
                                     !guardPrefs.getBoolean(guardKey, false)
@@ -731,11 +787,82 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // 4b-Friday. أذان الجمعة الأول + تذكير الصلاة على النبي ﷺ + أذان الجمعة الثاني
-                            if (isFridayDhuhr) {
-                                val firstMinsBefore = fridayFirstAdhanMinutesBefore.coerceIn(5, 120)
-                                val firstAtMillis = pMillis - (firstMinsBefore * 60_000L)
-                                if (fridayFirstAdhanEnabled) {
+                            // 4b-Friday. سلسلة الجمعة الكاملة: دعاء قبل الأول → الأذان الأول → صلاة على النبي (اختياري) → الأذان الثاني → الإقامة
+                            val iqamaCfg = perPrayerIqamaConfigs[pType]
+                            val effectiveIqamaActive = iqamaCfg?.enabled ?: iqamaReminderEnabled
+                            val effectiveIqamaMins = (iqamaCfg?.minutesAfter ?: iqamaMins).coerceIn(1, 45)
+                            val effectiveIqamaSound = iqamaCfg?.soundId ?: iqamaSoundType
+                            val effectiveIqamaCustom = iqamaCfg?.customTextAr.orEmpty().trim()
+                            if (isFridayDhuhr && fridayReminderActive) {
+                                val friPreMins = fridayPreDuaMinutesBefore.coerceIn(1, 60)
+                                val friPreText = fridayPreDuaText.trim()
+                                    .ifBlank { com.example.data.local.DEFAULT_PRE_ADHAN_DUA_TEXT }
+                                val friPreSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                    fridayPreDuaSoundId,
+                                    "raw_adhan_fajr_afasy"
+                                )
+                                val friIqamaMins = fridayIqamaMinutesAfter.coerceIn(1, 60)
+                                val friIqamaCustom = fridayIqamaText.trim()
+                                val friIqamaSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                    fridayIqamaSoundId,
+                                    "raw_adhan_fajr_khashi"
+                                )
+                                val friPostMins = fridayPostAthkarDelayMinutes.coerceIn(1, 60)
+                                val friPostText = fridayPostAthkarText.trim()
+                                    .ifBlank { "أَسْتَغْفِرُ اللهَ (ثلاثاً) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ" }
+                                val friPostSound = if (fridayPostAthkarSoundEnabled) {
+                                    com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
+                                        fridayPostAthkarSoundId,
+                                        "raw_athkar_after_prayer_alafasy"
+                                    )
+                                } else ""
+
+                                val friTimes = ReminderAlarmScheduler.computeFridayScheduleTimes(
+                                    dhuhrMillisOnFriday = pMillis,
+                                    cityZone = cityZone,
+                                    fridayFirstEnabled = fridayFirstAdhanEnabled,
+                                    fridayFirstTimeMode = fridayFirstTimeMode,
+                                    fridayFirstMinutesBefore = fridayFirstAdhanMinutesBefore,
+                                    fridayFirstMinutesAfterDhuhr = fridayFirstAdhanMinutesAfterDhuhr,
+                                    fridayFirstExactTime = fridayFirstAdhanTime,
+                                    fridaySecondEnabled = fridaySecondAdhanEnabled,
+                                    fridaySecondMinutesAfterFirst = fridaySecondAdhanMinutes,
+                                    preAdhanDuaEnabled = fridayPreDuaEnabled,
+                                    preAdhanDuaMinutesBefore = friPreMins,
+                                    iqamaEnabled = fridayIqamaEnabled,
+                                    iqamaMinutesAfter = friIqamaMins,
+                                    postAthkarEnabled = fridayPostAthkarEnabled,
+                                    postAthkarDelayMinutes = friPostMins,
+                                    fridaySalawatEnabled = fridaySalawatEnabled,
+                                    fridaySalawatMode = fridaySalawatMode,
+                                    fridaySalawatMinutesAfterFirst = fridaySalawatMinutesAfterFirst,
+                                    fridaySalawatExactTime = fridaySalawatTime
+                                )
+
+                                // دعاء قبل أذان الجمعة
+                                friTimes.preAdhanDuaMillis?.let { friPreAt ->
+                                    val preGuardKey = "sched_friday_pre_dua_$todayKey"
+                                    if (nowMillis in friPreAt..(friPreAt + 90_000L) &&
+                                        !guardPrefs.getBoolean(preGuardKey, false)
+                                    ) {
+                                        val minsText = DigitFormatter.format(friPreMins.toString(), digitType)
+                                        val firstFmt = friTimes.firstAdhanMillis?.let {
+                                            DigitFormatter.format(timeFmt.format(Date(it)), digitType)
+                                        }.orEmpty()
+                                        val duaSuffix = friPreText.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+                                        prayerNotificationManager.showAdhanReminderNotification(
+                                            title = "🔔 تذكير دعاء قبل الأذان • الجمعة",
+                                            message = "اللهُ أَكْبَرُ • اقترب موعد أذان الجمعة بعد $minsText دقائق ($firstFmt) في ${selectedCity.nameAr}$duaSuffix",
+                                            replaySoundId = friPreSound,
+                                            replaySoundUrl = resolveCustomUrl(friPreSound)
+                                        )
+                                        playScheduledAlertSound(friPreSound)
+                                        guardPrefs.edit().putBoolean(preGuardKey, true).apply()
+                                    }
+                                }
+
+                                // الأذان الأول للجمعة (بدون تشغيل صلاة على النبي تلقائياً)
+                                friTimes.firstAdhanMillis?.let { firstAtMillis ->
                                     val firstGuardKey = "sched_friday_first_$todayKey"
                                     if (nowMillis in firstAtMillis..(firstAtMillis + 90_000L) &&
                                         !guardPrefs.getBoolean(firstGuardKey, false)
@@ -772,39 +899,12 @@ class MainActivity : ComponentActivity() {
                                             )
                                             playScheduledAlertSound(firstSound)
                                         }
-                                        prayerNotificationManager.showSalawatNotification(
-                                            title = "💚 الأذان الأول للجمعة • تذكير بالصلاة على النبي ﷺ",
-                                            message = com.example.data.services.AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
-                                            replaySoundId = null,
-                                            replaySoundUrl = null
-                                        )
                                         guardPrefs.edit().putBoolean(firstGuardKey, true).apply()
-                                    }
-
-                                    // Mid-interval audible Friday Salawat reminder between First & Second Adhan
-                                    val midOffsetMs = (firstMinsBefore / 2).coerceAtLeast(3) * 60_000L
-                                    val salawatAtMillis = (firstAtMillis + midOffsetMs).coerceAtMost(pMillis - 60_000L)
-                                    val friSalawatGuardKey = "sched_friday_salawat_$todayKey"
-                                    if (nowMillis in salawatAtMillis..(salawatAtMillis + 90_000L) &&
-                                        !guardPrefs.getBoolean(friSalawatGuardKey, false)
-                                    ) {
-                                        val effectiveSalawatSound = com.example.data.local.AlertSoundsCatalog.normalizeSoundId(
-                                            salawatSoundType,
-                                            "raw_salawat_1"
-                                        )
-                                        prayerNotificationManager.showSalawatNotification(
-                                            title = "🌿 يوم الجمعة • أكثروا من الصلاة على النبي ﷺ",
-                                            message = com.example.data.services.AdhanTextCatalog.FRIDAY_SALAWAT_REMINDER_AR,
-                                            replaySoundId = effectiveSalawatSound,
-                                            replaySoundUrl = resolveCustomUrl(effectiveSalawatSound)
-                                        )
-                                        playScheduledAlertSound(effectiveSalawatSound)
-                                        guardPrefs.edit().putBoolean(friSalawatGuardKey, true).apply()
                                     }
                                 }
 
-                                if (fridaySecondAdhanEnabled) {
-                                    val secondAtMillis = pMillis + (fridaySecondAdhanMinutes.coerceIn(-30, 60) * 60_000L)
+                                // الأذان الثاني للجمعة (بعد الأذان الأول بالمدة المختارة)
+                                friTimes.secondAdhanMillis?.let { secondAtMillis ->
                                     val secondGuardKey = "sched_friday_second_$todayKey"
                                     if (nowMillis in secondAtMillis..(secondAtMillis + 90_000L) &&
                                         !guardPrefs.getBoolean(secondGuardKey, false)
@@ -844,15 +944,56 @@ class MainActivity : ComponentActivity() {
                                         guardPrefs.edit().putBoolean(secondGuardKey, true).apply()
                                     }
                                 }
+
+                                // الإقامة بعد الأذان الثاني للجمعة
+                                friTimes.iqamaMillis?.let { friIqamaAt ->
+                                    val friIqamaGuardKey = "sched_friday_iqama_$todayKey"
+                                    if (nowMillis in friIqamaAt..(friIqamaAt + 90_000L) &&
+                                        !guardPrefs.getBoolean(friIqamaGuardKey, false)
+                                    ) {
+                                        val minsText = DigitFormatter.format(friIqamaMins.toString(), digitType)
+                                        val customSuffix = friIqamaCustom.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+                                        prayerNotificationManager.showAthkarReminderNotification(
+                                            notificationId = 2300 + PrayerType.DHUHR.ordinal,
+                                            title = "🕌 تذكير بعد الأذان • إقامة الجمعة",
+                                            body = "مضى $minsText دقائق على الأذان — حان وقت إقامة صلاة الجمعة$customSuffix",
+                                            withAudioStopAction = friIqamaSound != "vibrate_only",
+                                            replaySoundId = friIqamaSound,
+                                            replaySoundUrl = resolveCustomUrl(friIqamaSound)
+                                        )
+                                        playScheduledAlertSound(friIqamaSound)
+                                        guardPrefs.edit().putBoolean(friIqamaGuardKey, true).apply()
+                                    }
+                                }
+
+                                // أذكار ما بعد صلاة الجمعة (مرة واحدة بعد الأذان الثاني)
+                                friTimes.postAthkarMillis?.let { friPostAt ->
+                                    val friPostGuardKey = "sched_friday_post_athkar_$todayKey"
+                                    if (nowMillis in friPostAt..(friPostAt + 90_000L) &&
+                                        !guardPrefs.getBoolean(friPostGuardKey, false)
+                                    ) {
+                                        val hasAudio = friPostSound.isNotBlank() &&
+                                            friPostSound != "vibrate_only" &&
+                                            friPostSound != com.example.data.local.AlertSoundsCatalog.SILENT_SOUND_ID
+                                        prayerNotificationManager.showAthkarReminderNotification(
+                                            notificationId = 2200 + PrayerType.DHUHR.ordinal,
+                                            title = "📿 أذكار ما بعد صلاة الجمعة",
+                                            body = DigitFormatter.format(friPostText, digitType),
+                                            withAudioStopAction = hasAudio,
+                                            athkarCategoryId = ReminderDeepLink.CATEGORY_POST_PRAYER,
+                                            replaySoundId = if (hasAudio) friPostSound else null,
+                                            replaySoundUrl = if (hasAudio) resolveCustomUrl(friPostSound) else null
+                                        )
+                                        if (hasAudio) {
+                                            playScheduledAlertSound(friPostSound, forAthkar = true)
+                                        }
+                                        guardPrefs.edit().putBoolean(friPostGuardKey, true).apply()
+                                    }
+                                }
                             }
 
-                            // 4c. تذكير بعد الأذان (الإقامة - مخصصة لكل صلاة)
-                            val iqamaCfg = perPrayerIqamaConfigs[pType]
-                            val effectiveIqamaActive = iqamaCfg?.enabled ?: iqamaReminderEnabled
-                            val effectiveIqamaMins = (iqamaCfg?.minutesAfter ?: iqamaMins).coerceIn(1, 45)
-                            val effectiveIqamaSound = iqamaCfg?.soundId ?: iqamaSoundType
-                            val effectiveIqamaCustom = iqamaCfg?.customTextAr.orEmpty().trim()
-                            if (effectiveIqamaActive) {
+                            // 4c. تذكير بعد الأذان (الإقامة - مخصصة لكل صلاة — لا تعمل للظهر يوم الجمعة أبداً)
+                            if (effectiveIqamaActive && !isFridayDhuhr) {
                                 val iqamaAtMillis = pMillis + (effectiveIqamaMins * 60_000L)
                                 val guardKey = "sched_iqama_${pType.name}_${effectiveIqamaMins}_$todayKey"
                                 if (nowMillis in iqamaAtMillis..(iqamaAtMillis + 90_000L) &&
@@ -873,8 +1014,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // 4d. تذكير بعد الأذان (أذكار ما بعد الصلاة)
-                            if (postPrayerAthkarEnabled) {
+                            // 4d. تذكير بعد الأذان (أذكار ما بعد الصلاة — تُوقف للظهر يوم الجمعة عند تفعيل تذكير الجمعة)
+                            if (postPrayerAthkarEnabled && !suppressDhuhrOnFriday) {
                                 val postAtMillis = pMillis + (postDelay * 60_000L)
                                 val guardKey = "sched_post_prayer_athkar_${pType.name}_${postDelay}_$todayKey"
                                 if (nowMillis in postAtMillis..(postAtMillis + 90_000L) &&
@@ -985,7 +1126,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Start salawat timer based on preference
+            // Start salawat interval timer strictly when enabled (daily exact-time mode removed)
             LaunchedEffect(salawatReminderEnabled, salawatInterval, salawatSoundType, adhanAudiosList) {
                 val selectedCustom = adhanAudiosList.find { it.id == salawatSoundType }
                 val customUrl = selectedCustom?.audioUrl?.takeIf {
@@ -1339,7 +1480,9 @@ class MainActivity : ComponentActivity() {
                     resolvedSoundId.startsWith("custom_snd_") || !it.startsWith("android.resource://")
                 }
                 val resolvedMuadhin = resolvedAudio?.nameAr.orEmpty()
-                val isFull = adhanNotificationMode == "fullscreen"
+                val isFull = true
+                audioPlayerManager.stopAudio()
+                smartVoiceManager.stop()
                 val startedByService = com.example.data.services.AdhanAlertForegroundService.startAdhan(
                     context = applicationContext,
                     prayerName = nextPrayerName,
@@ -1364,22 +1507,20 @@ class MainActivity : ComponentActivity() {
                         audioStartedByService = false
                     )
                 }
-                if (isFull) {
-                    val intent = Intent(this@MainActivity, FullScreenAdhanActivity::class.java).apply {
-                        putExtra("prayer_name", nextPrayerName)
-                        putExtra("prayer_time", nextTimeFormatted)
-                        putExtra("city_name", selectedCity.nameAr)
-                        putExtra("prayer_type", nextPrayerType.name)
-                        putExtra("sound_id", resolvedSoundId)
-                        if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
-                        if (resolvedMuadhin.isNotBlank()) putExtra("muadhin_name", resolvedMuadhin)
-                        putExtra(
-                            com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
-                            startedByService
-                        )
-                    }
-                    startActivity(intent)
+                val intent = Intent(this@MainActivity, FullScreenAdhanActivity::class.java).apply {
+                    putExtra("prayer_name", nextPrayerName)
+                    putExtra("prayer_time", nextTimeFormatted)
+                    putExtra("city_name", selectedCity.nameAr)
+                    putExtra("prayer_type", nextPrayerType.name)
+                    putExtra("sound_id", resolvedSoundId)
+                    if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
+                    if (resolvedMuadhin.isNotBlank()) putExtra("muadhin_name", resolvedMuadhin)
+                    putExtra(
+                        com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
+                        startedByService
+                    )
                 }
+                startActivity(intent)
             }
 
             val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()

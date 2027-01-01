@@ -103,6 +103,10 @@ fun HomeScreen(
     onStopAdhanReminder: () -> Unit = {},
     homeHeroBannerType: String = "kaaba",
     homeHeroCustomPath: String = "",
+    fridayFirstAdhanEnabled: Boolean = true,
+    fridayFirstTimeMode: String = "after_dhuhr",
+    fridayFirstMinutesAfterDhuhr: Int = 0,
+    fridayFirstAdhanTime: String = "12:00",
     modifier: Modifier = Modifier
 ) {
     var selectedCustomSection by remember { mutableStateOf<AppSectionModel?>(null) }
@@ -116,13 +120,35 @@ fun HomeScreen(
         }
     }
 
+    val cityZone = remember(selectedCity.timezoneOffsetHours) {
+        TimeZone.getTimeZone(PrayerTimeCalculator.formatGmtZoneId(selectedCity.timezoneOffsetHours))
+    }
+    val (isFridaySlot, displayDhuhrMillis) = remember(
+        prayerTimes,
+        cityZone,
+        fridayFirstAdhanEnabled,
+        fridayFirstTimeMode,
+        fridayFirstMinutesAfterDhuhr,
+        fridayFirstAdhanTime
+    ) {
+        if (prayerTimes == null) false to 0L
+        else com.example.data.services.ReminderAlarmScheduler.resolveDisplayDhuhrOrFriday(
+            dhuhrMillis = prayerTimes.dhuhr,
+            cityZone = cityZone,
+            fridayFirstEnabled = fridayFirstAdhanEnabled,
+            fridayFirstTimeMode = fridayFirstTimeMode,
+            fridayFirstMinutesAfterDhuhr = fridayFirstMinutesAfterDhuhr,
+            fridayFirstExactTime = fridayFirstAdhanTime
+        )
+    }
+
     // Determine next prayer and time remaining
-    val prayerList = remember(prayerTimes) {
+    val prayerList = remember(prayerTimes, displayDhuhrMillis) {
         if (prayerTimes == null) emptyList()
         else listOf(
             PrayerType.FAJR to prayerTimes.fajr,
             PrayerType.SUNRISE to prayerTimes.sunrise,
-            PrayerType.DHUHR to prayerTimes.dhuhr,
+            PrayerType.DHUHR to displayDhuhrMillis,
             PrayerType.ASR to prayerTimes.asr,
             PrayerType.MAGHRIB to prayerTimes.maghrib,
             PrayerType.ISHA to prayerTimes.isha
@@ -446,7 +472,7 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = nextPrayer.arName,
+                                    text = if (isFridaySlot && nextPrayer == PrayerType.DHUHR) "الجمعة" else nextPrayer.arName,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -739,7 +765,7 @@ fun HomeScreen(
                                     val icon = when (type) {
                                         PrayerType.FAJR -> Icons.Filled.WbTwilight
                                         PrayerType.SUNRISE -> Icons.Filled.WbSunny
-                                        PrayerType.DHUHR -> Icons.Filled.LightMode
+                                        PrayerType.DHUHR -> if (isFridaySlot) Icons.Filled.Mosque else Icons.Filled.LightMode
                                         PrayerType.ASR -> Icons.Filled.WbCloudy
                                         PrayerType.MAGHRIB -> Icons.Filled.NightsStay
                                         PrayerType.ISHA -> Icons.Filled.Bedtime
@@ -754,7 +780,7 @@ fun HomeScreen(
                                 }
 
                                 Text(
-                                    text = type.arName,
+                                    text = if (isFridaySlot && type == PrayerType.DHUHR) "الجمعة" else type.arName,
                                     fontSize = 15.sp,
                                     fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface

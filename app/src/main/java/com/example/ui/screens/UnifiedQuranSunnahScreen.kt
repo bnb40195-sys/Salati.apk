@@ -61,7 +61,6 @@ fun UnifiedQuranSunnahScreen(
     // Sunnah datasets & callbacks
     hadiths: List<Hadith>,
     onSpeakHadith: (String) -> Unit,
-    onSpeakWithDone: (String, () -> Unit) -> Unit = { text, _ -> onSpeakHadith(text) },
     onStopSpeaking: () -> Unit,
     isSpeaking: Boolean,
     allQaris: List<Qari> = qaris,
@@ -204,21 +203,15 @@ fun UnifiedQuranSunnahScreen(
                     )
                 }
 
-                QuranHubSection.SMART_RECITATION -> {
-                    QuranSmartRecitationView(
-                        surahs = surahs,
-                        qaris = allQaris,
-                        selectedQari = selectedQari,
-                        selectedRiwayahId = selectedRiwayahId,
-                        lastReadSurahNumber = lastReadSurahNumber,
-                        savedFontSize = savedFontSize,
+                QuranHubSection.TAJWEED -> {
+                    val savedTajweedFont = appPreferences?.tajweedFontSize?.collectAsState()?.value ?: 15
+                    QuranTajweedView(
                         digitType = digitType,
-                        appPreferences = appPreferences,
-                        onSelectQari = onSelectQari,
-                        onLoadAyahs = onLoadAyahs,
-                        onStopSurahAudio = onStopAudio,
-                        onSpeakSmartFallback = onSpeakWithDone,
+                        savedFontSize = savedTajweedFont,
+                        onUpdateFontSize = { appPreferences?.setTajweedFontSize(it) },
+                        onSpeakText = onSpeakHadith,
                         onStopSpeaking = onStopSpeaking,
+                        isSpeaking = isSpeaking,
                         onBack = { activeSection = QuranHubSection.HUB },
                         modifier = Modifier.fillMaxSize()
                     )

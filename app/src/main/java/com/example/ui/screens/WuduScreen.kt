@@ -72,8 +72,12 @@ fun WuduScreen(
     }).collectAsStateWithLifecycle()
 
     val effectiveFontFamily = fontFamily ?: remember { ReaderFontsCatalog.resolveFontFamily(ReaderFontsCatalog.DEFAULT_FONT_ID) }
-    val steps = WuduData.methodSteps
-    val allItems = WuduData.knowledgeItems
+    val steps by (appPreferences?.wuduMethodSteps ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(WuduData.methodSteps)
+    }).collectAsStateWithLifecycle()
+    val allItems by (appPreferences?.wuduKnowledgeItems ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(WuduData.knowledgeItems)
+    }).collectAsStateWithLifecycle()
 
     var selectedFilter by remember { mutableStateOf<WuduSectionType?>(null) } // null = الكل
     var activeVideoStepIndex by remember { mutableIntStateOf(0) }

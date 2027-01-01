@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,9 +19,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,10 +35,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +52,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.AsyncImage
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.local.WuduMethodStep
 import com.example.data.services.DigitFormatter
@@ -81,9 +83,28 @@ fun wuduStepIcon(visualKey: String): ImageVector = when (visualKey) {
 }
 
 /**
- * Unified Wudu method video player:
- * - Plays the user's custom MP4/video from the phone (set in Creator Studio) when configured.
- * - Defaults to a built-in animated step-by-step interactive video guide over the mosque ablution courtyard scene.
+ * Returns the bundled photorealistic offline AI-generated human Wudu demonstration frame
+ * corresponding to each step visualKey. Works 100% offline with zero network required.
+ */
+fun wuduStepDrawableRes(visualKey: String): Int = when (visualKey) {
+    "intention" -> R.drawable.img_wudu_step_niyyah
+    "hands" -> R.drawable.img_wudu_step_hands
+    "mouth" -> R.drawable.img_wudu_step_mouth
+    "nose" -> R.drawable.img_wudu_step_nose
+    "face" -> R.drawable.img_wudu_step_face
+    "arms" -> R.drawable.img_wudu_step_arms
+    "head" -> R.drawable.img_wudu_step_head
+    "ears" -> R.drawable.img_wudu_step_ears
+    "feet" -> R.drawable.img_wudu_step_feet
+    "dua" -> R.drawable.img_wudu_step_dua
+    else -> R.drawable.img_wudu_guide_hero
+}
+
+/**
+ * Unified offline Wudu demonstration video player:
+ * - Defaults to a realistic human-style AI-illustrated step-by-step animated offline video
+ *   with smooth Ken Burns camera motion, crossfades, progress timeline, speed & narration controls.
+ * - Seamlessly plays a creator-uploaded MP4 video from the phone when configured in Creator Studio.
  */
 @Composable
 fun WuduVideoGuidePlayer(
@@ -101,6 +122,7 @@ fun WuduVideoGuidePlayer(
     var useCustomVideo by remember(validCustomFile?.absolutePath) {
         mutableStateOf(validCustomFile != null)
     }
+    var showFullscreen by remember { mutableStateOf(false) }
 
     val safeIndex = activeStepIndex.coerceIn(0, (steps.size - 1).coerceAtLeast(0))
     val currentStep = steps.getOrNull(safeIndex)
@@ -127,9 +149,42 @@ fun WuduVideoGuidePlayer(
                     currentStep = currentStep,
                     hasCustomVideo = validCustomFile != null,
                     digitType = digitType,
+                    isFullscreen = false,
                     onSelectStepIndex = onSelectStepIndex,
                     onSpeakStep = onSpeakText,
+                    onToggleFullscreen = { showFullscreen = true },
                     onSwitchToCustomVideo = { useCustomVideo = true }
+                )
+            }
+        }
+    }
+
+    if (showFullscreen && !useCustomVideo && currentStep != null) {
+        Dialog(
+            onDismissRequest = { showFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .padding(vertical = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BuiltInWuduAnimatedGuideStage(
+                    steps = steps,
+                    currentIndex = safeIndex,
+                    currentStep = currentStep,
+                    hasCustomVideo = validCustomFile != null,
+                    digitType = digitType,
+                    isFullscreen = true,
+                    onSelectStepIndex = onSelectStepIndex,
+                    onSpeakStep = onSpeakText,
+                    onToggleFullscreen = { showFullscreen = false },
+                    onSwitchToCustomVideo = {
+                        showFullscreen = false
+                        useCustomVideo = true
+                    }
                 )
             }
         }
@@ -143,21 +198,28 @@ private fun BuiltInWuduAnimatedGuideStage(
     currentStep: WuduMethodStep,
     hasCustomVideo: Boolean,
     digitType: String,
+    isFullscreen: Boolean,
     onSelectStepIndex: (Int) -> Unit,
     onSpeakStep: ((String) -> Unit)?,
+    onToggleFullscreen: () -> Unit,
     onSwitchToCustomVideo: () -> Unit
 ) {
     var isPlaying by remember { mutableStateOf(false) }
+    var autoNarrate by remember { mutableStateOf(true) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var elapsedMs by remember(currentIndex) { mutableLongStateOf(0L) }
-    val inPreview = LocalInspectionMode.current
-    val previewPainter = if (inPreview) painterResource(R.drawable.img_wudu_guide_hero) else null
 
-    LaunchedEffect(isPlaying, currentIndex, steps.size) {
+    val speedOptions = remember { listOf(0.75f, 1.0f, 1.5f) }
+    val effectiveDuration = (currentStep.durationMillis.coerceAtLeast(3_000L) / playbackSpeed).toLong()
+
+    LaunchedEffect(isPlaying, currentIndex, steps.size, effectiveDuration) {
         if (!isPlaying || steps.isEmpty()) return@LaunchedEffect
-        val duration = currentStep.durationMillis.coerceAtLeast(3_000L)
-        while (isPlaying && elapsedMs < duration) {
-            delay(100L)
-            elapsedMs += 100L
+        if (autoNarrate && onSpeakStep != null && elapsedMs == 0L) {
+            onSpeakStep("${currentStep.titleAr}. ${currentStep.instructionAr}")
+        }
+        while (isPlaying && elapsedMs < effectiveDuration) {
+            delay(80L)
+            elapsedMs += 80L
         }
         if (isPlaying) {
             val nextIdx = if (currentIndex < steps.lastIndex) currentIndex + 1 else 0
@@ -166,67 +228,78 @@ private fun BuiltInWuduAnimatedGuideStage(
         }
     }
 
-    val rippleTransition = rememberInfiniteTransition(label = "wudu_water_ripple")
-    val ripplePhase by rippleTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
+    // Smooth cinematic Ken Burns camera motion resembling a calm instructional video
+    val motionTransition = rememberInfiniteTransition(label = "wudu_human_video_motion")
+    val kbScale by motionTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = if (isPlaying) 1.09f else 1.01f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(durationMillis = 6500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
         ),
-        label = "ripple_phase"
+        label = "wudu_kb_scale"
     )
-    val progress = (elapsedMs.toFloat() / currentStep.durationMillis.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val kbPanX by motionTransition.animateFloat(
+        initialValue = if (isPlaying) -14f else 0f,
+        targetValue = if (isPlaying) 14f else 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wudu_kb_pan"
+    )
+
+    val stepProgress = (elapsedMs.toFloat() / effectiveDuration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val stageHeight = if (isFullscreen) 420.dp else 245.dp
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(225.dp)
+                .height(stageHeight)
+                .clip(if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(WuduTealDeep)
+                .clickable {
+                    isPlaying = !isPlaying
+                    if (isPlaying && autoNarrate && onSpeakStep != null) {
+                        onSpeakStep("${currentStep.titleAr}. ${currentStep.instructionAr}")
+                    }
+                }
         ) {
-            AsyncImage(
-                model = R.drawable.img_wudu_guide_hero,
-                contentDescription = "مشهد الوضوء الهادئ",
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
+            // Photorealistic AI-generated human Wudu demonstration frame with smooth transitions
+            AnimatedContent(
+                targetState = currentStep,
+                transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(320)) },
+                label = "wudu_frame_crossfade",
                 modifier = Modifier.fillMaxSize()
-            )
-            // Deep atmospheric teal-obsidian scrim for crisp Arabic contrast
+            ) { step ->
+                Image(
+                    painter = painterResource(wuduStepDrawableRes(step.visualKey)),
+                    contentDescription = "عرض واقعي لخطوة ${step.titleAr}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = kbScale
+                            scaleY = kbScale
+                            translationX = kbPanX
+                        }
+                )
+            }
+
+            // Light cinematic scrim ONLY at top & bottom so the person performing Wudu stays crystal clear
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color(0xFF041011).copy(alpha = 0.58f),
-                            0.5f to Color(0xFF061617).copy(alpha = 0.62f),
-                            1f to WuduTealDeep.copy(alpha = 0.96f)
+                            0f to Color.Black.copy(alpha = 0.56f),
+                            0.24f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            1f to WuduTealDeep.copy(alpha = 0.94f)
                         )
                     )
             )
-
-            // Rippling water aura behind the active step icon
-            if (isPlaying) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height * 0.43f)
-                    val maxRadius = size.minDimension * 0.42f
-                    val r1 = maxRadius * (0.28f + ripplePhase * 0.72f)
-                    val r2 = maxRadius * (0.28f + ((ripplePhase + 0.5f) % 1f) * 0.72f)
-                    drawCircle(
-                        color = WuduAquaAccent.copy(alpha = (1f - ripplePhase) * 0.42f),
-                        radius = r1,
-                        center = center,
-                        style = Stroke(width = 3f)
-                    )
-                    drawCircle(
-                        color = WuduGoldSoft.copy(alpha = (1f - ((ripplePhase + 0.5f) % 1f)) * 0.30f),
-                        radius = r2,
-                        center = center,
-                        style = Stroke(width = 2.2f)
-                    )
-                }
-            }
 
             // Top bar badges
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -234,29 +307,29 @@ private fun BuiltInWuduAnimatedGuideStage(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = WuduTealDeep.copy(alpha = 0.80f),
-                        border = BorderStroke(0.9.dp, WuduAquaAccent.copy(alpha = 0.60f))
+                        color = WuduTealDeep.copy(alpha = 0.78f),
+                        border = BorderStroke(0.9.dp, WuduAquaAccent.copy(alpha = 0.65f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.SlowMotionVideo,
+                                imageVector = if (isPlaying) Icons.Filled.Videocam else Icons.Filled.SlowMotionVideo,
                                 contentDescription = null,
                                 tint = WuduAquaAccent,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = if (isPlaying) "يعمل الآن • عرض مرئي" else "فيديو طريقة الوضوء",
-                                fontSize = 11.sp,
+                                text = if (isPlaying) "يعمل الآن • بدون نت" else "فيديو الوضوء الواقعي • بدون نت",
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
@@ -271,7 +344,7 @@ private fun BuiltInWuduAnimatedGuideStage(
                             Surface(
                                 onClick = onSwitchToCustomVideo,
                                 shape = RoundedCornerShape(999.dp),
-                                color = GoldAccent.copy(alpha = 0.22f),
+                                color = GoldAccent.copy(alpha = 0.25f),
                                 border = BorderStroke(0.9.dp, GoldAccent),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -279,128 +352,154 @@ private fun BuiltInWuduAnimatedGuideStage(
                             ) {
                                 Text(
                                     text = "فيديو الهاتف",
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = WuduGoldSoft,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = WuduTealDeep.copy(alpha = 0.82f),
-                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f))
+                            color = WuduTealDeep.copy(alpha = 0.80f),
+                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.6f))
                         ) {
                             Text(
                                 text = DigitFormatter.format("${currentIndex + 1}/${steps.size}", digitType),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
                                 color = WuduGoldSoft,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Center animated step showcase
-            AnimatedContent(
-                targetState = currentStep,
-                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
-                label = "wudu_step_content",
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 18.dp)
-                    .padding(top = 18.dp)
-            ) { step ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Center play button overlay when paused
+            if (!isPlaying) {
+                Surface(
+                    shape = CircleShape,
+                    color = GoldAccent.copy(alpha = 0.90f),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(58.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(WuduAquaAccent.copy(alpha = 0.18f))
-                            .border(1.6.dp, if (step.isPillar) GoldAccent else WuduAquaAccent, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = wuduStepIcon(step.visualKey),
-                            contentDescription = step.titleAr,
-                            tint = if (step.isPillar) WuduGoldSoft else WuduAquaAccent,
-                            modifier = Modifier.size(30.dp)
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "تشغيل فيديو الوضوء",
+                            tint = WuduTealDeep,
+                            modifier = Modifier.size(34.dp)
                         )
                     }
+                }
+            }
+
+            // Bottom caption overlay
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = DigitFormatter.format("${step.stepNumber}. ${step.titleAr}", digitType),
-                            fontSize = 18.sp,
+                            text = DigitFormatter.format("${currentStep.stepNumber}. ${currentStep.titleAr}", digitType),
+                            fontSize = if (isFullscreen) 19.sp else 16.sp,
                             fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            textAlign = TextAlign.Center
+                            color = Color.White
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (step.isPillar) GoldAccent.copy(alpha = 0.24f) else WuduAquaAccent.copy(alpha = 0.22f)
+                            color = if (currentStep.isPillar) GoldAccent.copy(alpha = 0.28f) else WuduAquaAccent.copy(alpha = 0.28f)
                         ) {
                             Text(
-                                text = DigitFormatter.format("×${step.repeatCount}", digitType),
-                                fontSize = 10.5.sp,
+                                text = DigitFormatter.format("×${currentStep.repeatCount}", digitType),
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (step.isPillar) WuduGoldSoft else WuduAquaAccent,
+                                color = if (currentStep.isPillar) WuduGoldSoft else WuduAquaAccent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.5f)
+                        ) {
+                            Text(
+                                text = currentStep.shortBadgeAr,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Text(
-                        text = step.instructionAr,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = Color.White.copy(alpha = 0.90f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        text = currentStep.instructionAr,
+                        fontSize = if (isFullscreen) 13.5.sp else 11.5.sp,
+                        lineHeight = if (isFullscreen) 20.sp else 17.sp,
+                        color = Color.White.copy(alpha = 0.93f),
+                        maxLines = if (isFullscreen) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Linear progress timeline along bottom of stage
-            Box(
+            // Segmented timeline bar along bottom edge (tap step segments)
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.16f))
+                    .background(Color.White.copy(alpha = 0.16f)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val totalProgress = ((currentIndex.toFloat() + progress) / steps.size.coerceAtLeast(1)).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(totalProgress)
-                        .background(
-                            Brush.horizontalGradient(listOf(WuduAquaAccent, GoldAccent))
+                steps.forEachIndexed { idx, _ ->
+                    val segFill = when {
+                        idx < currentIndex -> 1f
+                        idx == currentIndex -> stepProgress
+                        else -> 0f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(Color.White.copy(alpha = 0.2f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(segFill)
+                                .background(
+                                    Brush.horizontalGradient(listOf(WuduAquaAccent, GoldAccent))
+                                )
                         )
-                )
+                    }
+                }
             }
         }
 
-        // Control Bar (Previous, Play/Pause, Next, Listen)
+        // Video Transport Control Bar
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(WuduTealSurface)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = {
@@ -408,7 +507,9 @@ private fun BuiltInWuduAnimatedGuideStage(
                             onSelectStepIndex(prev)
                             elapsedMs = 0L
                         },
-                        modifier = Modifier.testTag("wudu_prev_step_btn")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("wudu_prev_step_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.SkipNext,
@@ -420,7 +521,7 @@ private fun BuiltInWuduAnimatedGuideStage(
                     FilledIconButton(
                         onClick = {
                             isPlaying = !isPlaying
-                            if (isPlaying && onSpeakStep != null) {
+                            if (isPlaying && autoNarrate && onSpeakStep != null) {
                                 onSpeakStep("${currentStep.titleAr}. ${currentStep.instructionAr}")
                             }
                         },
@@ -428,7 +529,9 @@ private fun BuiltInWuduAnimatedGuideStage(
                             containerColor = GoldAccent,
                             contentColor = WuduTealDeep
                         ),
-                        modifier = Modifier.testTag("wudu_play_pause_btn")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("wudu_play_pause_btn")
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -442,7 +545,9 @@ private fun BuiltInWuduAnimatedGuideStage(
                             onSelectStepIndex(next)
                             elapsedMs = 0L
                         },
-                        modifier = Modifier.testTag("wudu_next_step_btn")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("wudu_next_step_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.SkipPrevious,
@@ -454,27 +559,59 @@ private fun BuiltInWuduAnimatedGuideStage(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = currentStep.shortBadgeAr,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = WuduGoldSoft,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (onSpeakStep != null) {
-                        IconButton(
-                            onClick = { onSpeakStep("${currentStep.titleAr}. ${currentStep.instructionAr}. ${currentStep.tipAr}") },
-                            modifier = Modifier.testTag("wudu_speak_step_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "الاستماع للشرح",
-                                tint = WuduAquaAccent
+                    // Speed pill
+                    Surface(
+                        onClick = {
+                            val nextIdx = (speedOptions.indexOf(playbackSpeed) + 1) % speedOptions.size
+                            playbackSpeed = speedOptions[nextIdx]
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = WuduAquaAccent.copy(alpha = 0.16f),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Text(
+                                text = DigitFormatter.format("${playbackSpeed}×", digitType),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WuduAquaAccent
                             )
                         }
+                    }
+
+                    if (onSpeakStep != null) {
+                        IconButton(
+                            onClick = {
+                                autoNarrate = !autoNarrate
+                                if (autoNarrate) {
+                                    onSpeakStep("${currentStep.titleAr}. ${currentStep.instructionAr}")
+                                }
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("wudu_speak_step_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (autoNarrate) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = if (autoNarrate) "كتم الشرح الصوتي" else "تفعيل الشرح الصوتي",
+                                tint = if (autoNarrate) WuduAquaAccent else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleFullscreen,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("wudu_fullscreen_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            contentDescription = if (isFullscreen) "إنهاء ملء الشاشة" else "عرض ملء الشاشة",
+                            tint = GoldAccent
+                        )
                     }
                 }
             }
@@ -513,7 +650,7 @@ private fun CustomWuduVideoStage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(225.dp)
+                .height(245.dp)
                 .background(Color.Black)
         ) {
             if (!inPreview) {
@@ -552,7 +689,6 @@ private fun CustomWuduVideoStage(
                 }
             }
 
-            // Top overlay badge + switch back to animated guide
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(
                     modifier = Modifier
@@ -597,7 +733,7 @@ private fun CustomWuduVideoStage(
                             .testTag("wudu_switch_to_animated_guide_btn")
                     ) {
                         Text(
-                            text = "العرض التفاعلي",
+                            text = "الفيديو الواقعي",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = WuduAquaAccent,
@@ -608,7 +744,6 @@ private fun CustomWuduVideoStage(
             }
         }
 
-        // Custom video transport controls + seek bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -763,7 +898,7 @@ fun CreatorWuduVideoSettingsCard(
                         text = if (videoExists) {
                             "يتم عرض الفيديو المخصص الذي اخترته من الهاتف في قسم الوضوء"
                         } else {
-                            "يتم عرض الدليل المرئي التفاعلي الافتراضي — يمكنك تغييره بفيديو من هاتفك"
+                            "يعمل الآن فيديو الوضوء الواقعي المدمج بدون نت — يمكنك استبداله بفيديو من هاتفك"
                         },
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -842,7 +977,7 @@ fun CreatorWuduVideoSettingsCard(
                     OutlinedButton(
                         onClick = {
                             onClearWuduVideo()
-                            Toast.makeText(context, "تمت استعادة العرض التفاعلي الافتراضي للوضوء", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "تمت استعادة فيديو الوضوء الواقعي المدمج بدون نت", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

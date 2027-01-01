@@ -89,12 +89,6 @@ fun MushafReadingView(
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
     var showFontSheet by remember { mutableStateOf(false) }
 
-    val offlineCacheManager = LocalOfflineAudioCacheManager.current
-    val resolveQariSurahUrl = LocalResolveQariSurahUrl.current
-    val offlineState by (offlineCacheManager?.state?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf(com.example.data.services.OfflineAudioState()) })
-    val isCurrentSurahCached = offlineState.downloadedSurahsByQari[selectedQari.id]?.contains(surah.number) == true
-
     val nextSurah = remember(surah.number, allSurahs) {
         allSurahs.find { it.number == surah.number + 1 }
     }
@@ -172,43 +166,7 @@ fun MushafReadingView(
                     )
                 }
 
-                if (offlineCacheManager != null && resolveQariSurahUrl != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isCurrentSurahCached) EmeraldLight.copy(alpha = 0.22f) else controlBgColor,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isCurrentSurahCached) EmeraldLight else cardOuterBorderColor
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("mushaf_offline_download_btn")
-                            .clickable {
-                                if (isCurrentSurahCached) {
-                                    offlineCacheManager.deleteSurah(selectedQari.id, surah.number)
-                                    feedbackBanner = "تم حذف تلاوة ${surah.nameAr} المحفوظة"
-                                } else {
-                                    offlineCacheManager.downloadSingleSurah(
-                                        qari = selectedQari,
-                                        surah = surah,
-                                        urlProvider = resolveQariSurahUrl
-                                    )
-                                    feedbackBanner = "جارٍ تحميل ${surah.nameAr} بصوت ${selectedQari.nameAr} بدون نت"
-                                }
-                            }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isCurrentSurahCached) Icons.Filled.CloudDone else Icons.Filled.Download,
-                                contentDescription = if (isCurrentSurahCached) "محفوظة بدون نت" else "تحميل السورة بدون نت",
-                                tint = if (isCurrentSurahCached) EmeraldLight else GoldAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.size(40.dp))
-                }
+                Spacer(modifier = Modifier.size(40.dp))
             }
 
             // 2. Clean Action Toolbar: Image-1 [A-][A+][Tt نوع الخط] + Lightbulb + Switch + Bookmark

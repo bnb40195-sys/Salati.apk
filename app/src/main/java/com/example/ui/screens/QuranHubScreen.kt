@@ -43,7 +43,7 @@ enum class QuranHubSection {
     HUB,
     MUSHAF,               // القرآن الكريم
     RECITATION,           // تلاوة القرآن الكريم
-    SMART_RECITATION,     // التلاوة الذكية
+    TAJWEED,              // تعلم التجويد
     SEARCH,               // البحث في القرآن الكريم
     IRAB,                 // إعراب القرآن الكريم
     TAFSIR,               // تفسير القرآن الكريم
@@ -62,7 +62,7 @@ data class QuranHubCardItem(
 enum class HubBadgeType {
     NONE,
     SPEAKER,
-    SMART_WAVE,
+    TAJWEED,
     SEARCH,
     PEN,
     CHAT,
@@ -101,11 +101,11 @@ fun QuranHubScreen(
             testTag = "hub_card_recitation"
         ),
         QuranHubCardItem(
-            section = QuranHubSection.SMART_RECITATION,
-            titleAr = "التلاوة الذكية",
-            subtitleAr = "آية بآية بالإنترنت بأصوات القراء",
-            badgeType = HubBadgeType.SMART_WAVE,
-            testTag = "hub_card_smart_recitation"
+            section = QuranHubSection.TAJWEED,
+            titleAr = "تعلم التجويد",
+            subtitleAr = "الأحكام وعلامات الوقف والضبط",
+            badgeType = HubBadgeType.TAJWEED,
+            testTag = "hub_card_tajweed"
         ),
         QuranHubCardItem(
             section = QuranHubSection.SEARCH,
@@ -259,7 +259,7 @@ fun QuranHubScreen(
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Row 1 (3 cards): المصحف | تلاوة القرآن الكريم | التلاوة الذكية
+                // Row 1 (3 cards): المصحف | تلاوة القرآن الكريم | تعلم التجويد
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -573,7 +573,7 @@ fun QuranHubCardIcon(
                     }
                 }
             }
-            HubBadgeType.SMART_WAVE -> {
+            HubBadgeType.TAJWEED -> {
                 Surface(
                     shape = CircleShape,
                     color = EmeraldLight,
@@ -585,10 +585,10 @@ fun QuranHubCardIcon(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Filled.GraphicEq,
-                            contentDescription = "التلاوة الذكية",
+                            imageVector = Icons.Filled.AutoStories,
+                            contentDescription = "تعلم التجويد",
                             tint = Color.White,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }

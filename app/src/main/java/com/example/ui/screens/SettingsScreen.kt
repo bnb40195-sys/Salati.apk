@@ -478,14 +478,18 @@ fun SettingsScreen(
                 }
             }
 
-            // App Background Picker (تغيير خلفية التطبيق في الإعدادات + إضافة من الهاتف)
+            // Color-Only App Themes Picker (تغيير ثيمات التطبيق بالألوان فقط — ليس بالصور)
             item {
-                AppBackgroundPickerCard(
-                    currentBgTheme = currentBgTheme,
-                    onSelectBgTheme = onSelectBgTheme,
-                    customBgPath = appCustomBgPath,
-                    onSetCustomBgPath = { path -> settingsBgThemePrefs.setAppCustomBgPath(path) },
-                    onClearCustomBgPath = { settingsBgThemePrefs.clearAppCustomBgPath() }
+                ColorThemePickerCard(
+                    activePalette = activeColorPalette,
+                    savedPalettes = savedColorPalettes,
+                    showCustomizer = showFullColorCustomizer,
+                    onToggleCustomizer = { showFullColorCustomizer = !showFullColorCustomizer },
+                    onApplyPalette = { preset ->
+                        onApplyColorPalette(preset)
+                        onSelectBgTheme("emerald")
+                        settingsBgThemePrefs.clearAppCustomBgPath()
+                    }
                 )
             }
 
@@ -504,92 +508,6 @@ fun SettingsScreen(
             item {
                 val settingsBgPrefs = remember(context) { com.example.data.local.AppPreferences(context) }
                 BackgroundAlertsControlCard(appPreferences = settingsBgPrefs)
-            }
-
-            // Quick App Interface Colors Card (Accessible directly from Tab 0 & Tab 3)
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("quick_app_colors_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Filled.Palette, contentDescription = null, tint = GoldAccent)
-                                Column {
-                                    Text(
-                                        text = "ألوان واجهة التطبيق",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "النمط النشط: ${activeColorPalette.nameAr}",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            TextButton(onClick = { showFullColorCustomizer = !showFullColorCustomizer }) {
-                                Text(
-                                    text = if (showFullColorCustomizer) "إخفاء المتقدم" else "تخصيص متقدم",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(PresetAppPalettes.presets) { preset ->
-                                val isSelected = activeColorPalette.id == preset.id
-                                Surface(
-                                    onClick = { onApplyColorPalette(preset) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(preset.surfaceHex),
-                                    border = BorderStroke(
-                                        width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) Color(preset.accentHex) else Color(preset.primaryHex).copy(alpha = 0.45f)
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(preset.primaryHex))
-                                        )
-                                        Text(
-                                            text = preset.nameAr,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = Color(preset.textPrimaryHex)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             if (showFullColorCustomizer) {

@@ -240,11 +240,20 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_tv_clock, primaryTextColorInt)
             views.setTextViewTextSize(R.id.widget_tv_clock, TypedValue.COMPLEX_UNIT_SP, 32f * fontScale)
 
+            val (isFridaySlot, displayDhuhrMillis) = com.example.data.services.ReminderAlarmScheduler.resolveDisplayDhuhrOrFriday(
+                dhuhrMillis = prayerTimes.dhuhr,
+                cityZone = cityTimeZone,
+                fridayFirstEnabled = appPrefs.fridayFirstAdhan.value,
+                fridayFirstTimeMode = appPrefs.fridayFirstTimeMode.value,
+                fridayFirstMinutesAfterDhuhr = appPrefs.fridayFirstAdhanMinutesAfterDhuhr.value,
+                fridayFirstExactTime = appPrefs.fridayFirstAdhanTime.value
+            )
+
             // Next prayer & countdown
             val prayers = listOf(
                 PrayerType.FAJR to prayerTimes.fajr,
                 PrayerType.SUNRISE to prayerTimes.sunrise,
-                PrayerType.DHUHR to prayerTimes.dhuhr,
+                PrayerType.DHUHR to displayDhuhrMillis,
                 PrayerType.ASR to prayerTimes.asr,
                 PrayerType.MAGHRIB to prayerTimes.maghrib,
                 PrayerType.ISHA to prayerTimes.isha
@@ -267,7 +276,8 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
             }
 
             val nextTimeFormatted = DigitFormatter.format(timeFormatter.format(Date(nextPrayerMillis)), digitType)
-            val nextPrayerText = "حتى ${nextPrayer.arName} @ $nextTimeFormatted"
+            val nextPrayerLabel = if (isFridaySlot && nextPrayer == PrayerType.DHUHR) "الجمعة" else nextPrayer.arName
+            val nextPrayerText = "حتى $nextPrayerLabel @ $nextTimeFormatted"
 
             val displayCity = config.customCityLabel.trim().ifEmpty { cityName }
             val formattedTemp = DigitFormatter.format(customTemp, digitType)
@@ -322,7 +332,7 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
             val formattedTimes = listOf(
                 R.id.widget_tv_fajr_time to prayerTimes.fajr,
                 R.id.widget_tv_sunrise_time to prayerTimes.sunrise,
-                R.id.widget_tv_dhuhr_time to prayerTimes.dhuhr,
+                R.id.widget_tv_dhuhr_time to displayDhuhrMillis,
                 R.id.widget_tv_asr_time to prayerTimes.asr,
                 R.id.widget_tv_maghrib_time to prayerTimes.maghrib,
                 R.id.widget_tv_isha_time to prayerTimes.isha
@@ -331,6 +341,8 @@ open class PrayerAppWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(id, DigitFormatter.format(timeFormatter.format(Date(millis)), digitType))
                 views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 12.5f * fontScale)
             }
+
+            views.setTextViewText(R.id.widget_tv_dhuhr_name, if (isFridaySlot) "الجمعة" else PrayerType.DHUHR.arName)
 
             val labelEntries = listOf(
                 R.id.widget_tv_fajr_name to PrayerType.FAJR,
