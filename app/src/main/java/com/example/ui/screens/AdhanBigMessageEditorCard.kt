@@ -532,20 +532,31 @@ fun AdhanBigMessageEditorCard(
                             soundId = resolvedSoundId,
                             soundUrl = resolvedUrl
                         )
-                        val intent = Intent(context, FullScreenAdhanActivity::class.java).apply {
-                            putExtra("prayer_name", pName)
-                            putExtra("prayer_type", previewKey)
-                            putExtra("prayer_time", pTime)
-                            putExtra("city_name", city)
-                            putExtra("sound_id", resolvedSoundId)
-                            if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
-                            if (muadhinName.isNotBlank()) putExtra("muadhin_name", muadhinName)
-                            putExtra(
-                                com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
-                                startedByService
-                            )
+                        if (!startedByService) {
+                            com.example.data.services.PrayerNotificationManager(context.applicationContext)
+                                .showAdhanAlertNotification(
+                                    prayerName = pName,
+                                    prayerTime = pTime,
+                                    cityName = city,
+                                    isFullScreenMode = true,
+                                    muadhinName = muadhinName,
+                                    soundId = resolvedSoundId,
+                                    soundUrl = resolvedUrl,
+                                    prayerTypeName = previewKey,
+                                    audioStartedByService = false
+                                )
                         }
-                        context.startActivity(intent)
+                        com.example.data.services.AdhanAlertForegroundService.launchFullScreenActivity(
+                            context = context,
+                            prayerName = pName,
+                            prayerTime = pTime,
+                            cityName = city,
+                            muadhinName = muadhinName,
+                            prayerTypeName = previewKey,
+                            soundId = resolvedSoundId,
+                            soundUrl = resolvedUrl,
+                            audioStartedByService = startedByService
+                        )
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier

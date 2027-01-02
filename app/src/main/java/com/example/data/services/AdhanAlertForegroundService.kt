@@ -6,12 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
-import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.data.local.AlertSoundsCatalog
@@ -42,19 +45,39 @@ class AdhanAlertForegroundService : Service() {
     private var lastBody: String = ""
     private var lastFullScreen: Boolean = true
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            val mp = mediaPlayer
+            if (mp != null) {
+                try {
+                    if (mp.isPlaying) {
+                        val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
+                        val dur = mp.duration.toLong().coerceAtLeast(0L)
+                        _playbackPositionMs.value = pos
+                        if (dur > 0L) _playbackDurationMs.value = dur
+                        progressHandler.postDelayed(this, PROGRESS_POLL_INTERVAL_MS)
+                        return
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
 
-    private fun acquireBriefWakeLock() {
+    private fun acquireFullPlaybackWakeLock() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            if (wakeLock?.isHeld == true) return
-            val wl = pm.newWakeLock(
+            val wl = wakeLock ?: pm.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "deeni:AdhanAlertWakeLock"
             ).apply {
                 setReferenceCounted(false)
-                acquire(15_000L)
-            }
-            wakeLock = wl
+            }.also { wakeLock = it }
+            // Cover even the longest full Adhan recording (5m15s) plus buffer
+            wl.acquire(FULL_ADHAN_WAKELOCK_TIMEOUT_MS)
         } catch (_: Exception) {
         }
     }
@@ -66,6 +89,57 @@ class AdhanAlertForegroundService : Service() {
             if (wl?.isHeld == true) wl.release()
         } catch (_: Exception) {
         }
+    }
+
+    private fun requestAlarmAudioFocus() {
+        try {
+            val am = audioManager ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.also { audioManager = it } ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener { /* Keep full Adhan playing uninterrupted */ }
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonAlarmAudioFocus() {
+        try {
+            val am = audioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopProgressPolling() {
+        progressHandler.removeCallbacks(progressRunnable)
+    }
+
+    private fun startProgressPolling() {
+        stopProgressPolling()
+        progressHandler.post(progressRunnable)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -91,7 +165,12 @@ class AdhanAlertForegroundService : Service() {
             }
 
             ACTION_PLAY_ADHAN -> {
-                acquireBriefWakeLock()
+                acquireFullPlaybackWakeLock()
+                // Stop background Quran reader so the full Adhan plays clearly on its own
+                try {
+                    BackgroundReaderService.stop(this)
+                } catch (_: Exception) {
+                }
                 lastIsAdhan = true
                 lastPrayerName = safeIntent.getStringExtra(EXTRA_PRAYER_NAME).orEmpty().ifBlank { "الصلاة" }
                 lastPrayerTime = safeIntent.getStringExtra(EXTRA_PRAYER_TIME).orEmpty()
@@ -116,11 +195,15 @@ class AdhanAlertForegroundService : Service() {
                     soundId = lastSoundId,
                     soundUrl = lastSoundUrl,
                     prayerTypeName = lastPrayerTypeName,
-                    audioStartedByService = true
+                    audioStartedByService = true,
+                    allowFullScreenIntent = lastFullScreen
                 )
                 promoteToForeground(currentNotificationId, notification)
 
                 _activePrayerName.value = lastPrayerName
+                _playbackCompleted.value = false
+                _playbackPositionMs.value = 0L
+                _playbackDurationMs.value = 0L
                 if (lastSoundId != "vibrate_only" && lastSoundId != "silent") {
                     startMediaPlayback(lastSoundId, lastSoundUrl)
                 } else {
@@ -230,8 +313,12 @@ class AdhanAlertForegroundService : Service() {
     private fun startMediaPlayback(soundId: String, customAudioUrl: String?) {
         stopAudioInternal()
         ReminderAlarmReceiver.stopBackgroundSound()
+        requestAlarmAudioFocus()
         _activeSoundId.value = soundId
         _isPlaying.value = true
+        _playbackCompleted.value = false
+        _playbackPositionMs.value = 0L
+        _playbackDurationMs.value = 0L
 
         try {
             val mp = MediaPlayer().apply {
@@ -248,8 +335,12 @@ class AdhanAlertForegroundService : Service() {
                 setOnPreparedListener { prepared ->
                     try {
                         prepared.seekTo(0)
+                        val dur = prepared.duration.toLong().coerceAtLeast(0L)
+                        _playbackDurationMs.value = dur
+                        _playbackPositionMs.value = 0L
                         prepared.start()
                         _isPlaying.value = true
+                        startProgressPolling()
                     } catch (_: Exception) {
                         onPlaybackDone()
                     }
@@ -293,14 +384,37 @@ class AdhanAlertForegroundService : Service() {
     }
 
     private fun onPlaybackDone() {
+        val finalDuration = _playbackDurationMs.value
         stopAudioInternal()
         _isPlaying.value = false
         _activeSoundId.value = null
+        _playbackCompleted.value = true
+        if (finalDuration > 0L) {
+            _playbackPositionMs.value = finalDuration
+        }
+        releaseWakeLock()
         if (lastIsAdhan) {
+            val notifManager = PrayerNotificationManager(this)
+            // Update the lingering big Adhan notification so tapping it later won't suppress audio replay
+            try {
+                notifManager.showAdhanAlertNotification(
+                    prayerName = lastPrayerName,
+                    prayerTime = lastPrayerTime,
+                    cityName = lastCityName,
+                    isFullScreenMode = lastFullScreen,
+                    muadhinName = lastMuadhinName,
+                    soundId = lastSoundId,
+                    soundUrl = lastSoundUrl,
+                    prayerTypeName = lastPrayerTypeName,
+                    audioStartedByService = false,
+                    allowFullScreenIntent = false
+                )
+            } catch (_: Exception) {
+            }
             // Post a helpful post-Adhan dua reminder once the call to prayer finishes
             try {
                 val prayerLabel = lastPrayerName.removePrefix("صلاة ").trim().ifBlank { "الصلاة" }
-                PrayerNotificationManager(this).showAthkarReminderNotification(
+                notifManager.showAthkarReminderNotification(
                     notificationId = 2390,
                     title = "🤲 الدعاء بعد أذان $prayerLabel",
                     body = "${AdhanTextCatalog.POST_ADHAN_DUA_AR}\nلا تنسَ الدعاء بين الأذان والإقامة فإنه لا يُردّ.",
@@ -321,6 +435,8 @@ class AdhanAlertForegroundService : Service() {
     }
 
     private fun stopAudioInternal() {
+        stopProgressPolling()
+        abandonAlarmAudioFocus()
         val mp = mediaPlayer
         mediaPlayer = null
         if (mp != null) {
@@ -375,6 +491,9 @@ class AdhanAlertForegroundService : Service() {
         const val EXTRA_BODY = "extra_body"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
         const val EXTRA_AUDIO_STARTED_BY_SERVICE = "extra_audio_started_by_service"
+        const val EXTRA_LAUNCH_TOKEN = "extra_launch_token"
+        private const val PROGRESS_POLL_INTERVAL_MS = 250L
+        private const val FULL_ADHAN_WAKELOCK_TIMEOUT_MS = 7 * 60_000L
 
         private val _isPlaying = MutableStateFlow(false)
         val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
@@ -384,6 +503,15 @@ class AdhanAlertForegroundService : Service() {
 
         private val _activePrayerName = MutableStateFlow<String?>(null)
         val activePrayerName: StateFlow<String?> = _activePrayerName.asStateFlow()
+
+        private val _playbackPositionMs = MutableStateFlow(0L)
+        val playbackPositionMs: StateFlow<Long> = _playbackPositionMs.asStateFlow()
+
+        private val _playbackDurationMs = MutableStateFlow(0L)
+        val playbackDurationMs: StateFlow<Long> = _playbackDurationMs.asStateFlow()
+
+        private val _playbackCompleted = MutableStateFlow(false)
+        val playbackCompleted: StateFlow<Boolean> = _playbackCompleted.asStateFlow()
 
         fun startAdhan(
             context: Context,
@@ -396,6 +524,9 @@ class AdhanAlertForegroundService : Service() {
             soundId: String,
             soundUrl: String?
         ): Boolean {
+            _playbackCompleted.value = false
+            _playbackPositionMs.value = 0L
+            _playbackDurationMs.value = 0L
             val intent = Intent(context, AdhanAlertForegroundService::class.java).apply {
                 action = ACTION_PLAY_ADHAN
                 putExtra(EXTRA_PRAYER_NAME, prayerName)
@@ -413,6 +544,35 @@ class AdhanAlertForegroundService : Service() {
             } catch (_: Exception) {
                 false
             }
+        }
+
+        fun launchFullScreenActivity(
+            context: Context,
+            prayerName: String,
+            prayerTime: String,
+            cityName: String,
+            muadhinName: String,
+            prayerTypeName: String,
+            soundId: String,
+            soundUrl: String?,
+            audioStartedByService: Boolean
+        ): Boolean {
+            return runCatching {
+                val fullIntent = Intent(context, com.example.FullScreenAdhanActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra("prayer_name", prayerName)
+                    putExtra("prayer_time", prayerTime)
+                    putExtra("city_name", cityName)
+                    if (prayerTypeName.isNotBlank()) putExtra("prayer_type", prayerTypeName)
+                    if (muadhinName.isNotBlank()) putExtra("muadhin_name", muadhinName)
+                    if (soundId.isNotBlank()) putExtra("sound_id", soundId)
+                    if (!soundUrl.isNullOrBlank()) putExtra("sound_url", soundUrl)
+                    putExtra(EXTRA_AUDIO_STARTED_BY_SERVICE, audioStartedByService)
+                    putExtra(EXTRA_LAUNCH_TOKEN, System.currentTimeMillis())
+                }
+                context.startActivity(fullIntent)
+                true
+            }.getOrDefault(false)
         }
 
         fun startAlertSound(
@@ -440,6 +600,8 @@ class AdhanAlertForegroundService : Service() {
         }
 
         fun replay(context: Context, soundId: String? = null, soundUrl: String? = null): Boolean {
+            _playbackCompleted.value = false
+            _playbackPositionMs.value = 0L
             val intent = Intent(context, AdhanAlertForegroundService::class.java).apply {
                 action = ACTION_REPLAY_ALERT
                 if (!soundId.isNullOrBlank()) putExtra(EXTRA_SOUND_ID, soundId)
@@ -461,6 +623,9 @@ class AdhanAlertForegroundService : Service() {
             _isPlaying.value = false
             _activeSoundId.value = null
             _activePrayerName.value = null
+            _playbackPositionMs.value = 0L
+            _playbackDurationMs.value = 0L
+            _playbackCompleted.value = false
         }
     }
 }

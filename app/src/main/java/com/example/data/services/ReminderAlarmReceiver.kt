@@ -66,6 +66,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             KIND_AT_ADHAN -> {
                 val effectiveSound = replayableSoundId ?: "raw_adhan_complete"
                 val resolvedPrayerName = prayerName.ifBlank { "الصلاة" }
+                val fullScreenEnabled = isFullScreen
                 startedByForegroundService = AdhanAlertForegroundService.startAdhan(
                     context = appContext,
                     prayerName = resolvedPrayerName,
@@ -73,7 +74,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     cityName = cityName,
                     muadhinName = muadhinName,
                     prayerTypeName = prayerTypeName,
-                    isFullScreenMode = true,
+                    isFullScreenMode = fullScreenEnabled,
                     soundId = effectiveSound,
                     soundUrl = soundUrl
                 )
@@ -82,39 +83,36 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     prayerName = resolvedPrayerName,
                     prayerTime = prayerTime,
                     cityName = cityName,
-                    isFullScreenMode = true,
+                    isFullScreenMode = fullScreenEnabled,
                     muadhinName = muadhinName,
                     soundId = effectiveSound,
                     soundUrl = soundUrl,
                     prayerTypeName = prayerTypeName,
-                    audioStartedByService = startedByForegroundService
+                    audioStartedByService = startedByForegroundService,
+                    allowFullScreenIntent = fullScreenEnabled
                 )
-                if (!startedByForegroundService) {
-                    // Fallback audio if foreground service start is blocked by OS
+                val launchedFullScreen = if (fullScreenEnabled) {
+                    AdhanAlertForegroundService.launchFullScreenActivity(
+                        context = appContext,
+                        prayerName = resolvedPrayerName,
+                        prayerTime = prayerTime,
+                        cityName = cityName,
+                        muadhinName = muadhinName,
+                        prayerTypeName = prayerTypeName,
+                        soundId = effectiveSound,
+                        soundUrl = soundUrl,
+                        audioStartedByService = startedByForegroundService
+                    )
+                } else {
+                    false
+                }
+                if (!startedByForegroundService && !launchedFullScreen) {
+                    // Fallback audio if both foreground service and full-screen activity are blocked by OS
                     playBackgroundSound(
                         context = appContext,
                         soundId = effectiveSound,
                         customAudioUrl = soundUrl
                     )
-                }
-                if (isFullScreen) {
-                    runCatching {
-                        val fullIntent = Intent(appContext, com.example.FullScreenAdhanActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra("prayer_name", resolvedPrayerName)
-                            putExtra("prayer_time", prayerTime)
-                            putExtra("city_name", cityName)
-                            putExtra("prayer_type", prayerTypeName)
-                            putExtra("sound_id", effectiveSound)
-                            if (!soundUrl.isNullOrBlank()) putExtra("sound_url", soundUrl)
-                            if (muadhinName.isNotBlank()) putExtra("muadhin_name", muadhinName)
-                            putExtra(
-                                AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
-                                startedByForegroundService
-                            )
-                        }
-                        appContext.startActivity(fullIntent)
-                    }
                 }
             }
             KIND_SALAWAT -> {

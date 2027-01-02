@@ -758,6 +758,9 @@ class MainActivity : ComponentActivity() {
                                     }.let { if (it.isBlank() || it == "default") selectedMuadhin else it }
                                     val adhanUrl = resolveCustomUrl(prayerAdhanSound)
                                     val muadhinLabel = adhanAudiosList.find { it.id == prayerAdhanSound }?.nameAr.orEmpty()
+                                    val isFull = adhanNotificationMode == "fullscreen"
+                                    audioPlayerManager.stopAudio()
+                                    smartVoiceManager.stop()
                                     val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
                                         context = applicationContext,
                                         prayerName = pType.arName,
@@ -765,7 +768,7 @@ class MainActivity : ComponentActivity() {
                                         cityName = selectedCity.nameAr,
                                         muadhinName = muadhinLabel,
                                         prayerTypeName = pType.name,
-                                        isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                        isFullScreenMode = isFull,
                                         soundId = prayerAdhanSound,
                                         soundUrl = adhanUrl
                                     )
@@ -774,14 +777,29 @@ class MainActivity : ComponentActivity() {
                                             prayerName = pType.arName,
                                             prayerTime = pTimeFormatted,
                                             cityName = selectedCity.nameAr,
-                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            isFullScreenMode = isFull,
                                             muadhinName = muadhinLabel,
                                             soundId = prayerAdhanSound,
                                             soundUrl = adhanUrl,
                                             prayerTypeName = pType.name,
                                             audioStartedByService = false
                                         )
-                                        playScheduledAlertSound(prayerAdhanSound)
+                                        if (!isFull) {
+                                            playScheduledAlertSound(prayerAdhanSound)
+                                        }
+                                    }
+                                    if (isFull) {
+                                        com.example.data.services.AdhanAlertForegroundService.launchFullScreenActivity(
+                                            context = this@MainActivity,
+                                            prayerName = pType.arName,
+                                            prayerTime = pTimeFormatted,
+                                            cityName = selectedCity.nameAr,
+                                            muadhinName = muadhinLabel,
+                                            prayerTypeName = pType.name,
+                                            soundId = prayerAdhanSound,
+                                            soundUrl = adhanUrl,
+                                            audioStartedByService = startedSvc
+                                        )
                                     }
                                     guardPrefs.edit().putBoolean(guardKey, true).apply()
                                 }
@@ -874,6 +892,9 @@ class MainActivity : ComponentActivity() {
                                         )
                                         val firstUrl = resolveCustomUrl(firstSound)
                                         val firstMuadhinLabel = adhanAudiosList.find { it.id == firstSound }?.nameAr.orEmpty()
+                                        val isFull = adhanNotificationMode == "fullscreen"
+                                        audioPlayerManager.stopAudio()
+                                        smartVoiceManager.stop()
                                         val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
                                             context = applicationContext,
                                             prayerName = "أذان الجمعة الأول",
@@ -881,7 +902,7 @@ class MainActivity : ComponentActivity() {
                                             cityName = selectedCity.nameAr,
                                             muadhinName = firstMuadhinLabel,
                                             prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_FIRST,
-                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            isFullScreenMode = isFull,
                                             soundId = firstSound,
                                             soundUrl = firstUrl
                                         )
@@ -890,14 +911,29 @@ class MainActivity : ComponentActivity() {
                                                 prayerName = "أذان الجمعة الأول",
                                                 prayerTime = firstTimeFmt,
                                                 cityName = selectedCity.nameAr,
-                                                isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                                isFullScreenMode = isFull,
                                                 muadhinName = firstMuadhinLabel,
                                                 soundId = firstSound,
                                                 soundUrl = firstUrl,
                                                 prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_FIRST,
                                                 audioStartedByService = false
                                             )
-                                            playScheduledAlertSound(firstSound)
+                                            if (!isFull) {
+                                                playScheduledAlertSound(firstSound)
+                                            }
+                                        }
+                                        if (isFull) {
+                                            com.example.data.services.AdhanAlertForegroundService.launchFullScreenActivity(
+                                                context = this@MainActivity,
+                                                prayerName = "أذان الجمعة الأول",
+                                                prayerTime = firstTimeFmt,
+                                                cityName = selectedCity.nameAr,
+                                                muadhinName = firstMuadhinLabel,
+                                                prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_FIRST,
+                                                soundId = firstSound,
+                                                soundUrl = firstUrl,
+                                                audioStartedByService = startedSvc
+                                            )
                                         }
                                         guardPrefs.edit().putBoolean(firstGuardKey, true).apply()
                                     }
@@ -916,6 +952,9 @@ class MainActivity : ComponentActivity() {
                                         )
                                         val secondUrl = resolveCustomUrl(secondSound)
                                         val secondMuadhinLabel = adhanAudiosList.find { it.id == secondSound }?.nameAr.orEmpty()
+                                        val isFull = adhanNotificationMode == "fullscreen"
+                                        audioPlayerManager.stopAudio()
+                                        smartVoiceManager.stop()
                                         val startedSvc = com.example.data.services.AdhanAlertForegroundService.startAdhan(
                                             context = applicationContext,
                                             prayerName = "أذان الجمعة الثاني",
@@ -923,7 +962,7 @@ class MainActivity : ComponentActivity() {
                                             cityName = selectedCity.nameAr,
                                             muadhinName = secondMuadhinLabel,
                                             prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_SECOND,
-                                            isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                            isFullScreenMode = isFull,
                                             soundId = secondSound,
                                             soundUrl = secondUrl
                                         )
@@ -932,14 +971,29 @@ class MainActivity : ComponentActivity() {
                                                 prayerName = "أذان الجمعة الثاني",
                                                 prayerTime = secondTimeFmt,
                                                 cityName = selectedCity.nameAr,
-                                                isFullScreenMode = adhanNotificationMode == "fullscreen",
+                                                isFullScreenMode = isFull,
                                                 muadhinName = secondMuadhinLabel,
                                                 soundId = secondSound,
                                                 soundUrl = secondUrl,
                                                 prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_SECOND,
                                                 audioStartedByService = false
                                             )
-                                            playScheduledAlertSound(secondSound)
+                                            if (!isFull) {
+                                                playScheduledAlertSound(secondSound)
+                                            }
+                                        }
+                                        if (isFull) {
+                                            com.example.data.services.AdhanAlertForegroundService.launchFullScreenActivity(
+                                                context = this@MainActivity,
+                                                prayerName = "أذان الجمعة الثاني",
+                                                prayerTime = secondTimeFmt,
+                                                cityName = selectedCity.nameAr,
+                                                muadhinName = secondMuadhinLabel,
+                                                prayerTypeName = com.example.data.services.AdhanTextCatalog.TYPE_FRIDAY_SECOND,
+                                                soundId = secondSound,
+                                                soundUrl = secondUrl,
+                                                audioStartedByService = startedSvc
+                                            )
                                         }
                                         guardPrefs.edit().putBoolean(secondGuardKey, true).apply()
                                     }
@@ -1507,20 +1561,17 @@ class MainActivity : ComponentActivity() {
                         audioStartedByService = false
                     )
                 }
-                val intent = Intent(this@MainActivity, FullScreenAdhanActivity::class.java).apply {
-                    putExtra("prayer_name", nextPrayerName)
-                    putExtra("prayer_time", nextTimeFormatted)
-                    putExtra("city_name", selectedCity.nameAr)
-                    putExtra("prayer_type", nextPrayerType.name)
-                    putExtra("sound_id", resolvedSoundId)
-                    if (!resolvedUrl.isNullOrBlank()) putExtra("sound_url", resolvedUrl)
-                    if (resolvedMuadhin.isNotBlank()) putExtra("muadhin_name", resolvedMuadhin)
-                    putExtra(
-                        com.example.data.services.AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
-                        startedByService
-                    )
-                }
-                startActivity(intent)
+                com.example.data.services.AdhanAlertForegroundService.launchFullScreenActivity(
+                    context = this@MainActivity,
+                    prayerName = nextPrayerName,
+                    prayerTime = nextTimeFormatted,
+                    cityName = selectedCity.nameAr,
+                    muadhinName = resolvedMuadhin,
+                    prayerTypeName = nextPrayerType.name,
+                    soundId = resolvedSoundId,
+                    soundUrl = resolvedUrl,
+                    audioStartedByService = startedByService
+                )
             }
 
             val readerFontId by appPreferences.readerFontFamily.collectAsStateWithLifecycle()

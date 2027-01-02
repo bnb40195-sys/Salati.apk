@@ -223,4 +223,39 @@ class BackgroundAdhanAndBootRobolectricTest {
         assertTrue(guardPrefs.getBoolean(occasionGuardKey, false))
         assertNotNull(shadowNm.getNotification(2401))
     }
+
+    @Test
+    fun resolveSyncedStepIndex_spansEntireFullAdhanDuration() {
+        val steps = com.example.data.services.AdhanTextCatalog.getAdhanPhraseSteps(isFajr = false)
+        val fullDurationMs = 315_252L // adhan_complete.ogg duration (~5m 15s)
+
+        assertEquals(0, resolveSyncedStepIndex(0L, fullDurationMs, steps))
+        val midStep = resolveSyncedStepIndex(fullDurationMs / 2L, fullDurationMs, steps)
+        assertTrue("Midpoint should land in middle phrases, got $midStep", midStep in 2 until steps.lastIndex)
+        assertEquals(steps.lastIndex, resolveSyncedStepIndex(fullDurationMs, fullDurationMs, steps))
+        assertEquals(steps.lastIndex, resolveSyncedStepIndex(fullDurationMs + 5_000L, fullDurationMs, steps))
+    }
+
+    @Test
+    fun buildAdhanAlertNotification_suppressesFullScreenIntentAfterCompletion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = PrayerNotificationManager(context)
+
+        val finishedNotif = manager.buildAdhanAlertNotification(
+            prayerName = "صلاة الظهر",
+            prayerTime = "12:15",
+            cityName = "مكة المكرمة",
+            isFullScreenMode = true,
+            muadhinName = "الأذان الكامل",
+            soundId = "raw_adhan_complete",
+            prayerTypeName = "DHUHR",
+            audioStartedByService = false,
+            allowFullScreenIntent = false
+        )
+
+        assertTrue(
+            "Expected fullScreenIntent to be omitted after Adhan finishes",
+            finishedNotif.fullScreenIntent == null
+        )
+    }
 }

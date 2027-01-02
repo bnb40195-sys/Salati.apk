@@ -94,6 +94,8 @@ class FullScreenAdhanActivity : ComponentActivity() {
         enableEdgeToEdge()
         activeIntentState.value = intent
 
+        // Always keep screen awake on ALL API levels while the full Adhan & big message play
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -103,8 +105,7 @@ class FullScreenAdhanActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
 
@@ -130,6 +131,10 @@ class FullScreenAdhanActivity : ComponentActivity() {
             val audioStartedByService = currentIntent.getBooleanExtra(
                 AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE,
                 false
+            )
+            val launchToken = currentIntent.getLongExtra(
+                AdhanAlertForegroundService.EXTRA_LAUNCH_TOKEN,
+                0L
             )
             val prayerTypeExtra = currentIntent.getStringExtra("prayer_type")
             val resolvedPrayerType = PrayerType.values().firstOrNull { it.name == prayerTypeExtra }
@@ -187,9 +192,22 @@ class FullScreenAdhanActivity : ComponentActivity() {
                     customMediaPath.isNotBlank() && java.io.File(customMediaPath).let { it.exists() && it.length() > 0L }
                 }
                 val serviceIsPlaying by AdhanAlertForegroundService.isPlaying.collectAsStateWithLifecycle()
+                val playbackPositionMs by AdhanAlertForegroundService.playbackPositionMs.collectAsStateWithLifecycle()
+                val playbackDurationMs by AdhanAlertForegroundService.playbackDurationMs.collectAsStateWithLifecycle()
+                val playbackCompleted by AdhanAlertForegroundService.playbackCompleted.collectAsStateWithLifecycle()
                 var localIsPlaying by remember { mutableStateOf(false) }
                 val isPlaying = serviceIsPlaying || localIsPlaying
-                var currentStepIndex by remember(isFajrAdhan, fridayStage) { mutableIntStateOf(0) }
+                var currentStepIndex by remember(isFajrAdhan, fridayStage, launchToken) { mutableIntStateOf(0) }
+                var hasTriggeredFallbackStart by remember(effectiveSoundId, launchToken) { mutableStateOf(false) }
+
+                // Keep screen on only while Adhan is actively playing
+                LaunchedEffect(isPlaying, playbackCompleted) {
+                    if (isPlaying && !playbackCompleted) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else if (playbackCompleted) {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
 
                 val effectiveSceneDrawable = remember(configuredScene, resolvedPrayerType, isFajrAdhan, fridayStage) {
                     when (configuredScene) {
@@ -223,38 +241,69 @@ class FullScreenAdhanActivity : ComponentActivity() {
                     finish()
                 }
 
-                LaunchedEffect(effectiveSoundId, audioStartedByService) {
+                val startFullAdhanNow: () -> Unit = {
+                    val startedSvc = AdhanAlertForegroundService.startAdhan(
+                        context = applicationContext,
+                        prayerName = prayerName,
+                        prayerTime = prayerTime,
+                        cityName = cityName,
+                        muadhinName = muadhinLabel,
+                        prayerTypeName = fridayStage.ifBlank { resolvedPrayerType?.name.orEmpty() },
+                        isFullScreenMode = true,
+                        soundId = effectiveSoundId,
+                        soundUrl = effectiveSoundUrl
+                    )
+                    if (!startedSvc) {
+                        if (adhanAudio != null) {
+                            player.playAudio(
+                                url = effectiveSoundUrl ?: adhanAudio.audioUrl,
+                                title = prayerName,
+                                subtitle = muadhinLabel,
+                                onFallback = { smartVoiceManager?.playAdhanReminderSound() }
+                            )
+                        } else {
+                            smartVoiceManager?.playAdhanReminderSound()
+                        }
+                        localIsPlaying = true
+                    }
+                }
+
+                LaunchedEffect(effectiveSoundId, audioStartedByService, launchToken) {
                     if (!audioStartedByService && !AdhanAlertForegroundService.isPlaying.value && !localIsPlaying) {
-                        val startedSvc = AdhanAlertForegroundService.startAdhan(
-                            context = applicationContext,
-                            prayerName = prayerName,
-                            prayerTime = prayerTime,
-                            cityName = cityName,
-                            muadhinName = muadhinLabel,
-                            prayerTypeName = fridayStage.ifBlank { resolvedPrayerType?.name.orEmpty() },
-                            isFullScreenMode = true,
-                            soundId = effectiveSoundId,
-                            soundUrl = effectiveSoundUrl
-                        )
-                        if (!startedSvc) {
-                            if (adhanAudio != null) {
-                                player.playAudio(
-                                    url = effectiveSoundUrl ?: adhanAudio.audioUrl,
-                                    title = prayerName,
-                                    subtitle = muadhinLabel,
-                                    onFallback = { smartVoiceManager?.playAdhanReminderSound() }
-                                )
-                            } else {
-                                smartVoiceManager?.playAdhanReminderSound()
-                            }
-                            localIsPlaying = true
+                        hasTriggeredFallbackStart = true
+                        startFullAdhanNow()
+                    } else if (audioStartedByService && !hasTriggeredFallbackStart) {
+                        // Guard against opening a stale notification intent after the service stopped
+                        delay(1_500L)
+                        if (!AdhanAlertForegroundService.isPlaying.value &&
+                            !AdhanAlertForegroundService.playbackCompleted.value &&
+                            !localIsPlaying
+                        ) {
+                            hasTriggeredFallbackStart = true
+                            startFullAdhanNow()
                         }
                     }
                 }
 
-                // Auto-advance synchronized Adhan calligraphy phrases during playback
-                LaunchedEffect(currentStepIndex, isPlaying) {
-                    if (currentStepIndex < phraseSteps.lastIndex) {
+                // Synchronize calligraphic Adhan phrases with actual full Adhan playback position
+                LaunchedEffect(playbackPositionMs, playbackDurationMs, playbackCompleted, phraseSteps) {
+                    if (playbackCompleted) {
+                        currentStepIndex = phraseSteps.lastIndex
+                    } else if (playbackDurationMs > 0L) {
+                        val synced = resolveSyncedStepIndex(
+                            positionMs = playbackPositionMs,
+                            durationMs = playbackDurationMs,
+                            steps = phraseSteps
+                        )
+                        if (synced != currentStepIndex) {
+                            currentStepIndex = synced
+                        }
+                    }
+                }
+
+                // Fallback timer progression only when real MediaPlayer duration isn't available yet
+                LaunchedEffect(currentStepIndex, isPlaying, playbackDurationMs, playbackCompleted) {
+                    if (!playbackCompleted && playbackDurationMs <= 0L && currentStepIndex < phraseSteps.lastIndex) {
                         val waitMs = phraseSteps[currentStepIndex].durationMillis
                         delay(if (isPlaying) waitMs else waitMs + 2_000L)
                         currentStepIndex = (currentStepIndex + 1).coerceAtMost(phraseSteps.lastIndex)
@@ -522,27 +571,56 @@ class FullScreenAdhanActivity : ComponentActivity() {
                             }
                         }
 
-                        // Clean Bottom Status Strip matching screenshot
+                        // Clean Bottom Status Strip with subtle full-Adhan progress bar & live timer
+                        val progressFraction = when {
+                            playbackCompleted -> 1f
+                            playbackDurationMs > 0L -> (playbackPositionMs.toFloat() / playbackDurationMs.toFloat()).coerceIn(0f, 1f)
+                            else -> 0f
+                        }
+                        val statusSuffix = when {
+                            playbackCompleted -> "اكتمل الأذان"
+                            playbackDurationMs > 0L -> "${formatAdhanClock(playbackPositionMs)} / ${formatAdhanClock(playbackDurationMs)}"
+                            else -> ""
+                        }
                         Surface(
                             color = Color(0xFF1A1C1F),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = DigitFormatter.format(
-                                    "حان الآن موعد أذان $cleanPrayerName بصوت المؤذن $muadhinLabel • $prayerTime",
-                                    digitType
-                                ),
-                                color = Color.White.copy(alpha = 0.94f),
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (progressFraction > 0f || isPlaying) {
+                                    LinearProgressIndicator(
+                                        progress = { progressFraction },
+                                        color = accentGlowColor,
+                                        trackColor = Color.White.copy(alpha = 0.14f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.5.dp)
+                                            .testTag("fullscreen_adhan_progress_bar")
+                                    )
+                                }
+                                Text(
+                                    text = DigitFormatter.format(
+                                        buildString {
+                                            append("حان الآن موعد أذان $cleanPrayerName بصوت المؤذن $muadhinLabel • $prayerTime")
+                                            if (statusSuffix.isNotBlank()) {
+                                                append(" • $statusSuffix")
+                                            }
+                                        },
+                                        digitType
+                                    ),
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .testTag("fullscreen_adhan_status_text")
+                                )
+                            }
                         }
                     }
                 }
@@ -603,4 +681,29 @@ private fun OutlinedCalligraphyText(
             )
         )
     }
+}
+
+internal fun resolveSyncedStepIndex(
+    positionMs: Long,
+    durationMs: Long,
+    steps: List<com.example.data.services.AdhanPhraseStep>
+): Int {
+    if (steps.isEmpty()) return 0
+    if (durationMs <= 0L || positionMs <= 0L) return 0
+    if (positionMs >= durationMs) return steps.lastIndex
+    val totalWeight = steps.sumOf { it.durationMillis.coerceAtLeast(1L) }.toDouble()
+    val progress = (positionMs.toDouble() / durationMs.toDouble()).coerceIn(0.0, 1.0)
+    var accumulated = 0.0
+    steps.forEachIndexed { index, step ->
+        accumulated += step.durationMillis.coerceAtLeast(1L).toDouble() / totalWeight
+        if (progress < accumulated) return index
+    }
+    return steps.lastIndex
+}
+
+private fun formatAdhanClock(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
 }

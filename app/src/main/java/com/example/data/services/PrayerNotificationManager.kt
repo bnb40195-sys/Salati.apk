@@ -378,7 +378,8 @@ class PrayerNotificationManager(private val context: Context) {
         soundId: String = "raw_adhan_complete",
         soundUrl: String? = null,
         prayerTypeName: String = "",
-        audioStartedByService: Boolean = false
+        audioStartedByService: Boolean = false,
+        allowFullScreenIntent: Boolean = isFullScreenMode
     ): android.app.Notification {
         val mainIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -400,6 +401,7 @@ class PrayerNotificationManager(private val context: Context) {
             if (soundId.isNotBlank()) putExtra("sound_id", soundId)
             if (!soundUrl.isNullOrBlank()) putExtra("sound_url", soundUrl)
             putExtra(AdhanAlertForegroundService.EXTRA_AUDIO_STARTED_BY_SERVICE, audioStartedByService)
+            putExtra(AdhanAlertForegroundService.EXTRA_LAUNCH_TOKEN, System.currentTimeMillis())
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
@@ -471,7 +473,7 @@ class PrayerNotificationManager(private val context: Context) {
         }
         builder.addAction(android.R.drawable.ic_media_pause, "إيقاف الأذان", stopPendingIntent)
 
-        if (isFullScreenMode) {
+        if (isFullScreenMode && allowFullScreenIntent) {
             builder.setFullScreenIntent(fullScreenPendingIntent, true)
         }
         return builder.build()
@@ -538,7 +540,8 @@ class PrayerNotificationManager(private val context: Context) {
         soundId: String = "raw_adhan_complete",
         soundUrl: String? = null,
         prayerTypeName: String = "",
-        audioStartedByService: Boolean = false
+        audioStartedByService: Boolean = false,
+        allowFullScreenIntent: Boolean = isFullScreenMode
     ) {
         try {
             val notification = buildAdhanAlertNotification(
@@ -550,7 +553,8 @@ class PrayerNotificationManager(private val context: Context) {
                 soundId = soundId,
                 soundUrl = soundUrl,
                 prayerTypeName = prayerTypeName,
-                audioStartedByService = audioStartedByService
+                audioStartedByService = audioStartedByService,
+                allowFullScreenIntent = allowFullScreenIntent
             )
             notificationManager.notify(NOTIFICATION_ID_ADHAN_FULLSCREEN, notification)
         } catch (_: Exception) {
